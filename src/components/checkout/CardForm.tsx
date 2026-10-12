@@ -21,7 +21,7 @@ export function CardForm({ value, onChange, errors = {}, testMode }: Props) {
   const brand = detectBrand(value.number);
 
   return (
-    <div className="rounded-2xl border border-line bg-bg/60 p-4 sm:p-6">
+    <div className="rounded-2xl border border-line bg-surface-2 p-4 sm:p-6">
       <CardPreview number={value.number} holder={value.holder} month={value.month} year={value.year} cvv={value.cvv} flipped={flipped} className="-mt-10 mb-6 sm:-mt-12" />
       {testMode && (
         <p className="mb-4 rounded-xl border border-blue-glow/30 bg-blue-soft px-3 py-2 text-xs font-semibold text-blue-glow">

@@ -19,7 +19,7 @@ export function Toaster() {
               initial={{ opacity: 0, y: 24, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1, transition: spring.pop }}
               exit={{ opacity: 0, y: 10, scale: 0.98, transition: { duration: duration.fast, ease: ease.in } }}
-              className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]"
+              className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-[0_20px_50px_-20px_rgba(12,16,24,0.3)]"
             >
               <Icon size={20} className={`${color} mt-0.5 shrink-0`} />
               <div className="min-w-0">

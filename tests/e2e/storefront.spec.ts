@@ -11,23 +11,38 @@ test.describe("storefront", () => {
     void nav;
   });
 
-  test("catalog search finds equivalents", async ({ page }) => {
+  test("shop filters: search by equivalent code, family, voltage, clear", async ({ page }) => {
     await page.goto("/urunler");
+    const count = page.locator('[aria-live="polite"]').first();
+    await expect(count).toContainText("18");
     await page.getByLabel("Ürün ara").fill("LR44");
-    // AG13 (= LR44) and 4LR44 both match the code
     await expect(page.getByRole("heading", { name: "AG13", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "4LR44", exact: true })).toBeVisible();
-    await expect(page.getByText(/^2 ürün$/)).toBeVisible();
-    await page.getByLabel("Ürün ara").fill("DL2032");
-    await expect(page.getByText(/^1 ürün$/)).toBeVisible();
+    await expect(count).toContainText("2");
     await page.getByLabel("Ürün ara").fill("yok-böyle-bir-kod");
     await expect(page.getByText("Sonuç bulunamadı")).toBeVisible();
+    await page.getByRole("button", { name: /Filtreleri temizle/ }).click();
+    await expect(count).toContainText("18");
+
+    await page.getByRole("button", { name: "Alkalin AG" }).click();
+    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(6);
+    await page.getByRole("button", { name: "12V" }).click();
+    await expect(page.getByText("Sonuç bulunamadı")).toBeVisible();
+    await page.getByRole("button", { name: /Filtreleri temizle/ }).click();
+    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(18);
+  });
+
+  test("the filter bar stays pinned while the grid scrolls", async ({ page }) => {
+    await page.goto("/urunler");
+    await page.evaluate(() => window.scrollTo(0, 1400));
+    await page.waitForTimeout(300);
+    await expect(page.getByLabel("Ürün ara")).toBeInViewport();
   });
 
   test("category page lists only its family", async ({ page }) => {
     await page.goto("/kategori/ozel-alkalin");
-    await expect(page.getByRole("heading", { name: "Özel Boy Alkalin Piller" })).toBeVisible();
-    await expect(page.getByText(/4 ürün/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Özel Boy Alkalin Piller" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(4);
   });
 
   test("product page shows specs and schema", async ({ page }) => {
@@ -38,6 +53,16 @@ test.describe("storefront", () => {
     expect(JSON.parse(ld!)["@type"]).toBe("Product");
     await page.getByRole("button", { name: "Arka yüz", exact: true }).click();
     await expect(page.getByRole("button", { name: "Ön yüz", exact: true })).toBeVisible();
+  });
+
+  test("product page: a sticky buy bar appears once the buy box scrolls away", async ({ page }) => {
+    await page.goto("/urunler/cr2032");
+    const bar = page.locator("div.fixed.bottom-0").filter({ hasText: "CR2032" });
+    await expect(bar).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await expect(bar.getByRole("button", { name: "Sepete Ekle" })).toBeVisible();
+    await bar.getByRole("button", { name: "Sepete Ekle" }).click();
+    await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();
   });
 
   test("sitemap and robots exist", async ({ request }) => {

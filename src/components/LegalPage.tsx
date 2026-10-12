@@ -26,11 +26,11 @@ export function LegalPage({ title, updated, children }: { title: string; updated
           <p>E-posta: {company.email} · Telefon: {company.phone}</p>
         </div>
 
-        <div className="legal mt-10 space-y-8 text-[0.95rem] leading-relaxed text-ink-2 [&_h2]:mb-3 [&_h2]:font-serif [&_h2]:text-3xl [&_h2]:text-ink [&_li]:ml-5 [&_li]:list-disc [&_li]:pl-1 [&_ul]:space-y-1.5">{children}</div>
+        <div className="legal mt-10 space-y-8 text-[0.95rem] leading-relaxed text-ink-2 [&_h2]:mb-3 [&_h2]:text-3xl [&_h2]:text-ink [&_li]:ml-5 [&_li]:list-disc [&_li]:pl-1 [&_ul]:space-y-1.5">{children}</div>
 
         <nav aria-label="Diğer yasal sayfalar" className="mt-14 flex flex-wrap gap-2 border-t border-line pt-6">
           {legalLinks.map((l) => (
-            <Link key={l.href} href={l.href} className="chip hover:text-white">{l.label}</Link>
+            <Link key={l.href} href={l.href} className="chip hover:border-ink hover:text-ink">{l.label}</Link>
           ))}
         </nav>
       </div>

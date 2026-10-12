@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ProductExplorer } from "@/components/ProductExplorer";
+import { Reveal } from "@/components/Reveal";
 import { getCatalog } from "@/lib/catalog";
 
 export const metadata: Metadata = {
@@ -10,11 +11,13 @@ export const metadata: Metadata = {
 export default async function ProductsPage() {
   const products = await getCatalog();
   return (
-    <div className="container-x py-10 sm:py-14">
-      <p className="label-mono">Katalog</p>
-      <h1 className="mt-2 text-4xl font-medium tracking-tight sm:text-5xl">Tüm Ürünler</h1>
-      <p className="mt-3 max-w-2xl text-muted">{products.length} model, üç kimya ailesi. Eşdeğer kodlarla da arayabilirsiniz (LR44, A23, DL2032…).</p>
-      <div className="mt-8">
+    <div className="container-x pb-24 pt-10 sm:pt-16">
+      <Reveal>
+        <p className="label-mono">Mağaza</p>
+        <h1 className="display mt-4 text-[clamp(2.8rem,8vw,7rem)]">Tüm ürünler.</h1>
+        <p className="mt-5 max-w-xl text-lg text-ink-2">{products.length} model, üç kimya ailesi. Eşdeğer kodlarla da arayabilirsiniz: LR44, A23, DL2032.</p>
+      </Reveal>
+      <div className="mt-12">
         <ProductExplorer products={products} />
       </div>
     </div>

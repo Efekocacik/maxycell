@@ -5,7 +5,7 @@ import { duration, spring } from "@/lib/motion";
 
 export function QuantityStepper({ value, onChange, min = 1, max = 99, size = "md" }: { value: number; onChange: (v: number) => void; min?: number; max?: number; size?: "sm" | "md" }) {
   const box = size === "sm" ? "h-10 w-10" : "h-12 w-12";
-  const btn = `${box} grid shrink-0 place-items-center transition-colors hover:bg-white/8 disabled:opacity-35 disabled:hover:bg-transparent`;
+  const btn = `${box} grid shrink-0 place-items-center transition-colors hover:bg-ink/5 disabled:opacity-35 disabled:hover:bg-transparent`;
   return (
     <div className={`inline-flex items-center rounded-full border border-line bg-surface-2 ${size === "sm" ? "h-10" : "h-12"}`} role="group" aria-label="Adet">
       <motion.button type="button" whileTap={{ scale: 0.88 }} transition={spring.pop} className={`${btn} rounded-l-full`} onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label="Azalt">
@@ -18,7 +18,7 @@ export function QuantityStepper({ value, onChange, min = 1, max = 99, size = "md
           </motion.span>
         </AnimatePresence>
         <input
-          className="absolute inset-0 w-full bg-transparent text-center text-transparent caret-white outline-none"
+          className="absolute inset-0 w-full bg-transparent text-center text-transparent caret-ink outline-none"
           inputMode="numeric"
           value={value}
           onChange={(e) => {

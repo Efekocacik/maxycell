@@ -1,8 +1,9 @@
 import type { Product } from "@/lib/types";
 
+/** Transparent cut-outs (scripts/cutout.mjs); `-lg` is swapped for `-md` / `-sm` where smaller sizes are enough. */
 const img = (slug: string) => ({
-  front: `/products/${slug}/front-lg.webp`,
-  back: `/products/${slug}/back-lg.webp`,
+  front: `/products/${slug}/front-cut-lg.webp`,
+  back: `/products/${slug}/back-cut-lg.webp`,
 });
 
 /**

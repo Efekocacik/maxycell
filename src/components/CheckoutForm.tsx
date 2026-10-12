@@ -269,8 +269,8 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
                 className="mt-0.5 h-5 w-5 shrink-0 accent-[#1567e6]"
               />
               <span>
-                <Link href="/mesafeli-satis-sozlesmesi" target="_blank" className="underline hover:text-white">Mesafeli Satış Sözleşmesi</Link>&apos;ni ve{" "}
-                <Link href="/gizlilik-ve-kvkk" target="_blank" className="underline hover:text-white">KVKK Aydınlatma Metni</Link>&apos;ni okudum, kabul ediyorum.
+                <Link href="/mesafeli-satis-sozlesmesi" target="_blank" className="underline hover:text-blue">Mesafeli Satış Sözleşmesi</Link>&apos;ni ve{" "}
+                <Link href="/gizlilik-ve-kvkk" target="_blank" className="underline hover:text-blue">KVKK Aydınlatma Metni</Link>&apos;ni okudum, kabul ediyorum.
               </span>
             </label>
             {consentError && <span id="consent-err" role="alert" className="mt-2 block text-xs text-red">Devam etmek için sözleşmeyi onaylayın.</span>}

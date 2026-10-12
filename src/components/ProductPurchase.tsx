@@ -9,7 +9,7 @@ import { formatPrice } from "@/lib/format";
 export function ProductPurchase({ product }: { product: Product }) {
   const [qty, setQty] = useState(1);
   return (
-    <div className="card p-5 sm:p-6">
+    <div id="buy-box" className="card p-5 sm:p-6">
       <Price price={product.price} compareAt={product.compareAtPrice} packSize={product.packSize} size="lg" />
       <p className="mt-1 text-xs text-muted">KDV dahil · {product.packSize} adet pil / paket</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">

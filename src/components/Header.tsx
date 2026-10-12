@@ -21,7 +21,7 @@ const nav = [
 function ScrollProgress() {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 140, damping: 30, restDelta: 0.001 });
-  return <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-px origin-left bg-gradient-to-r from-blue-glow via-gold to-blue-glow" style={{ scaleX }} />;
+  return <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-px origin-left bg-blue" style={{ scaleX }} />;
 }
 
 export function Header() {
@@ -46,16 +46,16 @@ export function Header() {
   }, [menu]);
 
   return (
-    <header className={`sticky top-0 z-40 transition-colors duration-300 ${scrolled || menu ? "border-b border-line bg-bg/80 backdrop-blur-xl" : "border-b border-transparent bg-transparent"}`}>
+    <header className={`vt-header fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${scrolled || menu ? "border-b border-line bg-bg/85 backdrop-blur-xl" : "border-b border-transparent bg-transparent"}`}>
       <div className="container-x relative flex h-16 items-center justify-between gap-4 sm:h-[72px]">
-        <Logo light />
+        <Logo />
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Ana menü">
           {nav.map((n) => {
             const active = pathname === n.href || pathname.startsWith(n.href + "/");
             return (
-              <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={`relative rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${active ? "text-white" : "text-ink-2 hover:text-white"}`}>
-                {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-white/10" transition={spring.pop} />}
+              <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={`relative rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${active ? "text-ink" : "text-muted hover:text-ink"}`}>
+                {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-ink/6" transition={spring.pop} />}
                 <span className="relative">{n.label}</span>
               </Link>
             );
@@ -67,7 +67,7 @@ export function Header() {
             type="button"
             data-cart-button
             onClick={openCart}
-            className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-white transition-colors hover:border-white/30"
+            className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface transition-colors hover:border-ink"
             aria-label={`Sepet, ${count} ürün`}
           >
             <ShoppingBag size={20} />
@@ -86,7 +86,7 @@ export function Header() {
               )}
             </AnimatePresence>
           </button>
-          <button type="button" className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-white lg:hidden" aria-label="Menü" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+          <button type="button" className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface lg:hidden" aria-label="Menü" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
             {menu ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>

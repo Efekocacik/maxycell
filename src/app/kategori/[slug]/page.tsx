@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { categories, getCategory } from "@/data/categories";
+import { familyTint } from "@/lib/family";
 import { ProductExplorer } from "@/components/ProductExplorer";
+import { Reveal } from "@/components/Reveal";
 import { getCatalog } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 
 export const generateStaticParams = () => categories.map((c) => ({ slug: c.slug }));
 
@@ -19,13 +22,13 @@ export default async function CategoryPage({ params }: PageProps<"/kategori/[slu
   const products = (await getCatalog()).filter((p) => p.category === c.slug);
 
   return (
-    <div className="container-x py-10 sm:py-14">
-      <div className="border-b border-line pb-10">
-        <p className="label-mono">{c.voltage} · {products.length} model</p>
-        <h1 className="mt-3 text-4xl tracking-tight sm:text-6xl">{c.name}</h1>
-        <p className="mt-4 max-w-2xl text-muted leading-relaxed">{c.description}</p>
-      </div>
-      <div className="mt-8">
+    <div className="container-x pb-24 pt-6 sm:pt-8">
+      <Reveal className={cn("rounded-[2rem] px-6 py-14 sm:px-12 sm:py-20", familyTint[c.slug].cls)}>
+        <p className="label-mono !text-ink/60">{c.voltage} · {products.length} model</p>
+        <h1 className="display mt-4 text-[clamp(2.6rem,7vw,6rem)]">{c.name}</h1>
+        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-ink-2">{c.description}</p>
+      </Reveal>
+      <div className="mt-10">
         <ProductExplorer products={products} initialCategory={c.slug} hideCategoryFilter />
       </div>
     </div>

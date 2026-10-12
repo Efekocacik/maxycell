@@ -1,41 +1,93 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test.describe("luxe landing", () => {
-  test("hero, collection, story, values and membership render", async ({ page }) => {
+/** Scroll so that `f` (0..1) of a pinned scene's runway has passed. */
+async function scrollScene(page: Page, label: string, f: number) {
+  await page.getByRole("region", { name: label }).first().evaluate((el, frac) => {
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top + ((el as HTMLElement).offsetHeight - window.innerHeight) * frac);
+  }, f);
+  await page.waitForTimeout(450);
+}
+
+test.describe("home scenes", () => {
+  test("hero: headline, product and calls to action render", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Maxycell/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("zarif");
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1).toContainText("Küçük hücre");
+    await expect(h1).toContainText("Büyük güç");
     await expect(page.getByRole("link", { name: /Koleksiyonu Keşfet/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Pilinizi/ })).toBeVisible();
-    await expect(page.getByRole("tablist", { name: "Model seçimi" }).getByRole("tab")).toHaveCount(18);
-    await expect(page.getByLabel("Ürünler").getByRole("button", { name: "Sepete Ekle" })).toHaveCount(18);
-    await expect(page.getByRole("heading", { name: /Küçük hücre/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Maxycell Privé/ })).toBeVisible();
+    await expect(page.getByAltText(/CR2032 lityum düğme pil/)).toBeVisible();
   });
 
-  test("filters narrow the grid; picking a model highlights its card", async ({ page }) => {
-    await page.goto("/#koleksiyon");
-    await page.getByRole("button", { name: "Alkalin AG" }).click();
-    await expect(page.getByRole("tablist", { name: "Model seçimi" }).getByRole("tab")).toHaveCount(6);
-    await expect(page.getByLabel("Ürünler").getByRole("button", { name: "Sepete Ekle" })).toHaveCount(6);
-    await page.getByRole("tab", { name: "AG13" }).click();
-    await expect(page.getByRole("tab", { name: "AG13" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("#urun-ag13")).toBeInViewport();
-    await page.getByRole("button", { name: "12V" }).click();
-    await expect(page.getByText("Bu filtreyle eşleşen model yok.")).toBeVisible();
-    await page.getByRole("button", { name: "Temizle" }).click();
-    await expect(page.getByRole("tablist", { name: "Model seçimi" }).getByRole("tab")).toHaveCount(18);
+  test("hero is scroll-driven: the headline lines slide apart and the canvas changes colour", async ({ page }) => {
+    await page.goto("/");
+    const line = page.getByText("Küçük hücre.", { exact: true });
+    const stage = page.getByRole("region", { name: "Maxycell" }).locator("> div").first();
+    const x0 = (await line.boundingBox())!.x;
+    const c0 = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await scrollScene(page, "Maxycell", 0.6);
+    const x1 = (await line.boundingBox())!.x;
+    const c1 = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(x1).toBeLessThan(x0 - 40);
+    expect(c1).not.toBe(c0);
   });
 
-  test("collection cards add to cart", async ({ page }) => {
-    await page.goto("/#koleksiyon");
-    const add = page.getByLabel("Ürünler").getByRole("button", { name: "Sepete Ekle" }).first();
-    await add.scrollIntoViewIfNeeded();
-    await add.click();
-    await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();
-    await expect(page.getByText(/sepete eklendi/)).toBeVisible();
-    // Browsing is not interrupted: the drawer stays closed.
-    await expect(page.getByRole("dialog", { name: "Sepet" })).toHaveCount(0);
+  test("families scene swaps chapter and tint while scrolling", async ({ page }) => {
+    await page.goto("/");
+    const region = page.getByRole("region", { name: "Pil aileleri" });
+    const stage = region.locator("> div").first();
+    const heading = (name: string) => page.getByRole("heading", { level: 2, name });
+
+    await scrollScene(page, "Pil aileleri", 0.1);
+    await expect(heading("Lityum Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
+    const blue = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+    await scrollScene(page, "Pil aileleri", 0.5);
+    await expect(heading("Alkalin Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
+    await expect(heading("Lityum Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "0");
+    const red = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(red).not.toBe(blue);
+
+    await scrollScene(page, "Pil aileleri", 0.92);
+    await expect(heading("Özel Boy Alkalin Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
+    await expect(page.getByRole("link", { name: /4 modeli gör/ })).toBeVisible();
+  });
+
+  test("featured rail moves sideways with the page scroll (desktop) and links to the products", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones use a native snap scroller");
+    await page.goto("/");
+    const section = page.locator("section[aria-label='Seçilmiş modeller']").filter({ has: page.locator("article") }).and(page.locator(":visible"));
+    const firstCard = section.locator("article").first();
+    await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 40));
+    await page.waitForTimeout(400);
+    const x0 = (await firstCard.boundingBox())!.x;
+    await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + ((el as HTMLElement).offsetHeight - window.innerHeight) * 0.6));
+    await page.waitForTimeout(500);
+    const x1 = (await firstCard.boundingBox())!.x;
+    expect(x1).toBeLessThan(x0 - 150);
+    await expect(section.getByRole("link", { name: "CR2032" }).first()).toHaveAttribute("href", "/urunler/cr2032");
+  });
+
+  test("manifesto words light up as the paragraph crosses the screen", async ({ page }) => {
+    await page.goto("/");
+    const last = page.getByText("zorundadır.", { exact: true });
+    const top = await last.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    await page.evaluate((y) => window.scrollTo(0, y - window.innerHeight * 0.97), top);
+    await page.waitForTimeout(500);
+    const dim = Number(await last.evaluate((el) => getComputedStyle(el).opacity));
+    await page.evaluate((y) => window.scrollTo(0, y - window.innerHeight * 0.3), top);
+    await page.waitForTimeout(600);
+    const lit = Number(await last.evaluate((el) => getComputedStyle(el).opacity));
+    expect(dim).toBeLessThan(0.5);
+    expect(lit).toBeGreaterThan(0.9);
+  });
+
+  test("shop call-to-action opens the shop", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: /Mağazaya geç/ }).click();
+    await expect(page).toHaveURL(/\/urunler$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Tüm ürünler." })).toBeVisible();
   });
 
   test("membership form accepts an invitation request", async ({ page }) => {
@@ -45,6 +97,30 @@ test.describe("luxe landing", () => {
     await page.getByLabel("E-posta").fill("prive-test@example.com");
     await page.getByRole("button", { name: "Davet İste" }).click();
     await expect(page.getByText("Davetiniz alındı.")).toBeVisible();
+  });
+});
+
+test.describe("home to shop transition", () => {
+  test("a product card click runs a shared-image view transition into the product page", async ({ page }) => {
+    await page.goto("/urunler");
+    await page.evaluate(() => {
+      const w = window as unknown as { __vt: { calls: number; names: string[] } };
+      w.__vt = { calls: 0, names: [] };
+      const orig = document.startViewTransition.bind(document);
+      document.startViewTransition = (cb) => {
+        w.__vt.calls++;
+        w.__vt.names.push([...document.querySelectorAll<HTMLElement>("*")].map((e) => e.style.viewTransitionName).filter((n) => n && n !== "none").join(","));
+        return orig(cb);
+      };
+    });
+    const link = page.locator("[data-vt-product] a").first();
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await expect(page).toHaveURL(/\/urunler\/cr2032$/);
+    await expect(page.getByRole("heading", { level: 1, name: "CR2032" })).toBeVisible();
+    const vt = await page.evaluate(() => (window as unknown as { __vt: { calls: number; names: string[] } }).__vt);
+    expect(vt.calls).toBe(1);
+    expect(vt.names[0]).toContain("product-image");
   });
 });
 

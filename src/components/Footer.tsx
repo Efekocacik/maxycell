@@ -4,14 +4,14 @@ import { categories } from "@/data/categories";
 import { legalLinks } from "./LegalPage";
 
 const col = "space-y-2.5 text-sm";
-const link = "text-ink-2 transition-colors hover:text-white";
+const link = "text-ink-2 transition-colors hover:text-ink";
 
 export function Footer() {
   return (
     <footer className="mt-24 border-t border-line">
       <div className="container-x grid gap-12 py-16 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
-          <Logo light />
+          <Logo />
           <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted">
             New York tasarımı, Türkiye&apos;de güvenilir tedarik. Lityum ve alkalin düğme pillerde uzun raf ömrü, cıvasız formül ve çocuk güvenlikli ambalaj.
           </p>

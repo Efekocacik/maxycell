@@ -21,7 +21,7 @@ export default function ContactPage() {
       <p className="mt-3 max-w-xl text-muted">Sipariş, toptan fiyat listesi ve bayilik için aşağıdaki kanallardan yazın; iş günlerinde 2 saat içinde dönüş yapıyoruz.</p>
       <Reveal stagger className="mt-10 grid gap-4 md:grid-cols-3">
         {channels.map(({ Icon, t, d, v, href }) => (
-          <a key={t} href={href} className="card group p-6 transition-colors hover:border-white/25">
+          <a key={t} href={href} className="card group p-6 transition-colors hover:border-ink">
             <span className="grid h-11 w-11 place-items-center rounded-2xl bg-blue-soft text-blue-glow"><Icon size={20} /></span>
             <p className="mt-4 font-bold">{t}</p>
             <p className="text-sm text-muted">{d}</p>

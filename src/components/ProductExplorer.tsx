@@ -1,16 +1,35 @@
 "use client";
-import { useMemo, useState, useDeferredValue } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
-import type { Product } from "@/lib/types";
+import { useDeferredValue, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Search, X } from "lucide-react";
+import type { CategorySlug, Product } from "@/lib/types";
 import { categories } from "@/data/categories";
+import { duration, ease, spring } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { ProductCard } from "./ProductCard";
-import { Reveal } from "./Reveal";
 
 type Sort = "featured" | "price-asc" | "price-desc" | "model";
+type Family = "all" | CategorySlug;
 
+const dot = { blue: "bg-blue", red: "bg-red", green: "bg-green" } as const;
+
+function Chip({ active, onClick, children, id }: { active: boolean; onClick: () => void; children: React.ReactNode; id: string }) {
+  return (
+    <button type="button" aria-pressed={active} onClick={onClick} className={cn("relative inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", active ? "text-white" : "text-ink-2 hover:text-ink")}>
+      {active && <motion.span layoutId={`chip-${id}`} className="absolute inset-0 rounded-full bg-ink" transition={spring.pop} />}
+      {!active && <span className="absolute inset-0 rounded-full border border-line" />}
+      <span className="relative inline-flex items-center gap-2">{children}</span>
+    </button>
+  );
+}
+
+/**
+ * The shop. A sticky filter bar (search, family, voltage, sort) over an animated grid: filtering re-flows the
+ * cards with layout animations instead of swapping the page, and cards rise into view as you scroll.
+ */
 export function ProductExplorer({ products, initialCategory = "all", hideCategoryFilter = false }: { products: Product[]; initialCategory?: string; hideCategoryFilter?: boolean }) {
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState(initialCategory);
+  const [family, setFamily] = useState<Family>(initialCategory as Family);
   const [volt, setVolt] = useState("all");
   const [sort, setSort] = useState<Sort>("featured");
   const dq = useDeferredValue(q.trim().toLowerCase());
@@ -18,46 +37,45 @@ export function ProductExplorer({ products, initialCategory = "all", hideCategor
   const voltages = useMemo(() => Array.from(new Set(products.map((p) => p.voltage))), [products]);
 
   const list = useMemo(() => {
-    let r = products.filter((p) => (cat === "all" || p.category === cat) && (volt === "all" || p.voltage === volt));
-    if (dq) {
-      r = r.filter((p) =>
-        [p.model, p.name, p.chemistry, ...p.equivalents, ...p.uses].some((s) => s.toLowerCase().includes(dq)),
-      );
-    }
+    let r = products.filter((p) => (family === "all" || p.category === family) && (volt === "all" || p.voltage === volt));
+    if (dq) r = r.filter((p) => [p.model, p.name, p.chemistry, ...p.equivalents, ...p.uses].some((s) => s.toLowerCase().includes(dq)));
     switch (sort) {
-      case "price-asc": r = [...r].sort((a, b) => a.price - b.price); break;
-      case "price-desc": r = [...r].sort((a, b) => b.price - a.price); break;
-      case "model": r = [...r].sort((a, b) => a.model.localeCompare(b.model)); break;
-      default: r = [...r].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+      case "price-asc": return [...r].sort((a, b) => a.price - b.price);
+      case "price-desc": return [...r].sort((a, b) => b.price - a.price);
+      case "model": return [...r].sort((a, b) => a.model.localeCompare(b.model));
+      default: return [...r].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
     }
-    return r;
-  }, [products, cat, volt, dq, sort]);
+  }, [products, family, volt, dq, sort]);
+
+  const dirty = family !== (initialCategory as Family) || volt !== "all" || q !== "";
 
   return (
     <div>
-      <div className="card flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
-        <label className="relative flex-1">
-          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            className="input !pl-11"
-            placeholder="Pil kodu ara: CR2032, LR44, 23A, saat pili…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="Ürün ara"
-          />
-        </label>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {!hideCategoryFilter && (
-            <select className="input !w-auto !py-3" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Kategori">
-              <option value="all">Tüm kategoriler</option>
-              {categories.map((c) => <option key={c.slug} value={c.slug}>{c.shortName}</option>)}
-            </select>
-          )}
-          <select className="input !w-auto !py-3" value={volt} onChange={(e) => setVolt(e.target.value)} aria-label="Voltaj">
-            <option value="all">Tüm voltajlar</option>
-            {voltages.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-          <select className="input !w-auto !py-3" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala">
+      <div className="sticky top-16 z-30 -mx-4 border-b border-line bg-bg/90 px-4 py-4 backdrop-blur-xl sm:top-[72px] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <label className="relative block lg:w-72">
+            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+            <input className="input !pl-11" placeholder="Pil kodu: CR2032, LR44, 23A…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Ürün ara" />
+          </label>
+          <div className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 lg:flex-1">
+            {!hideCategoryFilter && (
+              <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label="Aile filtresi">
+                <Chip id="family" active={family === "all"} onClick={() => setFamily("all")}>Tümü</Chip>
+                {categories.map((c) => (
+                  <Chip key={c.slug} id="family" active={family === c.slug} onClick={() => setFamily(c.slug)}>
+                    <span className={cn("h-1.5 w-1.5 rounded-full", family === c.slug ? "bg-white" : dot[c.accent])} />
+                    {c.shortName}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            {!hideCategoryFilter && <span className="mx-2 hidden h-5 w-px shrink-0 bg-line sm:block" />}
+            <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label="Voltaj filtresi">
+              <Chip id="volt" active={volt === "all"} onClick={() => setVolt("all")}>Her voltaj</Chip>
+              {voltages.map((v) => <Chip key={v} id="volt" active={volt === v} onClick={() => setVolt(v)}>{v}</Chip>)}
+            </div>
+          </div>
+          <select className="input !w-auto lg:ml-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala">
             <option value="featured">Öne çıkanlar</option>
             <option value="price-asc">Fiyat: artan</option>
             <option value="price-desc">Fiyat: azalan</option>
@@ -66,20 +84,38 @@ export function ProductExplorer({ products, initialCategory = "all", hideCategor
         </div>
       </div>
 
-      <div className="mt-6 flex items-center justify-between text-sm text-muted">
-        <span className="flex items-center gap-2"><SlidersHorizontal size={14} /><span>{list.length} ürün</span></span>
-        {dq && <button type="button" className="underline" onClick={() => setQ("")}>Aramayı temizle</button>}
+      <div className="mt-6 flex items-center justify-between text-sm text-muted" aria-live="polite">
+        <span><b className="tabular-nums text-ink">{list.length}</b> ürün</span>
+        {dirty && (
+          <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => { setQ(""); setFamily(initialCategory as Family); setVolt("all"); }}>
+            <X size={14} /> Filtreleri temizle
+          </button>
+        )}
       </div>
 
       {list.length === 0 ? (
-        <div className="card mt-6 p-12 text-center">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-6 rounded-3xl border border-line p-14 text-center">
           <p className="font-semibold">Sonuç bulunamadı</p>
           <p className="mt-1 text-sm text-muted">Eşdeğer kodla deneyin: LR44 → AG13, A23 → 23A, DL2032 → CR2032.</p>
-        </div>
+        </motion.div>
       ) : (
-        <Reveal key={`${cat}-${volt}-${sort}-${dq}`} stagger={0.05} className="mt-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-          {list.map((p, i) => <ProductCard key={p.sku} product={p} priority={i < 4} />)}
-        </Reveal>
+        <motion.ul layout className="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-4" aria-label="Ürünler">
+          <AnimatePresence mode="popLayout" initial={false}>
+            {list.map((p, i) => (
+              <motion.li
+                key={p.sku}
+                layout
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "0px 0px -6% 0px" }}
+                exit={{ opacity: 0, scale: 0.96, transition: { duration: duration.fast } }}
+                transition={{ duration: duration.slow, delay: (i % 4) * 0.05, ease: ease.out, layout: spring.sheet }}
+              >
+                <ProductCard product={p} priority={i < 4} />
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </motion.ul>
       )}
     </div>
   );

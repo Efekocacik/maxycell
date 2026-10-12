@@ -42,7 +42,7 @@ export function CartDrawer() {
             key="backdrop"
             aria-hidden
             onClick={close}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: duration.fast } }}
             exit={{ opacity: 0, transition: { duration: duration.fast, ease: ease.in } }}
@@ -63,7 +63,7 @@ export function CartDrawer() {
                 <h2 className="text-lg font-bold">Sepetim</h2>
                 <span className="chip chip-blue">{count} ürün</span>
               </div>
-              <button ref={closeRef} type="button" onClick={close} className="grid h-11 w-11 place-items-center rounded-full hover:bg-white/8" aria-label="Kapat">
+              <button ref={closeRef} type="button" onClick={close} className="grid h-11 w-11 place-items-center rounded-full hover:bg-ink/5" aria-label="Kapat">
                 <X size={20} />
               </button>
             </div>
@@ -76,7 +76,7 @@ export function CartDrawer() {
                   </span>
                   <span className="font-mono text-muted">{formatPrice(FREE_SHIPPING_THRESHOLD)}</span>
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-white/8">
+                <div className="h-1 overflow-hidden rounded-full bg-line">
                   <motion.div className="h-full origin-left rounded-full bg-blue-glow" initial={false} animate={{ scaleX: progress }} transition={{ duration: duration.slow, ease: ease.out }} style={{ width: "100%" }} />
                 </div>
               </div>
@@ -99,9 +99,9 @@ export function CartDrawer() {
                     initial={{ opacity: 0, x: 24 }}
                     animate={{ opacity: 1, x: 0, transition: { duration: duration.base, ease: ease.out } }}
                     exit={{ opacity: 0, x: 40, transition: { duration: duration.fast, ease: ease.in } }}
-                    className="flex gap-3 rounded-2xl border border-line bg-surface-2/60 p-3"
+                    className="flex gap-3 rounded-2xl border border-line bg-bg p-3"
                   >
-                    <Link href={`/urunler/${i.product.slug}`} onClick={close} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-white/5">
+                    <Link href={`/urunler/${i.product.slug}`} onClick={close} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2">
                       <Image src={i.product.images.front.replace("-lg", "-sm")} alt={i.product.name} fill sizes="64px" className="object-contain p-1" />
                     </Link>
                     <div className="min-w-0 flex-1">

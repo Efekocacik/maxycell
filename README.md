@@ -13,24 +13,34 @@ npm run build && npm start
 
 `.env.example` dosyasını `.env.local` olarak kopyalayın. WooCommerce anahtarları boşsa site **yerel katalog + yerel sipariş kaydı** (`.data/orders.json`) ile çalışır.
 
-## Ana sayfa: lüks landing
+## Ana sayfa: kaydırmayla ilerleyen sahneler
 
-`/` artık "liquid glass" estetiğinde bir marka sayfasıdır (Framer Motion `motion/react` + GSAP yalnızca mağaza sayfalarında):
+Açık, düz ve minimal; kişilik harekette. Her sahne `motion/react` ile **tek bir kaydırma ilerlemesine** (`useScroll`) bağlı transform/opacity değerleriyle çalışır (`src/components/home/`):
 
-| Bölüm | Bileşen | Not |
+| Sahne | Dosya | Kaydırdıkça ne olur |
 | --- | --- | --- |
-| Hero | `src/components/luxe/LuxeHero.tsx` | Serif başlık, kelime kelime giriş, 3D eğilen cam vitrin (CR2032), parallax |
-| Koleksiyon | `luxe/Collection.tsx` | Aile + voltaj filtreleri, üstte model seçici (karta kaydırır ve vurgular), 18 cam ürün kartı. 3D karusel performans nedeniyle kaldırıldı |
-| Hikâye | `luxe/Story.tsx` | Yapışkan görsel paneli, üç bölüm, `useInView` ile geçiş |
-| Değerler | `luxe/Values.tsx` | Animasyonlu sayaçlar |
-| Privé üyelik | `luxe/Membership.tsx` + `/api/membership` | Davet formu; kayıtlar `.data/members.json` (yoksa tmp) ve isteğe bağlı `MEMBERSHIP_WEBHOOK_URL` |
-| Arka plan | `luxe/LiquidBackdrop.tsx`, `luxe/GlassCard.tsx` | SVG displacement ile sıvı ışık alanları; imleci izleyen parlama (`--mx/--my`) |
+| 1 · Hero | `ScrollHero.tsx` | 240vh sabitlenmiş sahne: "Küçük hücre. / Büyük güç." satırları iki yana açılır, blister aradan büyüyerek çıkar, zemin kumdan lityum mavisine yıkanır, CR2032 altyazısı belirir |
+| 2 · Aileler | `FamilyChapters.tsx` | 420vh tek sahne: zemin mavi → kırmızı → yeşil, başlık, açıklama, model çipleri ve ürün görseli bölümler arasında değişir; alttaki ray aktif bölümü gösterir |
+| 3 · Seçilmiş modeller | `FeaturedRail.tsx` | Masaüstünde dikey kaydırma yatay şeridi sürer (sayaç + çizgi); telefonda yerel snap kaydırıcı |
+| 4 · Manifesto | `Manifesto.tsx` | Cümlenin kelimeleri tek tek yanar |
+| 5 · Rakamlar | `Stats.tsx` | Çizgiler çizilir, sayılar sayar |
+| 6 · Mağaza geçişi | `ShopCta.tsx` | Koyu panel iç boşluklu karttan tam genişliğe açılır |
+| 7 · Privé | `Membership.tsx` | Davet formu |
 
-Görseller: `scripts/build-showcase.mjs` ürün fotoğraflarından hero plakası (`public/showcase`) ve hikâye yakın planları (`public/story`) üretir.
+Azaltılmış hareket tercihi olanlarda sahneler sabit/yığılmış düzene döner.
 
-Performans ilkeleri: SVG displacement filtresi yok; arka plan ışıkları yalnızca transform ile hareket eder; `backdrop-filter` sadece birkaç büyük panelde (`.glass`), kart listelerinde `.glass-flat`; mavi buton nabzı `box-shadow` yerine ölçeklenen bir halka (`::after`, compositor) ile çalışır.
+### Sayfa geçişleri (ana sayfa → mağaza → ürün)
 
-Yazı tipleri kendi sunucumuzdan gelir (`geist` paketi + `src/fonts/*.woff2`, `next/font/local`); build sırasında Google Fonts'a gidilmez.
+`src/components/ViewTransitions.tsx` her iç bağlantıyı tarayıcının **View Transitions API**'siyle sarar: sayfa yumuşakça solar ve yükselir; bir ürün kartına tıklanınca kartın fotoğrafı (`data-vt-image`) ürün sayfasındaki galeriye (`view-transition-name: product-image`) **kayarak dönüşür**. API'yi desteklemeyen tarayıcılar, azaltılmış hareket ve değiştirici tuşlu tıklamalar normal Next gezintisine düşer.
+
+### Mağaza ve ürün sayfası
+
+- `/urunler` ve `/kategori/*`: yapışkan filtre çubuğu (arama, aile, voltaj, sıralama); süzme kartları `layout` animasyonuyla yeniden dizer, kartlar kaydırdıkça yükselir.
+- Ürün sayfası: galeri sağ sütun kayarken sabit kalır; alışveriş kutusu görüşten çıkınca alttan **yapışkan sepete ekle çubuğu** gelir.
+
+Görseller: `scripts/process-images.mjs` ham fotoğrafları kırpıp WebP yapar; `scripts/cutout.mjs` gri stüdyo zeminini kaldırıp **saydam kesimler** (`front-cut-*.webp`, `back-cut-*.webp`) üretir. Kartlar ve sahneler bu kesimleri aile rengi zeminlerde gösterir.
+
+Yazı tipi: yalnızca Geist (paket olarak kendi sunucumuzdan); build sırasında Google Fonts'a gidilmez.
 
 ## Güvenlik tabanı
 
@@ -96,20 +106,19 @@ Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in ke
 
 Entegrasyon gerçek bir WooCommerce'e karşı test edildi: `docker compose` ile MariaDB + WordPress + WP-CLI, WooCommerce kurulumu, `cod`/`bacs` etkin, katalog senkronu (18 ürün, 36 görsel) ve sipariş oluşturma. Aynı ortamı kurmak için `docs/local-woocommerce.md` dosyasına bakın.
 
-## Tasarım sistemi (minimal + hareket odaklı)
+## Tasarım sistemi (açık, düz, hareket odaklı)
 
-Tüm site tek koyu tema kullanır (`src/app/globals.css` tokenları). İlkeler `nextlevelbuilder/ui-ux-pro-max-skill` rehberinden alındı: görünüm başına en fazla 1-2 hareketli öğe, süs amaçlı sürekli animasyon yok, yalnızca `transform`/`opacity`, azaltılmış hareket desteği (`MotionConfig reducedMotion="user"`), 44 px dokunma hedefi, görünür odak halkası, yükleme geri bildirimi.
+Tek açık tema (`src/app/globals.css` tokenları): sıcak kırık beyaz zemin, beyaz yüzeyler, ince çizgiler, tek mavi vurgu; ailelerin renkleri (mavi / kırmızı / yeşil) yalnızca kaydırmayla geçiş yapan yumuşak zemin tonlarıdır. İlkeler `nextlevelbuilder/ui-ux-pro-max-skill` rehberinden: görünüm başına en fazla 1-2 hareketli öğe, süs amaçlı sürekli animasyon yok, yalnızca `transform`/`opacity`, azaltılmış hareket (`MotionConfig reducedMotion="user"`), 44 px dokunma hedefi, görünür odak halkası.
 
 | Parça | Dosya |
 | --- | --- |
 | Hareket tokenları (süreler, eğriler, yaylar) | `src/lib/motion.ts` |
-| Sayfa geçişi | `src/app/template.tsx` |
 | Okuma çizgisi, menü hapı (`layoutId`) | `src/components/Header.tsx` |
-| Sepete uçan nokta | `src/components/FlyToCart.tsx` + `AddToCartButton.tsx` |
+| Sepete uçan nokta | `FlyToCart.tsx` + `AddToCartButton.tsx` |
 | Sepet çekmecesi / sayfası / ödeme özeti (aynı satır animasyonları, sayan fiyatlar) | `CartDrawer.tsx`, `CartPage.tsx`, `CheckoutForm.tsx`, `AnimatedNumber.tsx` |
-| Kaydırmayla belirme | `src/components/Reveal.tsx` |
+| Kaydırmayla belirme | `Reveal.tsx` |
 
-Tek nabızlı buton kuralı: yalnızca ana eylemde (`btn-pulse`: hero, ürün sayfası, sepet/ödeme). Listelerde nabız yok.
+Tek nabızlı buton kuralı: yalnızca ana eylemde (`btn-pulse`: hero, ürün sayfası, sepet/ödeme).
 
 ## Canlıya alma: ödeme ve alan adı
 
