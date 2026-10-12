@@ -85,10 +85,10 @@ test.describe("card payment (simulated)", () => {
     await expect(page.getByText(`06/${String(new Date().getFullYear() + 2).slice(-2)}`)).toBeVisible();
     await page.getByLabel("CVV").fill("123");
 
-    await page.getByRole("button", { name: /Güvenli Öde/ }).click();
+    await page.getByRole("button", { name: /TEST Öde/ }).click();
     await expect(page).toHaveURL(/\/siparis\//);
     await expect(page.getByRole("heading", { name: "Siparişiniz alındı" })).toBeVisible();
-    await expect(page.getByText(/kartınızdan tahsil edildi/)).toBeVisible();
+    await expect(page.getByText(/TEST ÖDEMESİ/)).toBeVisible();
   });
 
   test("invalid card numbers are rejected before submission", async ({ page }) => {
@@ -103,7 +103,7 @@ test.describe("card payment (simulated)", () => {
     await page.getByLabel("Expiration Date").selectOption("06");
     await page.getByLabel("Yıl").selectOption(String(new Date().getFullYear() + 2));
     await page.getByLabel("CVV").fill("123");
-    await page.getByRole("button", { name: /Güvenli Öde/ }).click();
+    await page.getByRole("button", { name: /TEST Öde/ }).click();
     await expect(page.getByText("Kart numarası geçersiz")).toBeVisible();
     await expect(page).toHaveURL(/\/odeme/);
   });

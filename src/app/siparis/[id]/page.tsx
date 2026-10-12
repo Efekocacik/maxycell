@@ -16,17 +16,22 @@ export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) 
   const order = (await getOrder(id)) ?? (await readOrderCookie(id));
   if (!order) notFound();
   const method = PAYMENT_METHODS.find((m) => m.id === order.payment);
+  const unpaidCard = order.payment === "card" && (order.status === "pending" || order.status === "failed");
+  const testPayment = order.payment === "card" && (order.paymentRef ?? "").startsWith("TEST-");
 
   return (
     <div className="container-x py-14">
       <Reveal className="mx-auto max-w-2xl">
         <div className="card relative overflow-hidden p-8 text-center sm:p-12">
           <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 glow-green" />
-          <div className="relative mx-auto grid h-16 w-16 place-items-center rounded-full bg-green-soft text-green"><CheckCircle2 size={32} /></div>
+          <div className={`relative mx-auto grid h-16 w-16 place-items-center rounded-full ${unpaidCard ? "bg-red-soft text-red" : "bg-green-soft text-green"}`}><CheckCircle2 size={32} /></div>
           <p className="label-mono mt-6">Sipariş no · {order.number}</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Siparişiniz alındı</h1>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{unpaidCard ? "Ödeme tamamlanmadı" : "Siparişiniz alındı"}</h1>
+          {testPayment && <p className="mt-3 inline-block rounded-full bg-blue-soft px-3 py-1 text-xs font-semibold text-blue-600">TEST ÖDEMESİ · gerçek tahsilat yapılmadı</p>}
           <p className="mt-3 text-muted">
-            Teşekkürler{order.customer.firstName ? `, ${order.customer.firstName}` : ""}. Sipariş onayı {order.customer.email ? <b className="text-ink">{order.customer.email}</b> : "e-postanıza"} gönderildi.
+            {unpaidCard
+              ? "Kart ödemesi doğrulanmadı; tahsilat yapılmadı. Ödeme adımına dönüp tekrar deneyebilir ya da kapıda ödemeyi seçebilirsiniz."
+              : <>Teşekkürler{order.customer.firstName ? `, ${order.customer.firstName}` : ""}. Sipariş onayı {order.customer.email ? <b className="text-ink">{order.customer.email}</b> : "e-postanıza"} gönderildi.</>}
           </p>
 
           <div className="mt-8 grid gap-3 text-left sm:grid-cols-2">
@@ -55,7 +60,7 @@ export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) 
           </ul>
 
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/urunler" className="btn btn-primary">Alışverişe devam</Link>
+            {unpaidCard ? <Link href="/odeme" className="btn btn-primary">Ödemeye dön</Link> : <Link href="/urunler" className="btn btn-primary">Alışverişe devam</Link>}
             <Link href="/iletisim" className="btn btn-ghost">Yardım al</Link>
           </div>
           <p className="mt-4 text-[11px] text-muted font-mono">kaynak: {order.source === "woocommerce" ? "WooCommerce" : order.source === "store-api" ? "Mağaza (Store API)" : "yerel kayıt"} · {new Date(order.createdAt).toLocaleString("tr-TR")}</p>

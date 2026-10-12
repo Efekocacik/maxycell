@@ -1,100 +1,69 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "motion/react";
-import { GlassCard } from "./GlassCard";
+import { motion } from "motion/react";
 
 const chapters = [
   {
     n: "01",
     kicker: "Tasarım · New York",
-    title: "Blister'dan hücreye, her milimetre bilinçli.",
-    text:
-      "Ambalaj bir kılıf değil, bir sözleşmedir. Her göz tek tek kesilir, kalan piller korumalı kalır; sırt etiketindeki QR kod cihazınızın hangi kodu istediğini bir dokunuşta söyler.",
-    image: "/story/cells.webp",
-    alt: "CR2032 lityum hücrelerin yakın plan görünümü",
+    title: "Her milimetre bilinçli.",
+    text: "Her göz tek tek kesilir, kalan piller korumalı kalır. Sırt etiketindeki QR kod cihazınızın hangi kodu istediğini tek dokunuşta söyler.",
+    image: "/products/cr2032/front-sm.webp",
+    alt: "Maxycell CR2032 blister",
   },
   {
     n: "02",
     kicker: "Mühendislik · Kararlı voltaj",
-    title: "Soğukta da, yılın onuncu yılında da aynı gerilim.",
-    text:
-      "Lityum serimiz −30 °C'de kaybetmez, çekmecede on yıl bekler. Alkalin serimiz sızdırmaz çelik gövdesiyle saatinizin içini korur. Hassas elektronikte 'yaklaşık' diye bir değer yoktur.",
-    image: "/story/coin.webp",
-    alt: "CR2450 lityum düğme pil yüzeyi",
+    title: "Soğukta da, onuncu yılda da aynı gerilim.",
+    text: "Lityum seri −30 °C'de kaybetmez, çekmecede on yıl bekler. Alkalin seri sızdırmaz çelik gövdesiyle saatinizin içini korur.",
+    image: "/products/cr2450/front-sm.webp",
+    alt: "Maxycell CR2450 blister",
   },
   {
     n: "03",
     kicker: "Güven · Cıvasız, çocuk güvenlikli",
     title: "Güç, vicdanla birlikte gelir.",
-    text:
-      "Yüzde sıfır cıva, yüzde sıfır kadmiyum, CE ve RoHS. Çocuk güvenlikli blister ve açık uyarılar: lüks, en küçük kullanıcıyı da düşünmektir.",
-    image: "/story/grid.webp",
-    alt: "AG13 alkalin düğme pillerin blister içindeki dizilişi",
+    text: "Yüzde sıfır cıva ve kadmiyum, CE ve RoHS. Çocuk güvenlikli blister ve açık uyarılar: lüks, en küçük kullanıcıyı da düşünmektir.",
+    image: "/products/ag13/front-sm.webp",
+    alt: "Maxycell AG13 blister",
   },
 ];
 
-function Chapter({ index, onEnter, chapter }: { index: number; onEnter: (i: number) => void; chapter: (typeof chapters)[number] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { margin: "-45% 0px -45% 0px" });
-  // Report after commit, never during render (React forbids updating a parent mid-render).
-  useEffect(() => {
-    if (inView) onEnter(index);
-  }, [inView, index, onEnter]);
-  return (
-    <motion.article
-      ref={ref}
-      initial={{ opacity: 0, y: 30 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-15% 0px" }}
-      transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-      className="min-h-[60svh] flex flex-col justify-center py-10"
-    >
-      <p className="font-mono text-xs tracking-[0.3em] text-gold-2/80">{chapter.n}</p>
-      <p className="eyebrow mt-2 !text-white/55">{chapter.kicker}</p>
-      <h3 className="serif mt-4 text-3xl font-medium leading-tight text-white sm:text-5xl">{chapter.title}</h3>
-      <p className="mt-5 max-w-lg text-base leading-relaxed text-white/65 sm:text-lg">{chapter.text}</p>
-      <div className="relative mt-8 aspect-[4/3] overflow-hidden rounded-2xl lg:hidden">
-        <Image src={chapter.image} alt={chapter.alt} fill sizes="100vw" className="object-cover" />
-      </div>
-    </motion.article>
-  );
-}
+const ease = [0.16, 1, 0.3, 1] as const;
 
-/** Storytelling: sticky image plate on the left, chapters scrolling on the right. */
+/** Brand story as three calm editorial tiles; small, crisp product images instead of crops. */
 export function Story() {
-  const [active, setActive] = useState(0);
-  const current = chapters[active];
   return (
-    <section className="relative py-10 sm:py-20" aria-label="Marka hikayesi">
-      <div className="container-x grid gap-10 lg:grid-cols-[1fr_1fr] lg:gap-20">
-        <div className="hidden lg:block">
-          <div className="sticky top-28">
-            <GlassCard className="p-3">
-              <div className="relative aspect-[4/5] overflow-hidden rounded-[1.25rem]">
-                <AnimatePresence mode="sync" initial={false}>
-                  <motion.div
-                    key={current.image}
-                    className="absolute inset-0"
-                    initial={{ opacity: 0, scale: 1.06 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <Image src={current.image} alt={current.alt} fill sizes="45vw" className="object-cover" />
-                  </motion.div>
-                </AnimatePresence>
-                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-night/80 to-transparent p-5">
-                  <span className="font-mono text-xs tracking-[0.3em] text-gold-2">{current.n} / 03</span>
-                  <span className="eyebrow !text-white/70">{current.kicker}</span>
+    <section className="relative scroll-mt-20 py-24 sm:py-32" aria-labelledby="hikaye">
+      <div className="container-x">
+        <div className="max-w-2xl">
+          <p className="eyebrow">Hikâye</p>
+          <h2 id="hikaye" className="serif mt-3 text-4xl font-medium text-white sm:text-6xl">
+            New York&apos;tan <span className="text-gold italic">Türkiye</span>&apos;ye.
+          </h2>
+        </div>
+        <div className="mt-12 grid gap-4 lg:grid-cols-3">
+          {chapters.map((c, i) => (
+            <motion.article
+              key={c.n}
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-10% 0px" }}
+              transition={{ duration: 0.7, delay: i * 0.1, ease }}
+              className="glass-flat flex h-full flex-col p-6 sm:p-7"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-mono text-xs tracking-[0.3em] text-gold-2/80">{c.n}</p>
+                  <p className="eyebrow mt-2 !text-white/55">{c.kicker}</p>
+                </div>
+                <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-white/5">
+                  <Image src={c.image} alt={c.alt} fill sizes="64px" className="object-contain p-1.5" />
                 </div>
               </div>
-            </GlassCard>
-          </div>
-        </div>
-        <div>
-          {chapters.map((c, i) => (
-            <Chapter key={c.n} index={i} chapter={c} onEnter={setActive} />
+              <h3 className="serif mt-6 text-3xl font-medium leading-tight text-white">{c.title}</h3>
+              <p className="mt-4 text-sm leading-relaxed text-white/65">{c.text}</p>
+            </motion.article>
           ))}
         </div>
       </div>

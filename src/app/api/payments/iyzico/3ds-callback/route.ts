@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { completeThreeDS } from "@/lib/iyzico";
 import { markOrderFailed, markOrderPaid } from "@/lib/orders";
+import { attachOrderCookie, readOrderCookie } from "@/lib/orderCookie";
 
 /** The bank's 3D Secure page posts back here (via iyzico) after the customer confirms. */
 export async function POST(req: Request) {
@@ -19,8 +20,12 @@ export async function POST(req: Request) {
   try {
     const result = await completeThreeDS({ paymentId, conversationData, conversationId: orderId });
     if (result.status === "success") {
-      await markOrderPaid(orderId, result.paymentId ?? paymentId);
-      return NextResponse.redirect(`${origin}/siparis/${orderId}?odeme=basarili`, 303);
+      const ref = result.paymentId ?? paymentId;
+      await markOrderPaid(orderId, ref);
+      const res = NextResponse.redirect(`${origin}/siparis/${orderId}?odeme=basarili`, 303);
+      const cookie = await readOrderCookie(orderId);
+      if (cookie) attachOrderCookie(res, { ...cookie, status: "processing", paymentRef: ref });
+      return res;
     }
     await markOrderFailed(orderId, result.errorMessage ?? "payment failed");
     return NextResponse.redirect(`${origin}/odeme?hata=odeme&siparis=${encodeURIComponent(orderId)}`, 303);

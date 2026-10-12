@@ -46,7 +46,8 @@ export interface ThreeDSPaymentResult {
  */
 export function cardMode(): "onsite" | "simulate" | "off" {
   if (iyzicoConfigured) return "onsite";
-  if (process.env.IYZICO_SIMULATE === "1" || process.env.NODE_ENV !== "production") return "simulate";
+  // Simulation only when explicitly switched on (test environments), never implicitly.
+  if (process.env.IYZICO_SIMULATE === "1") return "simulate";
   return "off";
 }
 

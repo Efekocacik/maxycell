@@ -33,7 +33,7 @@ export function Membership() {
   };
 
   return (
-    <section id="prive" className="relative py-20 sm:py-28" aria-labelledby="prive-baslik">
+    <section id="prive" className="relative scroll-mt-20 py-24 sm:py-32" aria-labelledby="prive-baslik">
       <div className="container-x">
         <GlassCard className="overflow-hidden p-6 sm:p-10 lg:p-14">
           <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,rgba(212,179,106,0.35),transparent)] blur-2xl" />

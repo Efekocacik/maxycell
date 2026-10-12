@@ -59,25 +59,3 @@ for (const slug of slugs) {
   console.log("plate", slug);
 }
 
-// Story crops: tight details from the large plates.
-const story = path.resolve("public/story");
-await mkdir(story, { recursive: true });
-const crops = [
-  ["cr2032", "cells", { left: 0.18, top: 0.33, width: 0.64, height: 0.42 }],
-  ["ag13", "grid", { left: 0.14, top: 0.3, width: 0.72, height: 0.48 }],
-  ["23a", "cylinder", { left: 0.1, top: 0.2, width: 0.8, height: 0.3 }],
-  ["cr2450", "coin", { left: 0.2, top: 0.36, width: 0.6, height: 0.4 }],
-];
-for (const [slug, name, r] of crops) {
-  const img = sharp(path.join(src, slug, "front-lg.webp"));
-  const meta = await img.metadata();
-  const region = {
-    left: Math.round(meta.width * r.left),
-    top: Math.round(meta.height * r.top),
-    width: Math.round(meta.width * r.width),
-    height: Math.round(meta.height * r.height),
-  };
-  await img.extract(region).resize({ width: 1200, withoutEnlargement: false }).webp({ quality: 82 }).toFile(path.join(story, `${name}.webp`));
-  console.log("story", name);
-}
-

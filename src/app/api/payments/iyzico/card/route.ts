@@ -56,9 +56,10 @@ export async function POST(req: Request) {
       // Test cards ending in an even digit succeed; others are declined, so the failure path is testable.
       const declined = Number(card.number.slice(-1)) % 2 === 1 && orderMode() === "local" && process.env.IYZICO_SIMULATE_DECLINE === "1";
       if (declined) return NextResponse.json({ error: "Banka işlemi onaylamadı (simülasyon)." }, { status: 402 });
-      await markOrderPaid(order.id, `SIM-${Date.now()}`);
+      const ref = `TEST-SIM-${Date.now()}`;
+      await markOrderPaid(order.id, ref);
       const res = NextResponse.json({ order: { ...order, status: "processing", redirectUrl: undefined }, simulated: true });
-      attachOrderCookie(res, { ...order, status: "processing", paymentRef: "simulated" });
+      attachOrderCookie(res, { ...order, status: "processing", paymentRef: ref });
       return res;
     }
     const { shipping } = priceOrder(lines, v.payload.payment);

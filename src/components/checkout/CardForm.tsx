@@ -24,8 +24,8 @@ export function CardForm({ value, onChange, errors = {}, testMode }: Props) {
     <div className="rounded-2xl border border-line bg-surface-2/60 p-4 sm:p-6">
       <CardPreview number={value.number} holder={value.holder} month={value.month} year={value.year} cvv={value.cvv} flipped={flipped} className="-mt-10 mb-6 sm:-mt-12" />
       {testMode && (
-        <p className="mb-4 rounded-xl bg-blue-soft px-3 py-2 text-xs text-blue-600">
-          Test modu: iyzico anahtarı tanımlı değil, kart simüle edilir. Deneme için 5528 7900 0000 0008 kullanabilirsiniz.
+        <p className="mb-4 rounded-xl border border-blue/30 bg-blue-soft px-3 py-2 text-xs font-semibold text-blue-600">
+          TEST MODU · gerçek tahsilat yapılmaz. iyzico anahtarı girildiğinde gerçek 3D Secure akışı çalışır. Deneme kartı: 5528 7900 0000 0008.
         </p>
       )}
       <div className="grid gap-4">

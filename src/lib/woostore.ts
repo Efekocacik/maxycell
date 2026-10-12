@@ -206,6 +206,10 @@ export async function storeCheckout(payload: CheckoutPayload, lines: { product: 
   if (pr?.payment_status === "failure" || pr?.payment_status === "error") {
     throw new Error(`Ödeme başlatılamadı (${pr.payment_status})`);
   }
+  // A card order must hand us the gateway's payment page; without it nothing was collected.
+  if (payload.payment === "card" && !pr?.redirect_url && pr?.payment_status !== "success") {
+    throw new Error("Mağaza kart ödeme sayfası vermedi; sipariş tahsil edilmedi.");
+  }
   return {
     id: String(result.order_id),
     number: String(result.order_id),

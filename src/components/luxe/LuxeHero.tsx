@@ -119,6 +119,17 @@ export function LuxeHero() {
       </div>
 
       <div className="hairline-gold mx-auto w-[min(90%,64rem)]" />
+      <div className="relative -mt-3 flex justify-center">
+        <motion.a
+          href="#koleksiyon"
+          aria-label="Koleksiyona kaydır"
+          className="grid h-6 w-6 place-items-center rounded-full border border-white/15 bg-night text-white/60"
+          animate={reduced ? undefined : { y: [0, 4, 0] }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+        >
+          <span className="block h-1.5 w-1.5 rotate-45 border-b border-r border-current" />
+        </motion.a>
+      </div>
     </section>
   );
 }

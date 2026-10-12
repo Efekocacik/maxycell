@@ -255,7 +255,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
             <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><span ref={totalRef} className="inline-block">{formatPrice(total)}</span></dd></div>
           </dl>
           <button type="submit" disabled={busy} className="btn btn-primary mt-6 w-full !py-4">
-            {busy ? "Gönderiliyor…" : onsiteCard ? `Güvenli Öde · ${formatPrice(total)}` : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
+            {busy ? "Gönderiliyor…" : onsiteCard ? (cardMode === "simulate" ? `TEST Öde · ${formatPrice(total)}` : `Güvenli Öde · ${formatPrice(total)}`) : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
           </button>
           <p className="mt-3 text-center text-xs text-muted"><ShieldCheck size={14} className="inline -mt-0.5 mr-1" />Siparişi onaylayarak <Link href="/sss#teslimat" className="underline">teslimat ve iade koşullarını</Link> kabul edersiniz.</p>
         </aside>

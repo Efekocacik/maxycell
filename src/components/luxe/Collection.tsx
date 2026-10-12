@@ -5,7 +5,6 @@ import { useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowUpRight, Filter, X } from "lucide-react";
 import type { CategorySlug, Product } from "@/lib/types";
-import { categories } from "@/data/categories";
 import { formatPrice, unitPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddToCartButton } from "@/components/AddToCartButton";
@@ -107,7 +106,7 @@ export function Collection({ products }: { products: Product[] }) {
   };
 
   return (
-    <section id="koleksiyon" className="relative py-20 sm:py-28" aria-labelledby="koleksiyon-baslik">
+    <section id="koleksiyon" className="relative scroll-mt-20 py-24 sm:py-32" aria-labelledby="koleksiyon-baslik">
       <div className="container-x">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -121,20 +120,12 @@ export function Collection({ products }: { products: Product[] }) {
             <h2 id="koleksiyon-baslik" className="serif mt-3 text-4xl font-medium text-white sm:text-6xl">
               Pilinizi <span className="text-gold italic">seçin</span>.
             </h2>
-            <p className="mt-3 text-white/60">Aileyi ve voltajı süzün, üstteki listeden modeli seçin; kart öne çıkar.</p>
+            <p className="mt-3 text-white/60">On sekiz model, üç aile. Süzün, modeli seçin, sepete ekleyin.</p>
           </div>
-          <nav aria-label="Aileler" className="flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <Link key={c.slug} href={`/kategori/${c.slug}`} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/5 px-4 py-2 text-sm text-white/80 transition-colors hover:border-white/30 hover:text-white">
-                <span className={cn("h-1.5 w-1.5 rounded-full", c.accent === "blue" ? "bg-blue-glow" : c.accent === "red" ? "bg-red" : "bg-green")} />
-                {c.name}
-                <ArrowUpRight size={12} className="text-white/50" />
-              </Link>
-            ))}
-          </nav>
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-white/45">{list.length} / {products.length} model</p>
         </motion.div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-2" role="group" aria-label="Aile filtresi">
+        <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-white/8 pt-6" role="group" aria-label="Filtreler">
           <span className="mr-1 inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.2em] text-white/45"><Filter size={12} /> Aile</span>
           {families.map((f) => (
             <button key={f.id} type="button" aria-pressed={family === f.id} onClick={() => setFamily(f.id)} className={pill(family === f.id)}>
@@ -142,9 +133,7 @@ export function Collection({ products }: { products: Product[] }) {
               {f.label}
             </button>
           ))}
-          <span className="order-last ml-auto font-mono text-xs uppercase tracking-[0.2em] text-white/45">{list.length} / {products.length} model</span>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Voltaj filtresi">
+          <span className="mx-2 hidden h-5 w-px bg-white/10 sm:block" />
           <span className="mr-1 text-xs font-mono uppercase tracking-[0.2em] text-white/45">Voltaj</span>
           <button type="button" aria-pressed={voltage === "all"} onClick={() => setVoltage("all")} className={pill(voltage === "all")}>Tümü</button>
           {voltages.map((v) => (

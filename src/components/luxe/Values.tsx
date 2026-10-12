@@ -31,7 +31,7 @@ function Counter({ to, prefix = "", suffix = "" }: { to: number; prefix?: string
 /** Premium brand values as four glass tiles with animated figures. */
 export function Values() {
   return (
-    <section className="relative py-20 sm:py-28" aria-labelledby="degerler">
+    <section className="relative scroll-mt-20 py-24 sm:py-32" aria-labelledby="degerler">
       <div className="container-x">
         <div className="max-w-2xl">
           <p className="eyebrow">Değerler</p>

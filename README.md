@@ -103,8 +103,8 @@ Entegrasyon gerçek bir WooCommerce'e karşı test edildi: `docker compose` ile 
 | Mod | Koşul | Davranış |
 | --- | --- | --- |
 | `onsite` | `IYZICO_API_KEY` + `IYZICO_SECRET_KEY` | Kart bilgisi TLS ile `/api/payments/iyzico/card`'a gelir, iyzico 3DS başlatılır, banka sayfası açılır, `/api/payments/iyzico/3ds-callback` ödemeyi tamamlar ve siparişi ödendi işaretler. Kart verisi saklanmaz, loglara maskeli düşer. |
-| `simulate` | anahtar yok ve (`IYZICO_SIMULATE=1` veya üretim dışı) | Form açık, Luhn/son kullanma/CVV doğrulanır, sipariş ödendi sayılır. Yalnızca test. |
-| `redirect` | anahtar yok, uzak mağazada iyzico var | Mağazanın barındırılan ödeme sayfasına yönlendirme (form yok). |
+| `simulate` | anahtar yok ve **açıkça** `IYZICO_SIMULATE=1` | Form açık, Luhn/son kullanma/CVV doğrulanır; buton "TEST Öde", sipariş onayında "TEST ÖDEMESİ" etiketi. Üretimde asla açmayın. |
+| `redirect` | anahtar yok, uzak mağazada iyzico var | Mağazanın barındırılan ödeme sayfasına yönlendirme (form yok). Mağaza ödeme sayfası vermezse sipariş "tahsil edilmedi" hatasıyla durur; kart siparişi hiçbir zaman doğrulanmadan "ödendi" görünmez. |
 | `off` | hiçbiri | Seçenek "Yakında". |
 
 Üretimde kendi iyzico anahtarlarınızı girdiğiniz an sitede kart formu aktif olur.

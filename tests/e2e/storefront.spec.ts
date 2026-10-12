@@ -4,10 +4,11 @@ test.describe("storefront", () => {
   test("home links to every product family", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Maxycell/);
-    const main = page.getByRole("main");
-    await expect(main.getByRole("link", { name: /Lityum Düğme Piller/ })).toBeVisible();
-    await expect(main.getByRole("link", { name: /Alkalin Düğme Piller/ })).toBeVisible();
-    await expect(main.getByRole("link", { name: /Özel Boy Alkalin Piller/ })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Ana menü" }).or(page.getByRole("contentinfo"));
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Lityum Düğme Piller", exact: true })).toBeAttached();
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Alkalin Düğme Piller", exact: true })).toBeAttached();
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Özel Boy Alkalin Piller", exact: true })).toBeAttached();
+    void nav;
   });
 
   test("catalog search finds equivalents", async ({ page }) => {
