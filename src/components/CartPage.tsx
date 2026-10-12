@@ -44,7 +44,7 @@ export function CartPage() {
                     <button type="button" onClick={() => remove(i.product.sku)} className="text-muted hover:text-red" aria-label="Kaldır"><Trash2 size={18} /></button>
                   </div>
                   <div className="mt-auto flex items-center justify-between pt-3">
-                    <QuantityStepper value={i.quantity} onChange={(v) => setQuantity(i.product.sku, v)} size="sm" />
+                    <QuantityStepper value={i.quantity} max={i.product.maxQuantity ?? 99} onChange={(v) => setQuantity(i.product.sku, v)} size="sm" />
                     <span className="text-lg font-bold tabular-nums">{formatPrice(i.product.price * i.quantity)}</span>
                   </div>
                 </div>

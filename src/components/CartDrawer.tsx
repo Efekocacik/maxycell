@@ -105,7 +105,7 @@ export function CartDrawer() {
                     <button type="button" onClick={() => remove(i.product.sku)} className="text-muted hover:text-red" aria-label="Kaldır"><Trash2 size={16} /></button>
                   </div>
                   <div className="mt-2 flex items-center justify-between">
-                    <QuantityStepper size="sm" value={i.quantity} onChange={(v) => setQuantity(i.product.sku, v)} />
+                    <QuantityStepper size="sm" value={i.quantity} max={i.product.maxQuantity ?? 99} onChange={(v) => setQuantity(i.product.sku, v)} />
                     <span className="font-bold tabular-nums">{formatPrice(i.product.price * i.quantity)}</span>
                   </div>
                 </div>

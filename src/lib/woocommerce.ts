@@ -24,8 +24,12 @@ export interface WooProduct {
   regular_price: string;
   sale_price: string;
   stock_status: "instock" | "outofstock" | "onbackorder";
+  stock_quantity?: number | null;
+  manage_stock?: boolean;
   images: { src: string; alt: string }[];
   categories: { id: number; name: string; slug: string }[];
+  /** Normalised purchasable cap (Store API add_to_cart.maximum / REST stock_quantity). */
+  max_quantity?: number;
 }
 
 export interface WooAddress {
@@ -91,6 +95,8 @@ interface StoreProduct {
   slug: string;
   sku: string;
   is_in_stock: boolean;
+  low_stock_remaining?: number | null;
+  add_to_cart?: { minimum: number; maximum: number; multiple_of: number };
   prices: { price: string; regular_price: string; sale_price: string; currency_minor_unit: number };
   images: { src: string; alt: string }[];
   categories: { id: number; name: string; slug: string }[];
@@ -117,6 +123,9 @@ export async function fetchStoreProducts(search = "maxycell"): Promise<WooProduc
       stock_status: p.is_in_stock ? "instock" : "outofstock",
       images: p.images,
       categories: p.categories,
+      max_quantity: p.add_to_cart && p.add_to_cart.maximum > 0 && p.add_to_cart.maximum < 9999
+        ? p.add_to_cart.maximum
+        : p.low_stock_remaining ?? undefined,
     };
   });
 }
@@ -153,12 +162,14 @@ export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[]): Pro
     if (!r) return p;
     const price = Number(r.price || r.regular_price || p.price);
     const compare = r.sale_price ? Number(r.regular_price) : undefined;
+    const cap = r.max_quantity ?? (r.manage_stock && typeof r.stock_quantity === "number" ? r.stock_quantity : undefined);
     return {
       ...p,
       wooId: r.id,
       price: Number.isFinite(price) && price > 0 ? price : p.price,
       compareAtPrice: compare,
-      inStock: r.stock_status !== "outofstock",
+      inStock: r.stock_status !== "outofstock" && (cap === undefined || cap > 0),
+      maxQuantity: cap !== undefined && cap > 0 ? cap : undefined,
     };
   });
 }

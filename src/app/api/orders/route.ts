@@ -21,7 +21,10 @@ export async function POST(req: Request) {
 
   const catalog = await getCatalogBySkus(v.payload.lines.map((l) => l.sku));
   const lines = v.payload.lines
-    .map((l) => ({ product: catalog.find((p) => p.sku === l.sku)!, quantity: l.quantity }))
+    .map((l) => {
+      const product = catalog.find((p) => p.sku === l.sku)!;
+      return { product, quantity: product?.maxQuantity ? Math.min(product.maxQuantity, l.quantity) : l.quantity };
+    })
     .filter((l) => l.product && l.product.inStock);
   if (!lines.length) return NextResponse.json({ error: "Sepetteki ürünler bulunamadı" }, { status: 422 });
 
@@ -33,7 +36,7 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[orders] placeOrder failed", err);
     const msg = (err as Error).message;
-    const storeDetail = msg.match(/Store API \d+ \/checkout: (.+)$/)?.[1];
+    const storeDetail = msg.match(/Store API \d+ \/[\w/-]+: (.+)$/)?.[1]?.replace(/&quot;/g, '"');
     const friendly = msg.startsWith("Mağaza") || msg.startsWith("Ürün")
       ? msg
       : storeDetail

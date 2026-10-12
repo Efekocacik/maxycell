@@ -29,10 +29,11 @@ export const useCart = create<CartState>()(
       lastAddedSku: null,
       add: (product, quantity = 1) =>
         set((s) => {
+          const cap = product.maxQuantity ?? 99;
           const existing = s.items.find((i) => i.product.sku === product.sku);
           const items = existing
-            ? s.items.map((i) => (i.product.sku === product.sku ? { ...i, quantity: i.quantity + quantity } : i))
-            : [...s.items, { product, quantity }];
+            ? s.items.map((i) => (i.product.sku === product.sku ? { ...i, quantity: Math.min(cap, i.quantity + quantity) } : i))
+            : [...s.items, { product, quantity: Math.min(cap, quantity) }];
           return { items, lastAddedSku: product.sku };
         }),
       remove: (sku) => set((s) => ({ items: s.items.filter((i) => i.product.sku !== sku) })),
@@ -40,7 +41,7 @@ export const useCart = create<CartState>()(
         set((s) => ({
           items: quantity <= 0
             ? s.items.filter((i) => i.product.sku !== sku)
-            : s.items.map((i) => (i.product.sku === sku ? { ...i, quantity } : i)),
+            : s.items.map((i) => (i.product.sku === sku ? { ...i, quantity: Math.min(i.product.maxQuantity ?? 99, quantity) } : i)),
         })),
       clear: () => set({ items: [] }),
       open: () => set({ isOpen: true }),

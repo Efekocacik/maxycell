@@ -42,6 +42,8 @@ export interface Product {
   images: { front: string; back: string };
   featured?: boolean;
   inStock: boolean;
+  /** Units the remote store will sell right now (undefined = not limited). */
+  maxQuantity?: number;
   /** WooCommerce product id, filled when the storefront is bound to a store. */
   wooId?: number;
 }
