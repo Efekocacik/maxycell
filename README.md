@@ -73,12 +73,31 @@ Entegrasyon gerçek bir WooCommerce'e karşı test edildi: `docker compose` ile 
 
 Akış: `/api/payments/iyzico/init` → bekleyen sipariş + iyzico ödeme sayfası URL'si → müşteri iyzico'da 3D Secure ile öder → iyzico `/api/payments/iyzico/callback` adresine `token` gönderir → sonuç doğrulanır, sipariş `processing` + ödendi olarak işaretlenir → `/siparis/[id]`. Taksit: 1-2-3-6 (iyzico panelinden değiştirilebilir). PayTR istenirse aynı iki uç nokta PayTR iframe API'siyle değiştirilir.
 
-## maxycell.com.tr'ye yayınlama
+## Yayın: Vercel + maxycell.com.tr
 
-Alan adı şu an DNS'te çözümlenmiyor; yayın için iki yol:
+Proje Vercel'de **maxycell** adıyla bağlı (`.vercel/project.json`, git'e girmez). Üretim ortam değişkenleri:
 
-- **Vercel** (önerilen): projeyi import edin, env değişkenlerini girin, `www.maxycell.com.tr` için CNAME → `cname.vercel-dns.com`.
-- **Aynı sunucuda WordPress + Next.js**: WordPress `shop.maxycell.com.tr` ya da `/wp` altında kalır; Next.js `www` kökünü karşılar (reverse proxy).
+| Değişken | Üretim değeri | Not |
+| --- | --- | --- |
+| `WOO_URL` | `https://www.teknokalite.com` | Katalog fiyat/stok ve siparişler bu mağazanın Store API'si üzerinden (anahtarsız) |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.maxycell.com.tr` | canonical, sitemap, iyzico callback |
+| `NEXT_PUBLIC_SHIPPING_FEE` | `120` | teknokalite kargo tarifesi (DHL / Hepsijet) |
+| `NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD` | `0` | ücretsiz kargo kapalı |
+| `NEXT_PUBLIC_COD_FEE` | `0` | mağaza kapıda ödeme bedeli almıyor |
+
+Dağıtım: `npx vercel deploy --prod` (ya da GitHub `main` push'u bağlıysa otomatik). Alan adı: `npx vercel domains add maxycell.com.tr` + `www.maxycell.com.tr`; ardından **Veridyen** DNS panelinde Vercel'in verdiği kayıtlar girilir (kök için A `76.76.21.21`, www için CNAME `cname.vercel-dns.com`). SSL Vercel tarafından otomatik verilir.
+
+Siparişleri kendi WordPress'inize taşımak için yalnızca `WOO_URL`'i değiştirin; REST anahtarı eklerseniz sipariş yazımı `wc/v3`'e geçer.
+
+## Test
+
+```bash
+npm run typecheck     # uygulama + test tipleri
+npm run test:unit     # vitest: katalog, doğrulama, kargo kuralları, WooCommerce eşleştirme
+npm run test:e2e      # Playwright (masaüstü + mobil): üretim build'i üzerinde vitrin, sepet, ödeme, API
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) her push'ta lint → typecheck → unit → e2e çalıştırır.
 
 ## Yer tutucular (canlıya almadan önce)
 
