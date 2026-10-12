@@ -1,0 +1,196 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { gsap } from "@/lib/gsap";
+import { Banknote, CreditCard, Landmark, Lock, ShieldCheck } from "lucide-react";
+import { useCart, selectSubtotal } from "@/store/cart";
+import { useToast } from "@/store/toast";
+import { formatPrice } from "@/lib/format";
+import { PAYMENT_METHODS, codFeeFor, shippingFor } from "@/lib/shipping";
+import type { PaymentMethod } from "@/lib/types";
+import { useHydrated } from "@/lib/useHydrated";
+
+const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark };
+
+const cities = ["İstanbul", "Ankara", "İzmir", "Bursa", "Antalya", "Adana", "Konya", "Gaziantep", "Kocaeli", "Mersin", "Kayseri", "Eskişehir", "Samsun", "Denizli", "Diyarbakır", "Sakarya", "Tekirdağ", "Manisa", "Balıkesir", "Trabzon", "Muğla", "Aydın", "Hatay", "Şanlıurfa", "Malatya", "Erzurum", "Van", "Diğer"];
+
+type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note";
+
+export function CheckoutForm() {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const { items, clear } = useCart();
+  const subtotal = useCart(selectSubtotal);
+  const push = useToast((s) => s.push);
+  const [payment, setPayment] = useState<PaymentMethod>("cod");
+  const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "" });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const totalRef = useRef<HTMLSpanElement>(null);
+
+  const shipping = shippingFor(subtotal);
+  const codFee = codFeeFor(payment);
+  const total = subtotal + shipping + codFee;
+
+  useEffect(() => {
+    if (totalRef.current) gsap.fromTo(totalRef.current, { color: "#1567e6", scale: 1.06 }, { color: "#0b1324", scale: 1, duration: 0.6 });
+  }, [total]);
+
+  useEffect(() => {
+    if (hydrated && items.length === 0 && !busy) router.replace("/sepet");
+  }, [hydrated, items.length, busy, router]);
+
+  const set = (k: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+    setErrors((er) => ({ ...er, [k]: undefined }));
+  };
+
+  const validate = () => {
+    const er: Partial<Record<Field, string>> = {};
+    if (form.firstName.trim().length < 2) er.firstName = "Adınızı girin";
+    if (form.lastName.trim().length < 2) er.lastName = "Soyadınızı girin";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) er.email = "Geçerli bir e-posta girin";
+    if (form.phone.replace(/\D/g, "").length < 10) er.phone = "Geçerli bir telefon girin";
+    if (form.line1.trim().length < 10) er.line1 = "Mahalle, sokak, bina ve daire bilgisini yazın";
+    if (!form.district.trim()) er.district = "İlçe girin";
+    if (!form.city) er.city = "İl seçin";
+    setErrors(er);
+    return Object.keys(er).length === 0;
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) {
+      push({ title: "Eksik bilgiler var", description: "İşaretli alanları kontrol edin.", tone: "red" });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer: { firstName: form.firstName, lastName: form.lastName, email: form.email, phone: form.phone },
+          address: { line1: form.line1, district: form.district, city: form.city, postcode: form.postcode, note: form.note },
+          payment,
+          lines: items.map((i) => ({ sku: i.product.sku, quantity: i.quantity })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.errors) setErrors(data.errors);
+        throw new Error(data.error ?? "Sipariş oluşturulamadı");
+      }
+      clear();
+      router.push(`/siparis/${data.order.id}`);
+    } catch (err) {
+      push({ title: "Sipariş gönderilemedi", description: (err as Error).message, tone: "red" });
+      setBusy(false);
+    }
+  };
+
+  if (!hydrated) return <div className="container-x py-14 min-h-[60vh]" />;
+
+  const field = (k: Field, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      <input className="input" value={form[k]} onChange={set(k)} aria-invalid={Boolean(errors[k])} {...props} />
+      {errors[k] && <span className="mt-1 block text-xs text-red">{errors[k]}</span>}
+    </label>
+  );
+
+  return (
+    <div className="container-x py-10 sm:py-14">
+      <p className="label-mono">Ödeme</p>
+      <h1 className="mt-2 text-4xl font-extrabold tracking-tight">Siparişi tamamla</h1>
+
+      <form onSubmit={submit} noValidate className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+        <div className="space-y-6">
+          <section className="card p-6">
+            <h2 className="text-lg font-bold">1 · İletişim</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {field("firstName", "Ad", { autoComplete: "given-name" })}
+              {field("lastName", "Soyad", { autoComplete: "family-name" })}
+              {field("email", "E-posta", { type: "email", autoComplete: "email", placeholder: "ornek@eposta.com" })}
+              {field("phone", "Telefon", { type: "tel", autoComplete: "tel", placeholder: "05xx xxx xx xx" })}
+            </div>
+          </section>
+
+          <section className="card p-6">
+            <h2 className="text-lg font-bold">2 · Teslimat adresi</h2>
+            <div className="mt-4 grid gap-4">
+              {field("line1", "Açık adres", { autoComplete: "street-address", placeholder: "Mahalle, sokak, bina no, daire" })}
+              <div className="grid gap-4 sm:grid-cols-3">
+                {field("district", "İlçe", { autoComplete: "address-level2" })}
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium">İl</span>
+                  <select className="input" value={form.city} onChange={set("city")} aria-invalid={Boolean(errors.city)} autoComplete="address-level1">
+                    <option value="">Seçin</option>
+                    {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  {errors.city && <span className="mt-1 block text-xs text-red">{errors.city}</span>}
+                </label>
+                {field("postcode", "Posta kodu (isteğe bağlı)", { inputMode: "numeric", autoComplete: "postal-code" })}
+              </div>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium">Sipariş notu (isteğe bağlı)</span>
+                <textarea className="input min-h-20" value={form.note} onChange={set("note")} placeholder="Kurye için not, teslimat saati vb." />
+              </label>
+            </div>
+          </section>
+
+          <section className="card p-6">
+            <h2 className="text-lg font-bold">3 · Ödeme yöntemi</h2>
+            <div className="mt-4 grid gap-3" role="radiogroup" aria-label="Ödeme yöntemi">
+              {PAYMENT_METHODS.map((m) => {
+                const Icon = icons[m.id];
+                const active = payment === m.id;
+                return (
+                  <button type="button" key={m.id} role="radio" aria-checked={active} data-active={active} onClick={() => setPayment(m.id)} className="pay-option flex items-center gap-4 p-4 text-left">
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors ${active ? "bg-blue text-white" : "bg-blue-soft text-blue"}`}><Icon size={20} /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 font-semibold">{m.title}{active && <span className="status-dot" />}</span>
+                      <span className="block text-sm text-muted">{m.description}</span>
+                    </span>
+                    <span className="shrink-0 text-sm font-mono">{m.fee ? `+${formatPrice(m.fee)}` : "Ücretsiz"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Lock size={14} /> Kart bilgileriniz sitede saklanmaz; kapıda ödeme kuryenin POS cihazı ile yapılır.</p>
+          </section>
+        </div>
+
+        <aside className="card h-fit p-6 lg:sticky lg:top-24">
+          <h2 className="text-lg font-bold">Sipariş özeti</h2>
+          <ul className="mt-4 divide-y divide-line">
+            {items.map((i) => (
+              <li key={i.product.sku} className="flex items-center gap-3 py-3">
+                <span className="relative h-14 w-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">
+                  <Image src={i.product.images.front.replace("-lg", "-sm")} alt="" fill sizes="48px" className="object-contain p-1" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{i.product.model} · {i.product.packSize}&apos;li</span>
+                  <span className="block text-xs text-muted">{i.quantity} × {formatPrice(i.product.price)}</span>
+                </span>
+                <span className="font-semibold tabular-nums">{formatPrice(i.product.price * i.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+          <dl className="mt-4 space-y-2 border-t border-line pt-4 text-sm">
+            <div className="flex justify-between"><dt className="text-muted">Ara toplam</dt><dd>{formatPrice(subtotal)}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">Kargo</dt><dd>{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</dd></div>
+            {codFee > 0 && <div className="flex justify-between"><dt className="text-muted">Kapıda ödeme bedeli</dt><dd>{formatPrice(codFee)}</dd></div>}
+            <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><span ref={totalRef} className="inline-block">{formatPrice(total)}</span></dd></div>
+          </dl>
+          <button type="submit" disabled={busy} className="btn btn-primary mt-6 w-full !py-4">
+            {busy ? "Gönderiliyor…" : "Siparişi Onayla"}
+          </button>
+          <p className="mt-3 text-center text-xs text-muted"><ShieldCheck size={14} className="inline -mt-0.5 mr-1" />Siparişi onaylayarak <Link href="/sss#teslimat" className="underline">teslimat ve iade koşullarını</Link> kabul edersiniz.</p>
+        </aside>
+      </form>
+    </div>
+  );
+}

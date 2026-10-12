@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Maxycell Storefront
 
-## Getting Started
+Maxycell New York düğme pil markası için headless e-ticaret vitrini. Next.js 16 (App Router), Tailwind v4,
+GSAP animasyonları, zustand sepet, WooCommerce REST entegrasyonu ve kapıda ödeme.
 
-First, run the development server:
+## Hızlı başlangıç
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npm run build && npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env.example` dosyasını `.env.local` olarak kopyalayın. WooCommerce anahtarları boşsa site **yerel katalog + yerel sipariş kaydı** (`.data/orders.json`) ile çalışır.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Yapı
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Yol | Açıklama |
+| --- | --- |
+| `src/data/products.ts` | 18 ürün: model, SKU, fiyat, eşdeğer kodlar, teknik özellikler, kullanım alanları |
+| `src/data/categories.ts` | 3 kategori: Lityum CR, Alkalin AG, Özel Boy |
+| `src/lib/woocommerce.ts` | WooCommerce `wc/v3` istemcisi (ürün okuma, sipariş oluşturma) |
+| `src/lib/catalog.ts` | Yerel katalog üzerine canlı Woo fiyat/stok bindirme |
+| `src/lib/orders.ts` | Sipariş oluşturma: Woo varsa Woo, yoksa `.data/orders.json` |
+| `src/lib/shipping.ts` | Kargo eşiği, kapıda ödeme bedeli, ödeme yöntemleri |
+| `src/store/cart.ts` | Kalıcı sepet (localStorage) |
+| `src/app/api/orders` | `POST` sipariş uç noktası (doğrulama + fiyatlandırma sunucuda) |
+| `src/app/api/products` | `GET` katalog uç noktası |
+| `scripts/process-images.mjs` | Ham fotoğrafları kırpıp WebP'e çevirir |
+| `scripts/sync-woocommerce.mjs` | Katalog + kategori + görselleri WooCommerce'e yazar |
 
-## Learn More
+Sayfalar: `/` · `/urunler` · `/urunler/[slug]` · `/kategori/[slug]` · `/sepet` · `/odeme` · `/siparis/[id]` · `/hakkimizda` · `/iletisim` · `/sss`
 
-To learn more about Next.js, take a look at the following resources:
+## WooCommerce (WordPress) entegrasyonu
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. WordPress'e WooCommerce kurun; **Ayarlar › Ödemeler**'de *Kapıda Ödeme (cod)* ve *Banka Havalesi (bacs)* yöntemlerini etkinleştirin.
+2. **Ayarlar › Gelişmiş › REST API**'den *Okuma/Yazma* yetkili anahtar üretin.
+3. `.env.local` içine `WOO_URL`, `WOO_CONSUMER_KEY`, `WOO_CONSUMER_SECRET` yazın.
+4. Vitrini yayınlayın (görseller `NEXT_PUBLIC_SITE_URL/products/...` adresinden okunur), ardından:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```bash
+   node scripts/sync-woocommerce.mjs --dry-run   # önizleme
+   node scripts/sync-woocommerce.mjs             # kategorileri ve 18 ürünü oluştur/güncelle
+   ```
 
-## Deploy on Vercel
+Bundan sonra fiyat ve stok WooCommerce'den okunur (5 dk önbellek), siparişler `payment_method: cod | bacs` ile WooCommerce'e düşer ve WooCommerce'in kendi e-posta bildirimleri çalışır.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## maxycell.com.tr'ye yayınlama
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Alan adı şu an DNS'te çözümlenmiyor; yayın için iki yol:
+
+- **Vercel** (önerilen): projeyi import edin, env değişkenlerini girin, `www.maxycell.com.tr` için CNAME → `cname.vercel-dns.com`.
+- **Aynı sunucuda WordPress + Next.js**: WordPress `shop.maxycell.com.tr` ya da `/wp` altında kalır; Next.js `www` kökünü karşılar (reverse proxy).
+
+## Yer tutucular (canlıya almadan önce)
+
+- Fiyatlar `src/data/products.ts` içinde tahmini; gerçek liste ile değiştirin.
+- `src/app/iletisim/page.tsx` telefon/WhatsApp/e-posta.
+- Kargo ücreti, ücretsiz kargo eşiği ve kapıda ödeme bedeli `src/lib/shipping.ts`.

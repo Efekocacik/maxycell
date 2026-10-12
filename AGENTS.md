@@ -1,3 +1,11 @@
+# Maxycell storefront – notes for agents
+
+- Catalog lives in `src/data/products.ts`; images in `public/products/<slug>/{front,back}-{lg,md,sm}.webp`.
+- Never move component CSS out of `@layer components` in `globals.css` (utilities must override it).
+- GSAP: import from `@/lib/gsap` (plugins registered there), use `useGSAP` with `scope`.
+- Commerce rules (shipping, COD fee, payment methods) are only in `src/lib/shipping.ts`.
+- Orders go through `POST /api/orders`; pricing is recomputed server-side.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
