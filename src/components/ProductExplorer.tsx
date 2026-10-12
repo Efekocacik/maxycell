@@ -67,7 +67,7 @@ export function ProductExplorer({ products, initialCategory = "all", hideCategor
       </div>
 
       <div className="mt-6 flex items-center justify-between text-sm text-muted">
-        <span className="flex items-center gap-2"><SlidersHorizontal size={14} /> {list.length} ürün</span>
+        <span className="flex items-center gap-2"><SlidersHorizontal size={14} /><span>{list.length} ürün</span></span>
         {dq && <button type="button" className="underline" onClick={() => setQ("")}>Aramayı temizle</button>}
       </div>
 

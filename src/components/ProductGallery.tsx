@@ -27,7 +27,7 @@ export function ProductGallery({ front, back, alt }: { front: string; back: stri
       </div>
       <div className="flex gap-3">
         {([["front", front, "Ön"], ["back", back, "Arka"]] as const).map(([k, src, label]) => (
-          <button key={k} type="button" onClick={() => flip(k)} className={`relative h-20 w-16 overflow-hidden rounded-xl border bg-surface-2 transition ${side === k ? "border-blue ring-4 ring-blue/15" : "border-line hover:border-ink"}`} aria-label={`${label} yüz`}>
+          <button key={k} type="button" onClick={() => flip(k)} className={`relative h-20 w-16 overflow-hidden rounded-xl border bg-surface-2 transition ${side === k ? "border-blue ring-4 ring-blue/15" : "border-line hover:border-ink"}`} aria-label={`${label} yüz küçük resmi`}>
             <Image src={src.replace("-lg", "-sm")} alt="" fill sizes="64px" className="object-contain p-1" />
           </button>
         ))}

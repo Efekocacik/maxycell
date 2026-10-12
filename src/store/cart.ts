@@ -50,6 +50,8 @@ export const useCart = create<CartState>()(
     {
       name: "maxycell-cart",
       partialize: (s) => ({ items: s.items }),
+      // Hydrate after mount (see CartHydrator) so server and first client render match.
+      skipHydration: true,
     },
   ),
 );

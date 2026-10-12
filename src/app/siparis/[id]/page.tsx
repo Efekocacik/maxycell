@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Package, Truck } from "lucide-react";
 import { getOrder } from "@/lib/orders";
+import { readOrderCookie } from "@/lib/orderCookie";
 import { formatPrice } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/shipping";
 import { Reveal } from "@/components/Reveal";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Sipariş Alındı", robots: { index:
 
 export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) {
   const { id } = await params;
-  const order = await getOrder(id);
+  const order = (await getOrder(id)) ?? (await readOrderCookie(id));
   if (!order) notFound();
   const method = PAYMENT_METHODS.find((m) => m.id === order.payment);
 
@@ -57,7 +58,7 @@ export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) 
             <Link href="/urunler" className="btn btn-primary">Alışverişe devam</Link>
             <Link href="/iletisim" className="btn btn-ghost">Yardım al</Link>
           </div>
-          <p className="mt-4 text-[11px] text-muted font-mono">kaynak: {order.source === "woocommerce" ? "WooCommerce" : "yerel kayıt"} · {new Date(order.createdAt).toLocaleString("tr-TR")}</p>
+          <p className="mt-4 text-[11px] text-muted font-mono">kaynak: {order.source === "woocommerce" ? "WooCommerce" : order.source === "store-api" ? "Mağaza (Store API)" : "yerel kayıt"} · {new Date(order.createdAt).toLocaleString("tr-TR")}</p>
         </div>
       </Reveal>
     </div>

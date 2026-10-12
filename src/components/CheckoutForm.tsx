@@ -11,28 +11,32 @@ import { formatPrice } from "@/lib/format";
 import { PAYMENT_METHODS, codFeeFor, shippingFor } from "@/lib/shipping";
 import type { PaymentMethod } from "@/lib/types";
 import { useHydrated } from "@/lib/useHydrated";
+import { provincesForSelect } from "@/data/provinces";
+import type { Quote } from "@/lib/types";
 
 const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: ShieldCheck };
 
-const cities = ["İstanbul", "Ankara", "İzmir", "Bursa", "Antalya", "Adana", "Konya", "Gaziantep", "Kocaeli", "Mersin", "Kayseri", "Eskişehir", "Samsun", "Denizli", "Diyarbakır", "Sakarya", "Tekirdağ", "Manisa", "Balıkesir", "Trabzon", "Muğla", "Aydın", "Hatay", "Şanlıurfa", "Malatya", "Erzurum", "Van", "Diğer"];
+const cities = provincesForSelect();
+type Availability = Record<PaymentMethod, boolean>;
 
 type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note";
 
-export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnabled?: boolean; initialError?: string }) {
+export function CheckoutForm({ available, initialError }: { available: Availability; initialError?: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const { items, clear } = useCart();
   const subtotal = useCart(selectSubtotal);
   const push = useToast((s) => s.push);
-  const [payment, setPayment] = useState<PaymentMethod>("cod");
+  const [payment, setPayment] = useState<PaymentMethod>(available.cod ? "cod" : available.card ? "card" : "bacs");
+  const [quote, setQuote] = useState<Quote | null>(null);
   const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "" });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
   const totalRef = useRef<HTMLSpanElement>(null);
 
-  const shipping = shippingFor(subtotal);
-  const codFee = codFeeFor(payment);
-  const total = subtotal + shipping + codFee;
+  const shipping = quote ? quote.shipping : shippingFor(subtotal);
+  const codFee = quote ? quote.fees : codFeeFor(payment);
+  const total = quote ? quote.total : subtotal + shipping + codFee;
 
   useEffect(() => {
     if (totalRef.current) gsap.fromTo(totalRef.current, { color: "#1567e6", scale: 1.06 }, { color: "#0b1324", scale: 1, duration: 0.6 });
@@ -41,6 +45,27 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
   useEffect(() => {
     if (hydrated && items.length === 0 && !busy) router.replace("/sepet");
   }, [hydrated, items.length, busy, router]);
+
+  // Authoritative totals from the server (remote store rates when connected).
+  const city = form.city, district = form.district, postcode = form.postcode;
+  useEffect(() => {
+    if (!hydrated || items.length === 0) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+          body: JSON.stringify({ lines: items.map((i) => ({ sku: i.product.sku, quantity: i.quantity })), payment, city, district, postcode }),
+        });
+        if (res.ok) setQuote((await res.json()).quote as Quote);
+      } catch {
+        /* keep local estimate */
+      }
+    }, 350);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [hydrated, items, payment, city, district, postcode]);
 
   useEffect(() => {
     if (initialError === "odeme") push({ title: "Kart ödemesi tamamlanamadı", description: "Başka bir kart deneyin ya da kapıda ödeme seçin.", tone: "red" });
@@ -90,7 +115,7 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
         throw new Error(data.error ?? "Sipariş oluşturulamadı");
       }
       clear();
-      if (payment === "card" && data.paymentPageUrl) {
+      if (data.paymentPageUrl) {
         window.location.assign(data.paymentPageUrl);
         return;
       }
@@ -104,11 +129,11 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
   if (!hydrated) return <div className="container-x py-14 min-h-[60vh]" />;
 
   const field = (k: Field, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
-      <input className="input" value={form[k]} onChange={set(k)} aria-invalid={Boolean(errors[k])} {...props} />
-      {errors[k] && <span className="mt-1 block text-xs text-red">{errors[k]}</span>}
-    </label>
+    <div>
+      <label htmlFor={`f-${k}`} className="mb-1.5 block text-sm font-medium">{label}</label>
+      <input id={`f-${k}`} className="input" value={form[k]} onChange={set(k)} aria-invalid={Boolean(errors[k])} aria-describedby={errors[k] ? `e-${k}` : undefined} {...props} />
+      {errors[k] && <span id={`e-${k}`} role="alert" className="mt-1 block text-xs text-red">{errors[k]}</span>}
+    </div>
   );
 
   return (
@@ -134,20 +159,20 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
               {field("line1", "Açık adres", { autoComplete: "street-address", placeholder: "Mahalle, sokak, bina no, daire" })}
               <div className="grid gap-4 sm:grid-cols-3">
                 {field("district", "İlçe", { autoComplete: "address-level2" })}
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium">İl</span>
-                  <select className="input" value={form.city} onChange={set("city")} aria-invalid={Boolean(errors.city)} autoComplete="address-level1">
+                <div>
+                  <label htmlFor="f-city" className="mb-1.5 block text-sm font-medium">İl</label>
+                  <select id="f-city" className="input" value={form.city} onChange={set("city")} aria-invalid={Boolean(errors.city)} aria-describedby={errors.city ? "e-city" : undefined} autoComplete="address-level1">
                     <option value="">Seçin</option>
-                    {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+                    {cities.map((c) => <option key={c.code} value={c.name}>{c.name}</option>)}
                   </select>
-                  {errors.city && <span className="mt-1 block text-xs text-red">{errors.city}</span>}
-                </label>
+                  {errors.city && <span id="e-city" role="alert" className="mt-1 block text-xs text-red">{errors.city}</span>}
+                </div>
                 {field("postcode", "Posta kodu (isteğe bağlı)", { inputMode: "numeric", autoComplete: "postal-code" })}
               </div>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Sipariş notu (isteğe bağlı)</span>
-                <textarea className="input min-h-20" value={form.note} onChange={set("note")} placeholder="Kurye için not, teslimat saati vb." />
-              </label>
+              <div>
+                <label htmlFor="f-note" className="mb-1.5 block text-sm font-medium">Sipariş notu (isteğe bağlı)</label>
+                <textarea id="f-note" className="input min-h-20" value={form.note} onChange={set("note")} placeholder="Kurye için not, teslimat saati vb." />
+              </div>
             </div>
           </section>
 
@@ -157,7 +182,7 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
               {PAYMENT_METHODS.map((m) => {
                 const Icon = icons[m.id];
                 const active = payment === m.id;
-                const disabled = m.id === "card" && !cardEnabled;
+                const disabled = !available[m.id];
                 return (
                   <button type="button" key={m.id} role="radio" aria-checked={active} aria-disabled={disabled} data-active={active} disabled={disabled} onClick={() => setPayment(m.id)} className="pay-option flex items-center gap-4 p-4 text-left disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0">
                     <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors ${active ? "bg-blue text-white" : "bg-blue-soft text-blue"}`}><Icon size={20} /></span>
@@ -165,7 +190,7 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
                       <span className="flex items-center gap-2 font-semibold">{m.title}{active && <span className="status-dot" />}{disabled && <span className="chip">Yakında</span>}</span>
                       <span className="block text-sm text-muted">{m.description}</span>
                     </span>
-                    <span className="shrink-0 text-sm font-mono">{m.fee ? `+${formatPrice(m.fee)}` : "Ücretsiz"}</span>
+                    <span className="shrink-0 text-sm font-mono">{m.fee && !quote ? `+${formatPrice(m.fee)}` : quote && quote.fees > 0 && (m.id === "cod" || m.id === "cod_card") ? `+${formatPrice(quote.fees)}` : "Ücretsiz"}</span>
                   </button>
                 );
               })}
@@ -192,8 +217,8 @@ export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnable
           </ul>
           <dl className="mt-4 space-y-2 border-t border-line pt-4 text-sm">
             <div className="flex justify-between"><dt className="text-muted">Ara toplam</dt><dd>{formatPrice(subtotal)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">Kargo</dt><dd>{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</dd></div>
-            {codFee > 0 && <div className="flex justify-between"><dt className="text-muted">Kapıda ödeme bedeli</dt><dd>{formatPrice(codFee)}</dd></div>}
+            <div className="flex justify-between"><dt className="text-muted">{quote?.shippingLabel ?? "Kargo"}</dt><dd>{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</dd></div>
+            {codFee > 0 && <div className="flex justify-between"><dt className="text-muted">{quote?.source === "store-api" ? "Ek ücretler" : "Kapıda ödeme bedeli"}</dt><dd>{formatPrice(codFee)}</dd></div>}
             <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><span ref={totalRef} className="inline-block">{formatPrice(total)}</span></dd></div>
           </dl>
           <button type="submit" disabled={busy} className="btn btn-primary mt-6 w-full !py-4">

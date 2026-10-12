@@ -56,6 +56,7 @@ export function CartDrawer() {
         aria-label="Sepet"
         role="dialog"
         aria-modal="true"
+        inert={!isOpen}
       >
         <div className="flex h-full flex-col">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">

@@ -71,6 +71,15 @@ export interface CheckoutPayload {
   lines: { sku: string; quantity: number }[];
 }
 
+export interface Quote {
+  subtotal: number;
+  shipping: number;
+  shippingLabel: string;
+  fees: number;
+  total: number;
+  source: "local" | "store-api";
+}
+
 export interface OrderSummary {
   id: string;
   number: string;
@@ -78,8 +87,14 @@ export interface OrderSummary {
   total: number;
   payment: PaymentMethod;
   createdAt: string;
-  source: "woocommerce" | "local";
+  source: "woocommerce" | "store-api" | "local";
   paymentRef?: string;
+  /** WooCommerce order key (store-api orders), lets the confirmation page re-read the order. */
+  orderKey?: string;
+  /** Hosted payment page to send the customer to (card payments). */
+  redirectUrl?: string;
+  shipping?: number;
+  fees?: number;
   lines: { sku: string; name: string; quantity: number; unitPrice: number }[];
   customer: CheckoutPayload["customer"];
   address: CheckoutPayload["address"];

@@ -1,9 +1,11 @@
 import "server-only";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { CheckoutPayload, OrderSummary, Product } from "./types";
+import type { CheckoutPayload, OrderSummary, Product, Quote } from "./types";
 import { codFeeFor, shippingFor } from "./shipping";
-import { createWooOrder, fetchWooOrder, updateWooOrder, wooConfigured } from "./woocommerce";
+import { createWooOrder, fetchWooOrder, updateWooOrder, wooConfigured, wooReadable } from "./woocommerce";
+import { storeCheckout, storeQuote } from "./woostore";
+import { provinceName } from "@/data/provinces";
 
 const dataDir = path.join(process.cwd(), ".data");
 const file = path.join(dataDir, "orders.json");
@@ -28,6 +30,26 @@ export function priceOrder(lines: { product: Product; quantity: number }[], paym
   return { subtotal, shipping, codFee, total: subtotal + shipping + codFee };
 }
 
+export const localQuote = (lines: { product: Product; quantity: number }[], payment: string): Quote => {
+  const p = priceOrder(lines, payment);
+  return { subtotal: p.subtotal, shipping: p.shipping, shippingLabel: p.shipping === 0 ? "Ücretsiz kargo" : "Standart kargo", fees: p.codFee, total: p.total, source: "local" };
+};
+
+/** Mode of operation, derived from env: REST keys → woocommerce, URL only → store-api, else local. */
+export const orderMode = (): OrderSummary["source"] => (wooConfigured ? "woocommerce" : wooReadable ? "store-api" : "local");
+
+/** Authoritative totals for the checkout page. Store API mode asks the remote store. */
+export async function quoteOrder(lines: { product: Product; quantity: number }[], payload: CheckoutPayload | undefined, payment: string): Promise<Quote> {
+  if (orderMode() === "store-api") {
+    try {
+      return (await storeQuote(lines, payload)).quote;
+    } catch (err) {
+      console.error("[quote] store quote failed, using local rules:", (err as Error).message);
+    }
+  }
+  return localQuote(lines, payment);
+}
+
 export async function placeOrder(
   payload: CheckoutPayload,
   lines: { product: Product; quantity: number }[],
@@ -41,6 +63,10 @@ export async function placeOrder(
     quantity: l.quantity,
     unitPrice: l.product.price,
   }));
+
+  if (orderMode() === "store-api") {
+    return storeCheckout(payload, lines);
+  }
 
   if (wooConfigured) {
     const order = await createWooOrder(payload, lines, shipping, codFee, status);
@@ -91,7 +117,7 @@ export async function getOrder(id: string): Promise<OrderSummary | undefined> {
         source: "woocommerce",
         lines: o.line_items.map((l) => ({ sku: l.sku, name: l.name, quantity: l.quantity, unitPrice: Number(l.price) })),
         customer: { firstName: o.billing.first_name, lastName: o.billing.last_name, email: o.billing.email ?? "", phone: o.billing.phone ?? "" },
-        address: { line1: o.shipping.address_1 || o.billing.address_1, district: o.shipping.state || o.billing.state, city: o.shipping.city || o.billing.city, postcode: o.billing.postcode, note: o.customer_note },
+        address: { line1: o.shipping.address_1 || o.billing.address_1, district: o.shipping.city || o.billing.city, city: provinceName(o.shipping.state || o.billing.state), postcode: o.billing.postcode, note: o.customer_note },
       };
     } catch {
       return undefined;

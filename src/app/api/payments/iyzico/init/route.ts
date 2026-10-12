@@ -3,6 +3,7 @@ import { getCatalogBySkus } from "@/lib/catalog";
 import { placeOrder, priceOrder } from "@/lib/orders";
 import { initializeCheckoutForm, iyzicoConfigured } from "@/lib/iyzico";
 import { validateCheckout } from "@/lib/validate";
+import { attachOrderCookie } from "@/lib/orderCookie";
 
 /** Creates a pending order and returns the iyzico hosted payment page URL. */
 export async function POST(req: Request) {
@@ -32,7 +33,9 @@ export async function POST(req: Request) {
     if (res.status !== "success" || !res.paymentPageUrl) {
       return NextResponse.json({ error: res.errorMessage ?? "iyzico başlatılamadı" }, { status: 502 });
     }
-    return NextResponse.json({ orderId: order.id, paymentPageUrl: res.paymentPageUrl, token: res.token });
+    const out = NextResponse.json({ order, orderId: order.id, paymentPageUrl: res.paymentPageUrl, token: res.token });
+    attachOrderCookie(out, order);
+    return out;
   } catch (err) {
     console.error("[iyzico] init failed", err);
     return NextResponse.json({ error: "Ödeme başlatılamadı, lütfen tekrar deneyin." }, { status: 502 });

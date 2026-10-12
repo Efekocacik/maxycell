@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getCatalogBySkus } from "@/lib/catalog";
 import { placeOrder } from "@/lib/orders";
 import { validateCheckout } from "@/lib/validate";
+import { attachOrderCookie } from "@/lib/orderCookie";
+import { orderMode } from "@/lib/orders";
 
 export async function POST(req: Request) {
   let body: unknown;
@@ -12,7 +14,10 @@ export async function POST(req: Request) {
   }
   const v = validateCheckout(body);
   if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
-  if (v.payload.payment === "card") return NextResponse.json({ error: "Kart ödemesi /api/payments/iyzico/init üzerinden başlatılır" }, { status: 422 });
+  // Card payments go through our own iyzico account when configured; otherwise the remote store's gateway (store-api mode).
+  if (v.payload.payment === "card" && orderMode() !== "store-api") {
+    return NextResponse.json({ error: "Kart ödemesi /api/payments/iyzico/init üzerinden başlatılır" }, { status: 422 });
+  }
 
   const catalog = await getCatalogBySkus(v.payload.lines.map((l) => l.sku));
   const lines = v.payload.lines
@@ -22,9 +27,12 @@ export async function POST(req: Request) {
 
   try {
     const order = await placeOrder(v.payload, lines);
-    return NextResponse.json({ order }, { status: 201 });
+    const res = NextResponse.json({ order: { ...order, redirectUrl: undefined }, paymentPageUrl: order.redirectUrl ?? null }, { status: 201 });
+    attachOrderCookie(res, order);
+    return res;
   } catch (err) {
     console.error("[orders] placeOrder failed", err);
-    return NextResponse.json({ error: "Sipariş oluşturulamadı, lütfen tekrar deneyin." }, { status: 502 });
+    const msg = (err as Error).message;
+    return NextResponse.json({ error: msg.startsWith("Mağaza") || msg.startsWith("Ürün") ? msg : "Sipariş oluşturulamadı, lütfen tekrar deneyin." }, { status: 502 });
   }
 }
