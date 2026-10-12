@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("storefront", () => {
-  test("home renders hero, categories and featured products", async ({ page }) => {
+  test("home links to every product family", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Maxycell/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Enerji");
-    await expect(page.getByRole("main").getByRole("link", { name: /Lityum Düğme Piller/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "En çok satan piller" })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: /Lityum Düğme Piller/ })).toBeVisible();
+    await expect(main.getByRole("link", { name: /Alkalin Düğme Piller/ })).toBeVisible();
+    await expect(main.getByRole("link", { name: /Özel Boy Alkalin Piller/ })).toBeVisible();
   });
 
   test("catalog search finds equivalents", async ({ page }) => {

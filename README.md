@@ -13,6 +13,29 @@ npm run build && npm start
 
 `.env.example` dosyasını `.env.local` olarak kopyalayın. WooCommerce anahtarları boşsa site **yerel katalog + yerel sipariş kaydı** (`.data/orders.json`) ile çalışır.
 
+## Ana sayfa: lüks landing
+
+`/` artık "liquid glass" estetiğinde bir marka sayfasıdır (Framer Motion `motion/react` + GSAP yalnızca mağaza sayfalarında):
+
+| Bölüm | Bileşen | Not |
+| --- | --- | --- |
+| Hero | `src/components/luxe/LuxeHero.tsx` | Serif başlık, kelime kelime giriş, 3D eğilen cam vitrin (CR2032), parallax |
+| Vitrin çarkı | `src/components/ui/works-wheel.tsx` + `luxe/Showcase.tsx` | shadcn yapısı (`components/ui`, `lib/utils.cn`). 9 model; kaydır / sürükle / ok tuşları |
+| Hikâye | `luxe/Story.tsx` | Yapışkan görsel paneli, üç bölüm, `useInView` ile geçiş |
+| Değerler | `luxe/Values.tsx` | Animasyonlu sayaçlar |
+| Seçkin koleksiyon | `luxe/Collection.tsx` | Cam ürün kartları + mavi "Sepete Ekle" |
+| Privé üyelik | `luxe/Membership.tsx` + `/api/membership` | Davet formu; kayıtlar `.data/members.json` (yoksa tmp) ve isteğe bağlı `MEMBERSHIP_WEBHOOK_URL` |
+| Arka plan | `luxe/LiquidBackdrop.tsx`, `luxe/GlassCard.tsx` | SVG displacement ile sıvı ışık alanları; imleci izleyen parlama (`--mx/--my`) |
+
+Görseller: `scripts/build-showcase.mjs` ürün fotoğraflarından 1160×800 vitrin plakaları (`public/showcase`) ve yakın plan kesitler (`public/story`) üretir.
+
+## Güvenlik tabanı
+
+- `next.config.ts`: CSP (frame-ancestors 'none', form-action yalnızca site + iyzico), HSTS, nosniff, X-Frame-Options DENY, Referrer-Policy, Permissions-Policy; `X-Powered-By` kapalı.
+- `src/lib/security.ts`: tüm POST uç noktalarında aynı-kaynak (Origin/Referer) kontrolü, IP başına kayan pencere hız sınırı (sipariş 12/dk, teklif 90/dk, üyelik 5/dk), gövde boyutu sınırı, bal küpü alanı.
+- Sunucuda yeniden fiyatlandırma, stok sınırı, httpOnly/secure/sameSite sipariş çerezi, girdilerin kırpılıp temizlenmesi.
+- Testler: `tests/unit/security.test.ts`, `tests/e2e/landing.spec.ts` (başlıklar, çapraz kaynak reddi, bal küpü, hız sınırı).
+
 ## Yapı
 
 | Yol | Açıklama |
@@ -26,6 +49,11 @@ npm run build && npm start
 | `src/store/cart.ts` | Kalıcı sepet (localStorage) |
 | `src/app/api/orders` | `POST` sipariş uç noktası (doğrulama + fiyatlandırma sunucuda) |
 | `src/app/api/products` | `GET` katalog uç noktası |
+| `src/app/api/quote` | `POST` ödeme adımı toplamları (mağaza kargo tarifesiyle) |
+| `src/app/api/membership` | `POST` Privé davet isteği |
+| `src/lib/security.ts` | Aynı-kaynak, hız sınırı, bal küpü |
+| `src/components/ui/` | shadcn tarzı bileşenler (`works-wheel`) |
+| `src/components/luxe/` | Lüks landing bölümleri |
 | `scripts/process-images.mjs` | Ham fotoğrafları kırpıp WebP'e çevirir |
 | `scripts/sync-woocommerce.mjs` | Katalog + kategori + görselleri WooCommerce'e yazar |
 

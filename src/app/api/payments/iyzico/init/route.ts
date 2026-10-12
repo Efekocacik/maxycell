@@ -4,16 +4,20 @@ import { placeOrder, priceOrder } from "@/lib/orders";
 import { initializeCheckoutForm, iyzicoConfigured } from "@/lib/iyzico";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
+import { guardRequest, isBot } from "@/lib/security";
 
 /** Creates a pending order and returns the iyzico hosted payment page URL. */
 export async function POST(req: Request) {
   if (!iyzicoConfigured) return NextResponse.json({ error: "Kart ile ödeme şu an kapalı." }, { status: 503 });
+  const blocked = guardRequest(req, { scope: "iyzico", limit: 12, maxBytes: 24_000 });
+  if (blocked) return blocked;
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   }
+  if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);
   if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
   if (v.payload.payment !== "card") return NextResponse.json({ error: "Ödeme yöntemi kart olmalı" }, { status: 422 });

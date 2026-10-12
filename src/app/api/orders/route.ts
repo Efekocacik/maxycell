@@ -4,14 +4,18 @@ import { placeOrder } from "@/lib/orders";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
 import { orderMode } from "@/lib/orders";
+import { guardRequest, isBot } from "@/lib/security";
 
 export async function POST(req: Request) {
+  const blocked = guardRequest(req, { scope: "orders", limit: 12, maxBytes: 24_000 });
+  if (blocked) return blocked;
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   }
+  if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);
   if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
   // Card payments go through our own iyzico account when configured; otherwise the remote store's gateway (store-api mode).

@@ -19,7 +19,7 @@ const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: Shiel
 const cities = provincesForSelect();
 type Availability = Record<PaymentMethod, boolean>;
 
-type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note";
+type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note" | "website";
 
 export function CheckoutForm({ available, initialError }: { available: Availability; initialError?: string }) {
   const router = useRouter();
@@ -29,7 +29,7 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
   const push = useToast((s) => s.push);
   const [payment, setPayment] = useState<PaymentMethod>(available.cod ? "cod" : available.card ? "card" : "bacs");
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "" });
+  const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "", website: "" });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
   const totalRef = useRef<HTMLSpanElement>(null);
@@ -103,6 +103,7 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          website: form.website,
           customer: { firstName: form.firstName, lastName: form.lastName, email: form.email, phone: form.phone },
           address: { line1: form.line1, district: form.district, city: form.city, postcode: form.postcode, note: form.note },
           payment,
@@ -169,6 +170,8 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
                 </div>
                 {field("postcode", "Posta kodu (isteğe bağlı)", { inputMode: "numeric", autoComplete: "postal-code" })}
               </div>
+              {/* Honeypot: hidden from people, filled by bots. */}
+              <input type="text" name="website" value={form.website} onChange={set("website")} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
               <div>
                 <label htmlFor="f-note" className="mb-1.5 block text-sm font-medium">Sipariş notu (isteğe bağlı)</label>
                 <textarea id="f-note" className="input min-h-20" value={form.note} onChange={set("note")} placeholder="Kurye için not, teslimat saati vb." />

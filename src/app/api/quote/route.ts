@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { getCatalogBySkus } from "@/lib/catalog";
 import { quoteOrder, orderMode } from "@/lib/orders";
 import type { CheckoutPayload } from "@/lib/types";
+import { guardRequest } from "@/lib/security";
 
 /** Authoritative checkout totals. Body: { lines, payment, city?, district?, postcode? } */
 export async function POST(req: Request) {
+  const blocked = guardRequest(req, { scope: "quote", limit: 90, maxBytes: 16_000 });
+  if (blocked) return blocked;
   let body: { lines?: { sku?: string; quantity?: number }[]; payment?: string; city?: string; district?: string; postcode?: string };
   try {
     body = await req.json();
