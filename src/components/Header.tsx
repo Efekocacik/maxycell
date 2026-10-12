@@ -32,8 +32,6 @@ export function Header() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => setMenu(false), [pathname]);
-
   useEffect(() => {
     if (!mounted.current) { mounted.current = true; return; }
     if (badge.current && count > 0) {
@@ -103,7 +101,7 @@ export function Header() {
         <div className="lg:hidden border-t border-line bg-white/95 backdrop-blur-xl">
           <nav className="container-x py-3 flex flex-col" aria-label="Mobil menü">
             {nav.map((n) => (
-              <Link key={n.href} href={n.href} className="py-3 text-base font-medium border-b border-line last:border-0">
+              <Link key={n.href} href={n.href} onClick={() => setMenu(false)} className="py-3 text-base font-medium border-b border-line last:border-0">
                 {n.label}
               </Link>
             ))}
