@@ -85,7 +85,22 @@ Proje Vercel'de **maxycell** adıyla bağlı (`.vercel/project.json`, git'e girm
 | `NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD` | `0` | ücretsiz kargo kapalı |
 | `NEXT_PUBLIC_COD_FEE` | `0` | mağaza kapıda ödeme bedeli almıyor |
 
-Dağıtım: `npx vercel deploy --prod` (ya da GitHub `main` push'u bağlıysa otomatik). Alan adı: `npx vercel domains add maxycell.com.tr` + `www.maxycell.com.tr`; ardından **Veridyen** DNS panelinde Vercel'in verdiği kayıtlar girilir (kök için A `76.76.21.21`, www için CNAME `cname.vercel-dns.com`). SSL Vercel tarafından otomatik verilir.
+Dağıtım: `npx vercel deploy --prod` (ya da GitHub `main` push'u bağlıysa otomatik). Canlı adres: **https://maxycell.vercel.app**.
+
+### DNS (Veridyen paneli) — yapılması gereken tek adım
+
+`maxycell.com.tr` ve `www.maxycell.com.tr` Vercel projesine eklendi; alan adının DNS'i Veridyen'de (`ns1/ns2.veridyen.com`). İki seçenekten biri:
+
+| Seçenek | Kayıt |
+| --- | --- |
+| **A · Kayıt ekle (önerilen, WordPress/e-posta etkilenmez)** | `@` → **A** `76.76.21.21` ve `www` → **CNAME** `cname.vercel-dns.com` |
+| B · Nameserver değiştir | `ns1.vercel-dns.com`, `ns2.vercel-dns.com` (tüm DNS Vercel'e geçer) |
+
+Kayıtlar girildikten 5-30 dk sonra Vercel SSL sertifikasını otomatik verir; doğrulama için `npx vercel domains inspect maxycell.com.tr`.
+
+### Store API notu
+
+Bazı barındırıcılar anonim `GET /wc/store/v1/cart` yanıtını (sepet token'ı dahil) önbelleğe alır; bu durumda tüm ziyaretçiler aynı sepeti paylaşır. İstemci bu yüzden oturumu her zaman önbelleğe alınamayan bir POST ile başlatır, sepet içeriğini doğrular ve uyuşmazlıkta sepeti temizleyip yeniden kurar.
 
 Siparişleri kendi WordPress'inize taşımak için yalnızca `WOO_URL`'i değiştirin; REST anahtarı eklerseniz sipariş yazımı `wc/v3`'e geçer.
 

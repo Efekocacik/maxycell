@@ -37,12 +37,17 @@ class StoreSession {
   constructor(private readonly url: string) {}
 
   async call<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const res = await fetch(`${this.url}/wp-json/wc/store/v1${path}`, {
+    // Cache-bust GETs: some hosts cache anonymous Store API responses (token included).
+    const isGet = !init.method || init.method === "GET";
+    const url = `${this.url}/wp-json/wc/store/v1${path}${isGet ? `${path.includes("?") ? "&" : "?"}_=${Date.now()}` : ""}`;
+    const res = await fetch(url, {
       ...init,
       cache: "no-store",
       headers: {
         "Content-Type": "application/json",
         "User-Agent": "maxycell-storefront/1.0",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
         ...(this.token ? { "Cart-Token": this.token } : {}),
         ...(init.headers ?? {}),
       },
@@ -54,12 +59,18 @@ class StoreSession {
     return body;
   }
 
+  /** Opens a guest session. Cache-busted GET: POSTs without a token/nonce are rejected (401). */
   start() {
     return this.call<StoreCart>("/cart");
   }
 
   addItem(id: number, quantity: number) {
     return this.call<StoreCart>("/cart/add-item", { method: "POST", body: JSON.stringify({ id, quantity }) });
+  }
+
+  /** DELETE /cart/items answers with the (now empty) item list, not a cart. */
+  clearItems() {
+    return this.call<unknown[]>("/cart/items", { method: "DELETE" });
   }
 
   updateCustomer(address: ReturnType<typeof toAddresses>) {
@@ -105,16 +116,28 @@ function pickRate(cart: StoreCart) {
   return { packageId: pkg.package_id, rate: selected ?? cheapest, cheapest };
 }
 
+const cartMatches = (cart: StoreCart, lines: { product: Product; quantity: number }[]) =>
+  cart.items.length === lines.length &&
+  lines.every((l) => cart.items.some((i) => i.id === l.product.wooId && i.quantity === l.quantity));
+
 async function buildCart(lines: { product: Product; quantity: number }[], payload?: CheckoutPayload) {
   if (!base) throw new Error("WOO_URL missing");
-  const s = new StoreSession(base);
-  await s.start();
-  let cart: StoreCart | undefined;
+  if (!lines.length) throw new Error("Sepet boş");
   for (const l of lines) {
     if (!l.product.wooId) throw new Error(`Ürün mağazada bulunamadı: ${l.product.sku}`);
-    cart = await s.addItem(l.product.wooId, l.quantity);
   }
-  if (!cart) throw new Error("Sepet boş");
+  const s = new StoreSession(base);
+  // The session GET is cache-busted so a cached anonymous /cart can never hand us a shared token;
+  // the contents are verified anyway and rebuilt if the session carried anything foreign.
+  let cart = await s.start();
+  if (cart.items.length) await s.clearItems();
+  for (const l of lines) cart = await s.addItem(l.product.wooId!, l.quantity);
+  if (!cartMatches(cart, lines)) {
+    // Session carried foreign items/quantities: wipe it and rebuild from scratch.
+    await s.clearItems();
+    for (const l of lines) cart = await s.addItem(l.product.wooId!, l.quantity);
+    if (!cartMatches(cart, lines)) throw new Error("Mağaza sepeti doğrulanamadı, lütfen tekrar deneyin.");
+  }
   if (payload) cart = await s.updateCustomer(toAddresses(payload));
   const picked = pickRate(cart);
   if (picked && picked.rate.rate_id !== picked.cheapest.rate_id) {
@@ -150,7 +173,10 @@ export async function storeQuote(lines: { product: Product; quantity: number }[]
 export async function storePaymentMethods(): Promise<string[]> {
   if (!base) return [];
   try {
-    const res = await fetch(`${base}/wp-json/wc/store/v1/cart`, { next: { revalidate: 300 }, headers: { "User-Agent": "maxycell-storefront/1.0" } });
+    const res = await fetch(`${base}/wp-json/wc/store/v1/cart?_=${Math.floor(Date.now() / 300_000)}`, {
+      next: { revalidate: 300 },
+      headers: { "User-Agent": "maxycell-storefront/1.0", "Cache-Control": "no-cache" },
+    });
     if (!res.ok) return [];
     const cart = (await res.json()) as StoreCart;
     return cart.payment_methods ?? [];
