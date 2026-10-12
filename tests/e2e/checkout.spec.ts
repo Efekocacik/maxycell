@@ -30,7 +30,6 @@ test.describe("cart and checkout", () => {
 
     await fill(page);
     await page.getByRole("radio", { name: /Kapıda Kredi Kartı/ }).click();
-    await expect(page.getByRole("radio", { name: /Kredi \/ Banka Kartı/ })).toBeDisabled();
     await page.getByRole("button", { name: "Siparişi Onayla" }).click();
 
     await expect(page).toHaveURL(/\/siparis\//);
@@ -60,6 +59,53 @@ test.describe("cart and checkout", () => {
   test("checkout redirects to cart when empty", async ({ page }) => {
     await page.goto("/odeme");
     await expect(page).toHaveURL(/\/sepet/);
+  });
+});
+
+test.describe("card payment (simulated)", () => {
+  test("preview updates while typing and the simulated payment completes", async ({ page }) => {
+    await page.goto("/urunler/ag6");
+    await page.getByRole("button", { name: "Sepete Ekle" }).first().click();
+    await page.keyboard.press("Escape");
+    await page.goto("/odeme");
+    await fill(page);
+    const cardOption = page.getByRole("radio", { name: /Kredi \/ Banka Kartı/ });
+    await expect(cardOption).toBeEnabled();
+    await cardOption.click();
+
+    const number = page.getByLabel("Card Number");
+    await number.fill("552879");
+    await expect(page.getByText("5528 79## #### ####")).toBeVisible();
+    await number.fill("5528790000000008");
+    await expect(page.getByText("5528 7900 0000 0008", { exact: true })).toBeVisible();
+    await page.getByLabel("Card Holder").fill("Test Müşteri");
+    await expect(page.getByText("TEST MÜŞTERİ")).toBeVisible();
+    await page.getByLabel("Expiration Date").selectOption("06");
+    await page.getByLabel("Yıl").selectOption(String(new Date().getFullYear() + 2));
+    await expect(page.getByText(`06/${String(new Date().getFullYear() + 2).slice(-2)}`)).toBeVisible();
+    await page.getByLabel("CVV").fill("123");
+
+    await page.getByRole("button", { name: /Güvenli Öde/ }).click();
+    await expect(page).toHaveURL(/\/siparis\//);
+    await expect(page.getByRole("heading", { name: "Siparişiniz alındı" })).toBeVisible();
+    await expect(page.getByText(/kartınızdan tahsil edildi/)).toBeVisible();
+  });
+
+  test("invalid card numbers are rejected before submission", async ({ page }) => {
+    await page.goto("/urunler/ag6");
+    await page.getByRole("button", { name: "Sepete Ekle" }).first().click();
+    await page.keyboard.press("Escape");
+    await page.goto("/odeme");
+    await fill(page);
+    await page.getByRole("radio", { name: /Kredi \/ Banka Kartı/ }).click();
+    await page.getByLabel("Card Number").fill("4111111111111112");
+    await page.getByLabel("Card Holder").fill("Test Müşteri");
+    await page.getByLabel("Expiration Date").selectOption("06");
+    await page.getByLabel("Yıl").selectOption(String(new Date().getFullYear() + 2));
+    await page.getByLabel("CVV").fill("123");
+    await page.getByRole("button", { name: /Güvenli Öde/ }).click();
+    await expect(page.getByText("Kart numarası geçersiz")).toBeVisible();
+    await expect(page).toHaveURL(/\/odeme/);
   });
 });
 

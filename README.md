@@ -20,13 +20,15 @@ npm run build && npm start
 | Bölüm | Bileşen | Not |
 | --- | --- | --- |
 | Hero | `src/components/luxe/LuxeHero.tsx` | Serif başlık, kelime kelime giriş, 3D eğilen cam vitrin (CR2032), parallax |
-| Koleksiyon | `src/components/ui/3d-carousel.tsx` + `luxe/CollectionExplorer.tsx` | Aile + voltaj filtreleri, üstte model seçici, sürüklenen 3D karusel (yüze tıklayınca ayrıntı), seçili ürün paneli ve marka odaklı küçük kart kataloğu. shadcn yapısı (`components/ui`, `lib/utils.cn`) |
+| Koleksiyon | `luxe/Collection.tsx` | Aile + voltaj filtreleri, üstte model seçici (karta kaydırır ve vurgular), 18 cam ürün kartı. 3D karusel performans nedeniyle kaldırıldı |
 | Hikâye | `luxe/Story.tsx` | Yapışkan görsel paneli, üç bölüm, `useInView` ile geçiş |
 | Değerler | `luxe/Values.tsx` | Animasyonlu sayaçlar |
 | Privé üyelik | `luxe/Membership.tsx` + `/api/membership` | Davet formu; kayıtlar `.data/members.json` (yoksa tmp) ve isteğe bağlı `MEMBERSHIP_WEBHOOK_URL` |
 | Arka plan | `luxe/LiquidBackdrop.tsx`, `luxe/GlassCard.tsx` | SVG displacement ile sıvı ışık alanları; imleci izleyen parlama (`--mx/--my`) |
 
-Görseller: `scripts/build-showcase.mjs` ürün fotoğraflarından hero plakası (`public/showcase`), karusel için 900×900 kare plakalar (`public/carousel`), marka başlığı kesitleri 16:10 (`public/brand`) ve hikâye yakın planları (`public/story`) üretir.
+Görseller: `scripts/build-showcase.mjs` ürün fotoğraflarından hero plakası (`public/showcase`) ve hikâye yakın planları (`public/story`) üretir.
+
+Performans ilkeleri: SVG displacement filtresi yok; arka plan ışıkları yalnızca transform ile hareket eder; `backdrop-filter` sadece birkaç büyük panelde (`.glass`), kart listelerinde `.glass-flat`; mavi buton nabzı `box-shadow` yerine ölçeklenen bir halka (`::after`, compositor) ile çalışır.
 
 Yazı tipleri kendi sunucumuzdan gelir (`geist` paketi + `src/fonts/*.woff2`, `next/font/local`); build sırasında Google Fonts'a gidilmez.
 
@@ -94,7 +96,20 @@ Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in ke
 
 Entegrasyon gerçek bir WooCommerce'e karşı test edildi: `docker compose` ile MariaDB + WordPress + WP-CLI, WooCommerce kurulumu, `cod`/`bacs` etkin, katalog senkronu (18 ürün, 36 görsel) ve sipariş oluşturma. Aynı ortamı kurmak için `docs/local-woocommerce.md` dosyasına bakın.
 
-## Kredi kartı: iyzico Checkout Form
+## Kredi kartı: sitede kart formu + 3D Secure (iyzico)
+
+Ödeme adımında "Kredi / Banka Kartı" seçilince yazdıkça güncellenen kart önizlemesi (`src/components/checkout/CardPreview.tsx`) ve form açılır; CVV alanına geçince kart arka yüzüne döner. Akış:
+
+| Mod | Koşul | Davranış |
+| --- | --- | --- |
+| `onsite` | `IYZICO_API_KEY` + `IYZICO_SECRET_KEY` | Kart bilgisi TLS ile `/api/payments/iyzico/card`'a gelir, iyzico 3DS başlatılır, banka sayfası açılır, `/api/payments/iyzico/3ds-callback` ödemeyi tamamlar ve siparişi ödendi işaretler. Kart verisi saklanmaz, loglara maskeli düşer. |
+| `simulate` | anahtar yok ve (`IYZICO_SIMULATE=1` veya üretim dışı) | Form açık, Luhn/son kullanma/CVV doğrulanır, sipariş ödendi sayılır. Yalnızca test. |
+| `redirect` | anahtar yok, uzak mağazada iyzico var | Mağazanın barındırılan ödeme sayfasına yönlendirme (form yok). |
+| `off` | hiçbiri | Seçenek "Yakında". |
+
+Üretimde kendi iyzico anahtarlarınızı girdiğiniz an sitede kart formu aktif olur.
+
+## (Eski) iyzico Checkout Form yönlendirmesi
 
 1. https://sandbox-merchant.iyzipay.com (test) ya da https://merchant.iyzipay.com (canlı) hesabından API anahtarı alın.
 2. `.env.local`: `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL` (sandbox: `https://sandbox-api.iyzipay.com`, canlı: `https://api.iyzipay.com`).

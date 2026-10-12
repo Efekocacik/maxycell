@@ -13,6 +13,8 @@ import type { PaymentMethod } from "@/lib/types";
 import { useHydrated } from "@/lib/useHydrated";
 import { provincesForSelect } from "@/data/provinces";
 import type { Quote } from "@/lib/types";
+import { CardForm } from "@/components/checkout/CardForm";
+import { validateCard, type CardInput } from "@/lib/card";
 
 const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: ShieldCheck };
 
@@ -21,7 +23,9 @@ type Availability = Record<PaymentMethod, boolean>;
 
 type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note" | "website";
 
-export function CheckoutForm({ available, initialError }: { available: Availability; initialError?: string }) {
+type CardMode = "onsite" | "simulate" | "redirect" | "off";
+
+export function CheckoutForm({ available, cardMode = "off", initialError }: { available: Availability; cardMode?: CardMode; initialError?: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const { items, clear } = useCart();
@@ -29,6 +33,9 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
   const push = useToast((s) => s.push);
   const [payment, setPayment] = useState<PaymentMethod>(available.cod ? "cod" : available.card ? "card" : "bacs");
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [card, setCard] = useState<CardInput>({ number: "", holder: "", month: "", year: "", cvv: "" });
+  const [cardErrors, setCardErrors] = useState<Partial<Record<keyof CardInput, string>>>({});
+  const onsiteCard = payment === "card" && (cardMode === "onsite" || cardMode === "simulate");
   const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "", website: "" });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -96,9 +103,17 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
       push({ title: "Eksik bilgiler var", description: "İşaretli alanları kontrol edin.", tone: "red" });
       return;
     }
+    if (onsiteCard) {
+      const ce = validateCard(card);
+      setCardErrors(ce);
+      if (Object.keys(ce).length) {
+        push({ title: "Kart bilgilerini kontrol edin", tone: "red" });
+        return;
+      }
+    }
     setBusy(true);
     try {
-      const endpoint = payment === "card" ? "/api/payments/iyzico/init" : "/api/orders";
+      const endpoint = onsiteCard ? "/api/payments/iyzico/card" : payment === "card" && cardMode === "onsite" ? "/api/payments/iyzico/init" : "/api/orders";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -108,12 +123,22 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
           address: { line1: form.line1, district: form.district, city: form.city, postcode: form.postcode, note: form.note },
           payment,
           lines: items.map((i) => ({ sku: i.product.sku, quantity: i.quantity })),
+          ...(onsiteCard ? { card } : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         if (data.errors) setErrors(data.errors);
+        if (data.cardErrors) setCardErrors(data.cardErrors);
         throw new Error(data.error ?? "Sipariş oluşturulamadı");
+      }
+      if (data.threeDSHtml) {
+        // Bank 3D Secure page: iyzico returns a self-submitting HTML document.
+        clear();
+        document.open();
+        document.write(data.threeDSHtml as string);
+        document.close();
+        return;
       }
       clear();
       if (data.paymentPageUrl) {
@@ -198,7 +223,12 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
                 );
               })}
             </div>
-            <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Lock size={14} /> Kart bilgileriniz sitede saklanmaz; kapıda ödeme kuryenin POS cihazı ile yapılır.</p>
+            {onsiteCard && (
+              <div className="mt-6 pt-8">
+                <CardForm value={card} onChange={(c) => { setCard(c); setCardErrors({}); }} errors={cardErrors} testMode={cardMode === "simulate"} />
+              </div>
+            )}
+            <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Lock size={14} /> {onsiteCard ? "Kart bilgileri şifreli bağlantıyla doğrudan bankaya iletilir, sitede saklanmaz; 3D Secure ile onaylanır." : "Kart bilgileriniz sitede saklanmaz; kapıda ödeme kuryenin POS cihazı ile yapılır."}</p>
           </section>
         </div>
 
@@ -225,7 +255,7 @@ export function CheckoutForm({ available, initialError }: { available: Availabil
             <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><span ref={totalRef} className="inline-block">{formatPrice(total)}</span></dd></div>
           </dl>
           <button type="submit" disabled={busy} className="btn btn-primary mt-6 w-full !py-4">
-            {busy ? "Gönderiliyor…" : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
+            {busy ? "Gönderiliyor…" : onsiteCard ? `Güvenli Öde · ${formatPrice(total)}` : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
           </button>
           <p className="mt-3 text-center text-xs text-muted"><ShieldCheck size={14} className="inline -mt-0.5 mr-1" />Siparişi onaylayarak <Link href="/sss#teslimat" className="underline">teslimat ve iade koşullarını</Link> kabul edersiniz.</p>
         </aside>

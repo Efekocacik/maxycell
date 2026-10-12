@@ -17,6 +17,6 @@ export default defineConfig({
     port,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
-    env: { WOO_URL: "", WOO_CONSUMER_KEY: "", WOO_CONSUMER_SECRET: "", IYZICO_API_KEY: "", IYZICO_SECRET_KEY: "" },
+    env: { WOO_URL: "", WOO_CONSUMER_KEY: "", WOO_CONSUMER_SECRET: "", IYZICO_API_KEY: "", IYZICO_SECRET_KEY: "", IYZICO_SIMULATE: "1" },
   },
 });

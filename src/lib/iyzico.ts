@@ -19,7 +19,36 @@ const require = createRequire(import.meta.url);
 type IyzipayCtor = new (cfg: { apiKey: string; secretKey: string; uri: string }) => {
   checkoutFormInitialize: { create: (req: object, cb: (err: unknown, res: IyzicoInitResult) => void) => void };
   checkoutForm: { retrieve: (req: object, cb: (err: unknown, res: IyzicoRetrieveResult) => void) => void };
+  threedsInitialize: { create: (req: object, cb: (err: unknown, res: ThreeDSInitResult) => void) => void };
+  threedsPayment: { create: (req: object, cb: (err: unknown, res: ThreeDSPaymentResult) => void) => void };
 };
+
+export interface ThreeDSInitResult {
+  status: "success" | "failure";
+  errorMessage?: string;
+  /** Base64 HTML that redirects the customer to the bank's 3D Secure page. */
+  threeDSHtmlContent?: string;
+  paymentId?: string;
+}
+export interface ThreeDSPaymentResult {
+  status: "success" | "failure";
+  errorMessage?: string;
+  paymentId?: string;
+  paidPrice?: string;
+}
+
+/**
+ * How "Kredi / Banka Kartı" is handled:
+ *  - onsite: our iyzico keys → card form on the site, 3D Secure through iyzico
+ *  - simulate: no keys but IYZICO_SIMULATE=1 (or non-production) → card form, local validation, order marked paid
+ *  - redirect: no keys, remote store offers a card gateway → hosted page of the store (decided by the checkout page)
+ *  - off: nothing available
+ */
+export function cardMode(): "onsite" | "simulate" | "off" {
+  if (iyzicoConfigured) return "onsite";
+  if (process.env.IYZICO_SIMULATE === "1" || process.env.NODE_ENV !== "production") return "simulate";
+  return "off";
+}
 
 export interface IyzicoInitResult {
   status: "success" | "failure";
@@ -105,6 +134,74 @@ export function initializeCheckoutForm(opts: {
 
   return new Promise((resolve, reject) => {
     client().checkoutFormInitialize.create(request, (err, res) => (err ? reject(err) : resolve(res)));
+  });
+}
+
+export function initializeThreeDS(opts: {
+  order: OrderSummary;
+  payload: CheckoutPayload;
+  lines: { product: Product; quantity: number }[];
+  shipping: number;
+  card: { number: string; holder: string; month: string; year: string; cvv: string };
+  callbackUrl: string;
+  ip: string;
+}): Promise<ThreeDSInitResult> {
+  const { order, payload, lines, shipping, card, callbackUrl, ip } = opts;
+  const address = `${payload.address.line1}, ${payload.address.district}`;
+  const basketItems: { id: string; name: string; category1: string; category2: string; itemType: string; price: string }[] = lines.map((l) => ({
+    id: l.product.sku,
+    name: l.product.name,
+    category1: l.product.chemistry,
+    category2: l.product.category,
+    itemType: "PHYSICAL",
+    price: money(l.product.price * l.quantity),
+  }));
+  if (shipping > 0) basketItems.push({ id: "SHIPPING", name: "Kargo", category1: "Hizmet", category2: "kargo", itemType: "VIRTUAL", price: money(shipping) });
+  const total = basketItems.reduce((s, b) => s + Number(b.price), 0);
+  const request = {
+    locale: "tr",
+    conversationId: order.id,
+    price: money(total),
+    paidPrice: money(total),
+    currency: "TRY",
+    installment: 1,
+    basketId: order.id,
+    paymentChannel: "WEB",
+    paymentGroup: "PRODUCT",
+    callbackUrl,
+    paymentCard: {
+      cardHolderName: card.holder,
+      cardNumber: card.number,
+      expireMonth: card.month,
+      expireYear: card.year.length === 2 ? `20${card.year}` : card.year,
+      cvc: card.cvv,
+      registerCard: "0",
+    },
+    buyer: {
+      id: payload.customer.email,
+      name: payload.customer.firstName,
+      surname: payload.customer.lastName,
+      gsmNumber: payload.customer.phone,
+      email: payload.customer.email,
+      identityNumber: "11111111111",
+      registrationAddress: address,
+      ip,
+      city: payload.address.city,
+      country: "Turkey",
+      zipCode: payload.address.postcode || "00000",
+    },
+    shippingAddress: { contactName: `${payload.customer.firstName} ${payload.customer.lastName}`, city: payload.address.city, country: "Turkey", address, zipCode: payload.address.postcode || "00000" },
+    billingAddress: { contactName: `${payload.customer.firstName} ${payload.customer.lastName}`, city: payload.address.city, country: "Turkey", address, zipCode: payload.address.postcode || "00000" },
+    basketItems,
+  };
+  return new Promise((resolve, reject) => {
+    client().threedsInitialize.create(request, (err, res) => (err ? reject(err) : resolve(res)));
+  });
+}
+
+export function completeThreeDS(opts: { paymentId: string; conversationData: string; conversationId: string }): Promise<ThreeDSPaymentResult> {
+  return new Promise((resolve, reject) => {
+    client().threedsPayment.create({ locale: "tr", ...opts }, (err, res) => (err ? reject(err) : resolve(res)));
   });
 }
 

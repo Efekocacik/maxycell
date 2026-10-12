@@ -1,53 +1,39 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("luxe landing", () => {
-  test("hero, collection explorer, story, values and membership render", async ({ page }) => {
+  test("hero, collection, story, values and membership render", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Maxycell/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("zarif");
     await expect(page.getByRole("link", { name: /Koleksiyonu Keşfet/ })).toBeVisible();
-
     await expect(page.getByRole("heading", { name: /Pilinizi/ })).toBeVisible();
     await expect(page.getByRole("tablist", { name: "Model seçimi" }).getByRole("tab")).toHaveCount(18);
-    await expect(page.getByRole("button", { name: /ayrıntıları aç/ })).toHaveCount(18);
-    await expect(page.getByRole("list", { name: "Katalog" }).getByRole("listitem")).toHaveCount(18);
-
+    await expect(page.getByLabel("Ürünler").getByRole("button", { name: "Sepete Ekle" })).toHaveCount(18);
     await expect(page.getByRole("heading", { name: /Küçük hücre/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Maxycell Privé/ })).toBeVisible();
   });
 
-  test("filters narrow the carousel and selector; picking a model marks its face", async ({ page }) => {
+  test("filters narrow the grid; picking a model highlights its card", async ({ page }) => {
     await page.goto("/#koleksiyon");
     await page.getByRole("button", { name: "Alkalin AG" }).click();
     await expect(page.getByRole("tablist", { name: "Model seçimi" }).getByRole("tab")).toHaveCount(6);
-    await expect(page.getByRole("button", { name: /ayrıntıları aç/ })).toHaveCount(6);
+    await expect(page.getByLabel("Ürünler").getByRole("button", { name: "Sepete Ekle" })).toHaveCount(6);
     await page.getByRole("tab", { name: "AG13" }).click();
     await expect(page.getByRole("tab", { name: "AG13" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("button", { name: "AG13 – ayrıntıları aç" })).toHaveAttribute("aria-current", "true");
-    await expect(page.getByText(/LR44 · 357/)).toBeVisible();
+    await expect(page.locator("#urun-ag13")).toBeInViewport();
     await page.getByRole("button", { name: "12V" }).click();
     await expect(page.getByText("Bu filtreyle eşleşen model yok.")).toBeVisible();
     await page.getByRole("button", { name: "Temizle" }).click();
     await expect(page.getByRole("tablist", { name: "Model seçimi" }).getByRole("tab")).toHaveCount(18);
   });
 
-  test("carousel face opens the detail overlay", async ({ page }) => {
+  test("collection cards add to cart", async ({ page }) => {
     await page.goto("/#koleksiyon");
-    await page.getByRole("button", { name: "CR2032 – ayrıntıları aç" }).click({ force: true });
-    const dialog = page.getByRole("dialog", { name: "CR2032" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Ürün sayfası" })).toHaveAttribute("href", "/urunler/cr2032");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-  });
-
-  test("compact catalogue adds to cart", async ({ page }) => {
-    await page.goto("/#koleksiyon");
-    const list = page.getByRole("list", { name: "Katalog" });
-    const add = list.getByRole("button", { name: "Sepete Ekle" }).first();
+    const add = page.getByLabel("Ürünler").getByRole("button", { name: "Sepete Ekle" }).first();
     await add.scrollIntoViewIfNeeded();
     await add.click();
     await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Sepet" })).toBeVisible({ timeout: 10_000 });
   });
 
   test("membership form accepts an invitation request", async ({ page }) => {
