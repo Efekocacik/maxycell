@@ -33,6 +33,12 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[orders] placeOrder failed", err);
     const msg = (err as Error).message;
-    return NextResponse.json({ error: msg.startsWith("Mağaza") || msg.startsWith("Ürün") ? msg : "Sipariş oluşturulamadı, lütfen tekrar deneyin." }, { status: 502 });
+    const storeDetail = msg.match(/Store API \d+ \/checkout: (.+)$/)?.[1];
+    const friendly = msg.startsWith("Mağaza") || msg.startsWith("Ürün")
+      ? msg
+      : storeDetail
+        ? `Mağaza siparişi kabul etmedi: ${storeDetail}`
+        : "Sipariş oluşturulamadı, lütfen tekrar deneyin.";
+    return NextResponse.json({ error: friendly }, { status: 502 });
   }
 }

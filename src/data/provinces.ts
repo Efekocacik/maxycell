@@ -102,3 +102,9 @@ export const provincesForSelect = () => {
   const rest = provinces.filter((p) => !first.includes(p.code)).sort((a, b) => a.name.localeCompare(b.name, "tr"));
   return [...head, ...rest];
 };
+
+/** WooCommerce requires a postcode for TR; fall back to the province's plate-code prefix (e.g. 34000). */
+export const defaultPostcode = (province: string) => {
+  const code = provinceCode(province);
+  return code ? `${code.slice(2)}000` : "";
+};

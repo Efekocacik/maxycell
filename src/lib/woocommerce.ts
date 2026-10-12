@@ -13,7 +13,7 @@
 import "server-only";
 import type { CheckoutPayload, Product } from "./types";
 import { PAYMENT_METHODS } from "./shipping";
-import { provinceCode } from "@/data/provinces";
+import { defaultPostcode, provinceCode } from "@/data/provinces";
 
 export interface WooProduct {
   id: number;
@@ -183,7 +183,7 @@ export async function createWooOrder(
       address_1: payload.address.line1,
       city: payload.address.district,
       state: provinceCode(payload.address.city) || payload.address.city,
-      postcode: payload.address.postcode ?? "",
+      postcode: payload.address.postcode || defaultPostcode(payload.address.city),
       country: "TR",
       email: payload.customer.email,
       phone: payload.customer.phone,
@@ -194,7 +194,7 @@ export async function createWooOrder(
       address_1: payload.address.line1,
       city: payload.address.district,
       state: provinceCode(payload.address.city) || payload.address.city,
-      postcode: payload.address.postcode ?? "",
+      postcode: payload.address.postcode || defaultPostcode(payload.address.city),
       country: "TR",
     },
     line_items: lines.map((l) =>

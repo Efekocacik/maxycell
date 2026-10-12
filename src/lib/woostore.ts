@@ -6,7 +6,7 @@
  */
 import "server-only";
 import type { CheckoutPayload, OrderSummary, PaymentMethod, Product, Quote } from "./types";
-import { provinceCode } from "@/data/provinces";
+import { defaultPostcode, provinceCode } from "@/data/provinces";
 
 const base = process.env.WOO_URL?.replace(/\/$/, "");
 /** Gateway id used on the remote store for "Kredi / Banka Kartı" (teknokalite.com runs iyzico). */
@@ -85,7 +85,7 @@ export function toAddresses(payload: CheckoutPayload) {
     address_2: "",
     city: payload.address.district,
     state,
-    postcode: payload.address.postcode || "",
+    postcode: payload.address.postcode || defaultPostcode(payload.address.city),
     country: "TR",
     phone: payload.customer.phone,
   };
