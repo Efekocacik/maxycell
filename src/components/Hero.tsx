@@ -23,7 +23,6 @@ export function Hero() {
     // Background tabs throttle requestAnimationFrame; never leave the hero half-revealed.
     if (document.hidden) tl.progress(1);
 
-    gsap.to("[data-hero-ring]", { rotate: 360, duration: 40, repeat: -1, ease: "none" });
     gsap.to("[data-hero-pack='1']", { y: -12, duration: 3.2, yoyo: true, repeat: -1, ease: "sine.inOut" });
     gsap.to("[data-hero-pack='2']", { y: -8, duration: 2.6, yoyo: true, repeat: -1, ease: "sine.inOut", delay: 0.4 });
     gsap.to("[data-hero-pack='3']", { y: -10, duration: 2.9, yoyo: true, repeat: -1, ease: "sine.inOut", delay: 0.8 });
@@ -40,8 +39,6 @@ export function Hero() {
     <section ref={root} className="relative overflow-hidden bg-night text-white">
       <div className="absolute inset-0 grid-bg-dark" />
       <div className="absolute -left-40 top-10 h-[34rem] w-[34rem] glow-blue" />
-      <div className="absolute right-0 -bottom-40 h-[28rem] w-[28rem] glow-red opacity-70" />
-      <div className="absolute inset-0 noise" />
 
       <div className="container-x relative grid min-h-[calc(100dvh-72px)] items-center gap-10 py-14 lg:grid-cols-[1.05fr_1fr] lg:py-20">
         <div className="relative z-10">
@@ -82,16 +79,15 @@ export function Hero() {
         </div>
 
         <div data-hero-visual className="relative mx-auto aspect-square w-full max-w-[34rem] lg:max-w-none">
-          <div data-hero-ring className="absolute inset-[6%] rounded-full border border-dashed border-blue-glow/30" />
-          <div className="absolute inset-[22%] rounded-full border border-white/10" />
-          <div className="absolute inset-[38%] rounded-full bg-blue/20 blur-2xl" />
-          <div data-hero-pack="1" className="absolute left-[8%] top-[12%] w-[44%] drop-shadow-[0_40px_60px_rgba(21,103,230,0.45)]">
+          <div data-hero-ring className="absolute inset-[8%] rounded-full border border-white/8" />
+          <div className="absolute inset-[34%] rounded-full bg-blue/15 blur-3xl" />
+          <div data-hero-pack="1" className="absolute left-[8%] top-[12%] w-[44%] drop-shadow-[0_30px_50px_rgba(0,0,0,0.45)]">
             <Image src="/products/cr2032/front-md.webp" alt="Maxycell CR2032 lityum pil" width={640} height={850} className="h-auto w-full rounded-2xl" priority />
           </div>
-          <div data-hero-pack="2" className="absolute right-[6%] top-[22%] w-[42%] drop-shadow-[0_40px_60px_rgba(230,59,46,0.35)]">
+          <div data-hero-pack="2" className="absolute right-[6%] top-[22%] w-[42%] drop-shadow-[0_30px_50px_rgba(0,0,0,0.45)]">
             <Image src="/products/ag13/front-md.webp" alt="Maxycell AG13 alkalin pil" width={640} height={850} className="h-auto w-full rounded-2xl" priority />
           </div>
-          <div data-hero-pack="3" className="absolute bottom-[4%] left-[32%] w-[18%] drop-shadow-[0_30px_50px_rgba(255,200,61,0.35)]">
+          <div data-hero-pack="3" className="absolute bottom-[4%] left-[32%] w-[18%] drop-shadow-[0_24px_40px_rgba(0,0,0,0.45)]">
             <Image src="/products/23a/front-md.webp" alt="Maxycell 23A 12V pil" width={320} height={900} className="h-auto w-full rounded-2xl" priority />
           </div>
         </div>

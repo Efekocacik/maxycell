@@ -12,13 +12,13 @@ import { PAYMENT_METHODS, codFeeFor, shippingFor } from "@/lib/shipping";
 import type { PaymentMethod } from "@/lib/types";
 import { useHydrated } from "@/lib/useHydrated";
 
-const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark };
+const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: ShieldCheck };
 
 const cities = ["İstanbul", "Ankara", "İzmir", "Bursa", "Antalya", "Adana", "Konya", "Gaziantep", "Kocaeli", "Mersin", "Kayseri", "Eskişehir", "Samsun", "Denizli", "Diyarbakır", "Sakarya", "Tekirdağ", "Manisa", "Balıkesir", "Trabzon", "Muğla", "Aydın", "Hatay", "Şanlıurfa", "Malatya", "Erzurum", "Van", "Diğer"];
 
 type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note";
 
-export function CheckoutForm() {
+export function CheckoutForm({ cardEnabled = false, initialError }: { cardEnabled?: boolean; initialError?: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const { items, clear } = useCart();
@@ -41,6 +41,11 @@ export function CheckoutForm() {
   useEffect(() => {
     if (hydrated && items.length === 0 && !busy) router.replace("/sepet");
   }, [hydrated, items.length, busy, router]);
+
+  useEffect(() => {
+    if (initialError === "odeme") push({ title: "Kart ödemesi tamamlanamadı", description: "Başka bir kart deneyin ya da kapıda ödeme seçin.", tone: "red" });
+    if (initialError === "token") push({ title: "Ödeme oturumu bulunamadı", tone: "red" });
+  }, [initialError, push]);
 
   const set = (k: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -68,7 +73,8 @@ export function CheckoutForm() {
     }
     setBusy(true);
     try {
-      const res = await fetch("/api/orders", {
+      const endpoint = payment === "card" ? "/api/payments/iyzico/init" : "/api/orders";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -84,6 +90,10 @@ export function CheckoutForm() {
         throw new Error(data.error ?? "Sipariş oluşturulamadı");
       }
       clear();
+      if (payment === "card" && data.paymentPageUrl) {
+        window.location.assign(data.paymentPageUrl);
+        return;
+      }
       router.push(`/siparis/${data.order.id}`);
     } catch (err) {
       push({ title: "Sipariş gönderilemedi", description: (err as Error).message, tone: "red" });
@@ -147,11 +157,12 @@ export function CheckoutForm() {
               {PAYMENT_METHODS.map((m) => {
                 const Icon = icons[m.id];
                 const active = payment === m.id;
+                const disabled = m.id === "card" && !cardEnabled;
                 return (
-                  <button type="button" key={m.id} role="radio" aria-checked={active} data-active={active} onClick={() => setPayment(m.id)} className="pay-option flex items-center gap-4 p-4 text-left">
+                  <button type="button" key={m.id} role="radio" aria-checked={active} aria-disabled={disabled} data-active={active} disabled={disabled} onClick={() => setPayment(m.id)} className="pay-option flex items-center gap-4 p-4 text-left disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0">
                     <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors ${active ? "bg-blue text-white" : "bg-blue-soft text-blue"}`}><Icon size={20} /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2 font-semibold">{m.title}{active && <span className="status-dot" />}</span>
+                      <span className="flex items-center gap-2 font-semibold">{m.title}{active && <span className="status-dot" />}{disabled && <span className="chip">Yakında</span>}</span>
                       <span className="block text-sm text-muted">{m.description}</span>
                     </span>
                     <span className="shrink-0 text-sm font-mono">{m.fee ? `+${formatPrice(m.fee)}` : "Ücretsiz"}</span>
@@ -186,7 +197,7 @@ export function CheckoutForm() {
             <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><span ref={totalRef} className="inline-block">{formatPrice(total)}</span></dd></div>
           </dl>
           <button type="submit" disabled={busy} className="btn btn-primary mt-6 w-full !py-4">
-            {busy ? "Gönderiliyor…" : "Siparişi Onayla"}
+            {busy ? "Gönderiliyor…" : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
           </button>
           <p className="mt-3 text-center text-xs text-muted"><ShieldCheck size={14} className="inline -mt-0.5 mr-1" />Siparişi onaylayarak <Link href="/sss#teslimat" className="underline">teslimat ve iade koşullarını</Link> kabul edersiniz.</p>
         </aside>

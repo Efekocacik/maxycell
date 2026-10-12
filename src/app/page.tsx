@@ -38,7 +38,7 @@ export default async function HomePage() {
       <section className="container-x pb-10">
         <Reveal className="relative overflow-hidden rounded-[2rem] bg-night p-8 text-white sm:p-14">
           <div className="absolute inset-0 grid-bg-dark" />
-          <div className="absolute -right-24 -top-24 h-96 w-96 glow-blue" />
+          <div className="absolute -right-24 -top-24 h-80 w-80 glow-blue" />
           <div className="relative grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
             <div>
               <p className="label-mono !text-blue-glow">Toptan &amp; Bayilik</p>

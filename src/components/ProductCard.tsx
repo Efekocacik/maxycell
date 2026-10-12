@@ -30,7 +30,6 @@ export function ProductCard({ product, priority = false }: { product: Product; p
       className="card group relative flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:border-blue-glow/60"
     >
       <Link href={`/urunler/${product.slug}`} className="relative block aspect-[4/5] bg-gradient-to-b from-surface-2 to-white overflow-hidden">
-        <div className="absolute inset-0 grid-bg opacity-60" />
         <div ref={img} className="absolute inset-6 sm:inset-8">
           <Image
             src={product.images.front}

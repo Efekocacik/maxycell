@@ -99,38 +99,30 @@ body {
 /* ─── Futuristic textures ───────────────────────────────────────── */
 .grid-bg {
   background-image:
-    linear-gradient(to right, rgb(21 103 230 / 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(21 103 230 / 0.08) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+    linear-gradient(to right, rgb(21 103 230 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(21 103 230 / 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at center, black 20%, transparent 70%);
 }
 .grid-bg-dark {
   background-image:
-    linear-gradient(to right, rgb(77 163 255 / 0.10) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(77 163 255 / 0.10) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse at center, black 20%, transparent 72%);
+    linear-gradient(to right, rgb(77 163 255 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(77 163 255 / 0.06) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at center, black 10%, transparent 65%);
 }
+/* Soft colour washes: one per section at most, kept subtle so the product photos lead. */
 .glow-blue {
-  background: radial-gradient(closest-side, rgb(77 163 255 / 0.45), transparent);
-  filter: blur(40px);
+  background: radial-gradient(closest-side, rgb(77 163 255 / 0.22), transparent);
+  filter: blur(48px);
 }
 .glow-red {
-  background: radial-gradient(closest-side, rgb(230 59 46 / 0.35), transparent);
-  filter: blur(40px);
+  background: radial-gradient(closest-side, rgb(230 59 46 / 0.16), transparent);
+  filter: blur(48px);
 }
 .glow-green {
-  background: radial-gradient(closest-side, rgb(21 184 107 / 0.35), transparent);
-  filter: blur(40px);
-}
-.noise::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.35;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+  background: radial-gradient(closest-side, rgb(21 184 107 / 0.16), transparent);
+  filter: blur(48px);
 }
 
 @layer components {

@@ -25,6 +25,13 @@ export const PAYMENT_METHODS = [
     wooId: "cod",
   },
   {
+    id: "card" as const,
+    title: "Kredi / Banka Kartı",
+    description: "iyzico güvenli ödeme sayfasında 3D Secure ile ödeyin. Taksit seçenekleri mevcut.",
+    fee: 0,
+    wooId: "iyzico",
+  },
+  {
     id: "bacs" as const,
     title: "Havale / EFT",
     description: "Sipariş sonrası banka bilgileri e-postanıza gönderilir.",

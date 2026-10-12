@@ -51,7 +51,7 @@ export interface CartLine {
   quantity: number;
 }
 
-export type PaymentMethod = "cod" | "cod_card" | "bacs";
+export type PaymentMethod = "cod" | "cod_card" | "bacs" | "card";
 
 export interface CheckoutPayload {
   customer: {
@@ -79,6 +79,7 @@ export interface OrderSummary {
   payment: PaymentMethod;
   createdAt: string;
   source: "woocommerce" | "local";
+  paymentRef?: string;
   lines: { sku: string; name: string; quantity: number; unitPrice: number }[];
   customer: CheckoutPayload["customer"];
   address: CheckoutPayload["address"];

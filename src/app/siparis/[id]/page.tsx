@@ -33,7 +33,8 @@ export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) 
               <p className="flex items-center gap-2 text-sm font-semibold"><Package size={16} className="text-blue" /> Ödeme</p>
               <p className="mt-1 text-sm text-muted">{method?.title ?? order.payment}</p>
               {order.payment === "bacs" && <p className="mt-1 text-xs text-muted">Banka bilgileri e-posta ile iletilecektir. Ödeme sonrası kargoya verilir.</p>}
-              {order.payment !== "bacs" && <p className="mt-1 text-xs text-muted">Teslimatta {formatPrice(order.total)} tutarını kuryeye ödeyin.</p>}
+              {order.payment === "card" && <p className="mt-1 text-xs text-muted">{order.status === "failed" ? "Ödeme başarısız oldu." : order.status === "pending" ? "Ödeme bekleniyor." : `${formatPrice(order.total)} kartınızdan tahsil edildi.`}</p>}
+              {(order.payment === "cod" || order.payment === "cod_card") && <p className="mt-1 text-xs text-muted">Teslimatta {formatPrice(order.total)} tutarını kuryeye ödeyin.</p>}
             </div>
             <div className="rounded-2xl bg-surface-2 p-4">
               <p className="flex items-center gap-2 text-sm font-semibold"><Truck size={16} className="text-blue" /> Teslimat</p>

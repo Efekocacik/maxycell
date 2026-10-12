@@ -17,7 +17,7 @@ export function CategoryTiles() {
     <Reveal stagger={0.12} className="grid gap-4 md:grid-cols-3">
       {categories.map((c) => (
         <Link key={c.slug} href={`/kategori/${c.slug}`} className={`card group relative overflow-hidden p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift ${ring[c.accent]}`}>
-          <div className={`absolute -right-16 -top-16 h-56 w-56 ${glow[c.accent]} opacity-70 transition-opacity group-hover:opacity-100`} />
+          <div className={`absolute -right-16 -top-16 h-48 w-48 ${glow[c.accent]} opacity-60 transition-opacity group-hover:opacity-90`} />
           <div className="relative flex items-start justify-between">
             <div>
               <span className={`chip ${c.accent === "blue" ? "chip-blue" : c.accent === "red" ? "chip-red" : "chip-green"}`}>{c.voltage}</span>

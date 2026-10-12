@@ -27,6 +27,17 @@ export interface WooProduct {
   categories: { id: number; name: string; slug: string }[];
 }
 
+export interface WooAddress {
+  first_name: string;
+  last_name: string;
+  address_1: string;
+  city: string;
+  state: string;
+  postcode: string;
+  email?: string;
+  phone?: string;
+}
+
 export interface WooOrder {
   id: number;
   number: string;
@@ -34,6 +45,9 @@ export interface WooOrder {
   total: string;
   date_created: string;
   payment_method: string;
+  customer_note?: string;
+  billing: WooAddress;
+  shipping: WooAddress;
   line_items: { sku: string; name: string; quantity: number; price: number | string }[];
 }
 
@@ -41,7 +55,10 @@ const base = process.env.WOO_URL?.replace(/\/$/, "");
 const key = process.env.WOO_CONSUMER_KEY;
 const secret = process.env.WOO_CONSUMER_SECRET;
 
+/** Full read/write access (orders) needs the REST keys. */
 export const wooConfigured = Boolean(base && key && secret);
+/** Prices and stock can be read from the public Store API with just the URL. */
+export const wooReadable = Boolean(base);
 
 const authHeader = () => "Basic " + Buffer.from(`${key}:${secret}`).toString("base64");
 
@@ -67,6 +84,62 @@ async function woo<T>(path: string, init: RequestInit = {}, revalidate = 300): P
 export const fetchWooProducts = () =>
   woo<WooProduct[]>("/products?per_page=100&status=publish");
 
+interface StoreProduct {
+  id: number;
+  name: string;
+  slug: string;
+  sku: string;
+  is_in_stock: boolean;
+  prices: { price: string; regular_price: string; sale_price: string; currency_minor_unit: number };
+  images: { src: string; alt: string }[];
+  categories: { id: number; name: string; slug: string }[];
+}
+
+/** Public, unauthenticated Store API read: enough for live prices and stock. */
+export async function fetchStoreProducts(search = "maxycell"): Promise<WooProduct[]> {
+  if (!base) throw new Error("WOO_URL missing");
+  const res = await fetch(`${base}/wp-json/wc/store/v1/products?search=${encodeURIComponent(search)}&per_page=100`, {
+    next: { revalidate: 300 },
+  });
+  if (!res.ok) throw new Error(`Store API ${res.status}`);
+  const list = (await res.json()) as StoreProduct[];
+  return list.map((p) => {
+    const div = 10 ** p.prices.currency_minor_unit;
+    return {
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      sku: p.sku,
+      price: String(Number(p.prices.price) / div),
+      regular_price: String(Number(p.prices.regular_price) / div),
+      sale_price: p.prices.sale_price !== p.prices.regular_price ? String(Number(p.prices.sale_price) / div) : "",
+      stock_status: p.is_in_stock ? "instock" : "outofstock",
+      images: p.images,
+      categories: p.categories,
+    };
+  });
+}
+
+/**
+ * Match a remote product to a local one. SKU first; otherwise the product name must
+ * contain the model code as a whole token (e.g. "Maxycell CR2032 3V ... – 6 Adet")
+ * and must not be a mixed pack. This lets an existing store with its own SKUs work.
+ */
+export function matchRemote(local: Product, remote: WooProduct[]): WooProduct | undefined {
+  const bySku = remote.find((r) => r.sku === local.sku);
+  if (bySku) return bySku;
+  const code = local.model.toLowerCase();
+  const re = new RegExp(`(^|[^a-z0-9])${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i");
+  const candidates = remote.filter((r) => {
+    const n = r.name.toLowerCase();
+    if (!n.includes("maxycell") || !re.test(n)) return false;
+    if (/kar[ıi]ş[ıi]k|mixed/.test(n)) return false;
+    // "4LR44" would otherwise match "LR44"-style codes; require exact code boundaries both ways.
+    return true;
+  });
+  return candidates.find((r) => new RegExp(`${local.packSize}\\s*adet`, "i").test(r.name)) ?? candidates[0];
+}
+
 export const fetchWooProductBySku = async (sku: string) => {
   const list = await woo<WooProduct[]>(`/products?sku=${encodeURIComponent(sku)}`);
   return list[0];
@@ -74,9 +147,8 @@ export const fetchWooProductBySku = async (sku: string) => {
 
 /** Overlay live WooCommerce price / stock / id onto the local catalog entries by SKU. */
 export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[]): Product[] {
-  const bySku = new Map(remote.map((r) => [r.sku, r]));
   return local.map((p) => {
-    const r = bySku.get(p.sku);
+    const r = matchRemote(p, remote);
     if (!r) return p;
     const price = Number(r.price || r.regular_price || p.price);
     const compare = r.sale_price ? Number(r.regular_price) : undefined;
@@ -90,13 +162,19 @@ export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[]): Pro
   });
 }
 
-export async function createWooOrder(payload: CheckoutPayload, lines: { product: Product; quantity: number }[], shipping: number, codFee: number) {
+export async function createWooOrder(
+  payload: CheckoutPayload,
+  lines: { product: Product; quantity: number }[],
+  shipping: number,
+  codFee: number,
+  status: "processing" | "pending" | "on-hold" = "processing",
+) {
   const method = PAYMENT_METHODS.find((m) => m.id === payload.payment)!;
   const body = {
     payment_method: method.wooId,
     payment_method_title: method.title,
     set_paid: false,
-    status: "processing",
+    status,
     customer_note: payload.address.note ?? "",
     billing: {
       first_name: payload.customer.firstName,
@@ -136,3 +214,6 @@ export async function createWooOrder(payload: CheckoutPayload, lines: { product:
 }
 
 export const fetchWooOrder = (id: string) => woo<WooOrder>(`/orders/${id}`, {}, 0);
+
+export const updateWooOrder = (id: string, patch: Record<string, unknown>) =>
+  woo<WooOrder>(`/orders/${id}`, { method: "PUT", body: JSON.stringify(patch) });

@@ -42,3 +42,4 @@ next-env.d.ts
 
 # local order storage (mock mode)
 .data/
+!.env.example

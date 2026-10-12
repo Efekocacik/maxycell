@@ -18,7 +18,6 @@ export function ProductGallery({ front, back, alt }: { front: string; back: stri
   return (
     <div className="flex flex-col gap-3">
       <div className="card relative aspect-[4/5] overflow-hidden bg-gradient-to-b from-surface-2 to-white [perspective:1200px]">
-        <div className="absolute inset-0 grid-bg opacity-70" />
         <div ref={img} className="absolute inset-8 sm:inset-12 [transform-style:preserve-3d]">
           <Image key={side} src={side === "front" ? front : back} alt={`${alt} – ${side === "front" ? "ön" : "arka"} yüz`} fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-contain drop-shadow-[0_30px_40px_rgba(11,19,36,0.22)]" priority />
         </div>

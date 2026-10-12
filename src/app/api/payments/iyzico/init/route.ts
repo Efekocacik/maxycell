@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+import { getCatalogBySkus } from "@/lib/catalog";
+import { placeOrder, priceOrder } from "@/lib/orders";
+import { initializeCheckoutForm, iyzicoConfigured } from "@/lib/iyzico";
+import { validateCheckout } from "@/lib/validate";
+
+/** Creates a pending order and returns the iyzico hosted payment page URL. */
+export async function POST(req: Request) {
+  if (!iyzicoConfigured) return NextResponse.json({ error: "Kart ile ödeme şu an kapalı." }, { status: 503 });
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+  }
+  const v = validateCheckout(body);
+  if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
+  if (v.payload.payment !== "card") return NextResponse.json({ error: "Ödeme yöntemi kart olmalı" }, { status: 422 });
+
+  const catalog = await getCatalogBySkus(v.payload.lines.map((l) => l.sku));
+  const lines = v.payload.lines
+    .map((l) => ({ product: catalog.find((p) => p.sku === l.sku)!, quantity: l.quantity }))
+    .filter((l) => l.product && l.product.inStock);
+  if (!lines.length) return NextResponse.json({ error: "Sepetteki ürünler bulunamadı" }, { status: 422 });
+
+  try {
+    const order = await placeOrder(v.payload, lines, { status: "pending" });
+    const { shipping } = priceOrder(lines, v.payload.payment);
+    const origin = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin;
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "85.34.78.112";
+    const res = await initializeCheckoutForm({ order, payload: v.payload, lines, shipping, callbackUrl: `${origin}/api/payments/iyzico/callback`, ip });
+    if (res.status !== "success" || !res.paymentPageUrl) {
+      return NextResponse.json({ error: res.errorMessage ?? "iyzico başlatılamadı" }, { status: 502 });
+    }
+    return NextResponse.json({ orderId: order.id, paymentPageUrl: res.paymentPageUrl, token: res.token });
+  } catch (err) {
+    console.error("[iyzico] init failed", err);
+    return NextResponse.json({ error: "Ödeme başlatılamadı, lütfen tekrar deneyin." }, { status: 502 });
+  }
+}

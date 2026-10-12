@@ -33,17 +33,45 @@ Sayfalar: `/` · `/urunler` · `/urunler/[slug]` · `/kategori/[slug]` · `/sepe
 
 ## WooCommerce (WordPress) entegrasyonu
 
+Üç kademe vardır; her biri bir öncekinin üstüne eklenir:
+
+| Kademe | Gerekli | Ne sağlar |
+| --- | --- | --- |
+| **0 · Yerel** | hiçbir şey | Paketli katalog, siparişler `.data/orders.json` |
+| **1 · Store API (anahtarsız)** | `WOO_URL` | Canlı fiyat ve stok, herkese açık `wc/store/v1` uç noktasından (ör. `https://www.teknokalite.com`) |
+| **2 · REST (anahtarlı)** | `WOO_URL` + `WOO_CONSUMER_KEY` + `WOO_CONSUMER_SECRET` | Siparişler WooCommerce'e `cod` / `bacs` / `iyzico` olarak düşer, kart ödemesi onaylanınca `set_paid` yapılır |
+
+Uzak mağazadaki ürünler önce SKU ile, yoksa ürün adındaki model koduyla (ör. "Maxycell CR2032 … – 6 Adet") eşleştirilir; mevcut bir mağazanın kendi SKU'ları çalışmaya devam eder.
+
+### Kurulum
+
 1. WordPress'e WooCommerce kurun; **Ayarlar › Ödemeler**'de *Kapıda Ödeme (cod)* ve *Banka Havalesi (bacs)* yöntemlerini etkinleştirin.
-2. **Ayarlar › Gelişmiş › REST API**'den *Okuma/Yazma* yetkili anahtar üretin.
+2. **Ayarlar › Gelişmiş › REST API**'den *Okuma/Yazma* yetkili anahtar üretin (HTTPS zorunlu).
 3. `.env.local` içine `WOO_URL`, `WOO_CONSUMER_KEY`, `WOO_CONSUMER_SECRET` yazın.
 4. Vitrini yayınlayın (görseller `NEXT_PUBLIC_SITE_URL/products/...` adresinden okunur), ardından:
 
    ```bash
    node scripts/sync-woocommerce.mjs --dry-run   # önizleme
-   node scripts/sync-woocommerce.mjs             # kategorileri ve 18 ürünü oluştur/güncelle
+   node scripts/sync-woocommerce.mjs             # kategorileri ve 18 ürünü (2'şer görselle) oluştur/güncelle
    ```
 
-Bundan sonra fiyat ve stok WooCommerce'den okunur (5 dk önbellek), siparişler `payment_method: cod | bacs` ile WooCommerce'e düşer ve WooCommerce'in kendi e-posta bildirimleri çalışır.
+Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in kendi sipariş e-postaları çalışır.
+
+### WordPress nerede barınmalı?
+
+Önerilen kurulum: **Next.js vitrini `www.maxycell.com.tr`'de (Vercel), WordPress + WooCommerce `panel.maxycell.com.tr` alt alanında** (mevcut WordPress barındırıcınız). İki sistem yalnızca REST API üzerinden konuşur; WordPress'in temasının görünmesine gerek yoktur. Alternatif olarak mevcut **teknokalite.com** WooCommerce'i doğrudan arka uç olarak kullanılabilir (Store API eşleşmesi test edildi; sipariş için o sitenin REST anahtarı gerekir).
+
+### Yerel test ortamı (Docker)
+
+Entegrasyon gerçek bir WooCommerce'e karşı test edildi: `docker compose` ile MariaDB + WordPress + WP-CLI, WooCommerce kurulumu, `cod`/`bacs` etkin, katalog senkronu (18 ürün, 36 görsel) ve sipariş oluşturma. Aynı ortamı kurmak için `docs/local-woocommerce.md` dosyasına bakın.
+
+## Kredi kartı: iyzico Checkout Form
+
+1. https://sandbox-merchant.iyzipay.com (test) ya da https://merchant.iyzipay.com (canlı) hesabından API anahtarı alın.
+2. `.env.local`: `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL` (sandbox: `https://sandbox-api.iyzipay.com`, canlı: `https://api.iyzipay.com`).
+3. Anahtar yoksa ödeme adımında "Kredi / Banka Kartı" seçeneği **Yakında** etiketiyle pasif görünür.
+
+Akış: `/api/payments/iyzico/init` → bekleyen sipariş + iyzico ödeme sayfası URL'si → müşteri iyzico'da 3D Secure ile öder → iyzico `/api/payments/iyzico/callback` adresine `token` gönderir → sonuç doğrulanır, sipariş `processing` + ödendi olarak işaretlenir → `/siparis/[id]`. Taksit: 1-2-3-6 (iyzico panelinden değiştirilebilir). PayTR istenirse aynı iki uç nokta PayTR iframe API'siyle değiştirilir.
 
 ## maxycell.com.tr'ye yayınlama
 
@@ -54,6 +82,6 @@ Alan adı şu an DNS'te çözümlenmiyor; yayın için iki yol:
 
 ## Yer tutucular (canlıya almadan önce)
 
-- Fiyatlar `src/data/products.ts` içinde tahmini; gerçek liste ile değiştirin.
+- Fiyatlar 12 Ekim 2026'da **teknokalite.com**'daki Maxycell listesinden alındı (`src/data/products.ts`); AG13/AG10/AG12/AG9/CR1632 orada olmadığı için seriye göre konumlandırıldı. WooCommerce bağlanınca canlı fiyat bunları ezer.
 - `src/app/iletisim/page.tsx` telefon/WhatsApp/e-posta.
 - Kargo ücreti, ücretsiz kargo eşiği ve kapıda ödeme bedeli `src/lib/shipping.ts`.

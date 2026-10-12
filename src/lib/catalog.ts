@@ -1,13 +1,18 @@
 import "server-only";
 import { products as localProducts } from "@/data/products";
 import type { Product } from "./types";
-import { fetchWooProducts, mergeWooIntoCatalog, wooConfigured } from "./woocommerce";
+import { fetchStoreProducts, fetchWooProducts, mergeWooIntoCatalog, wooConfigured, wooReadable } from "./woocommerce";
 
-/** Catalog with live WooCommerce overlay when configured; otherwise the bundled catalog. */
+/**
+ * Catalog with live WooCommerce price/stock overlay:
+ *  - REST keys present → authenticated wc/v3 read (also returns ids for order line items)
+ *  - only WOO_URL present → public Store API read (prices + stock, no keys needed)
+ *  - nothing configured → bundled catalog
+ */
 export async function getCatalog(): Promise<Product[]> {
-  if (!wooConfigured) return localProducts;
+  if (!wooReadable) return localProducts;
   try {
-    const remote = await fetchWooProducts();
+    const remote = wooConfigured ? await fetchWooProducts() : await fetchStoreProducts();
     return mergeWooIntoCatalog(localProducts, remote);
   } catch (err) {
     console.error("[catalog] WooCommerce unavailable, using local data:", (err as Error).message);

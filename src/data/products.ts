@@ -5,6 +5,11 @@ const img = (slug: string) => ({
   back: `/products/${slug}/back-lg.webp`,
 });
 
+/**
+ * Fiyatlar (KDV dahil, paket başına) 12 Ekim 2026'da teknokalite.com'daki Maxycell
+ * listesinden alındı. AG13 / AG10 / AG12 / AG9 / CR1632 orada bulunmadığı için
+ * aynı seriye göre konumlandırıldı. WooCommerce bağlandığında canlı fiyat bunları ezer.
+ */
 const TEMP_LITHIUM = "-30°C … +60°C";
 const TEMP_ALKALINE = "-10°C … +50°C";
 
@@ -85,47 +90,47 @@ const alkalineButton = (
 
 const seeds: Seed[] = [
   // ─── Lityum CR serisi ───────────────────────────────────────────────
-  lithium("CR2032", 89.9, { d: 20, h: 3.2, mah: 220, g: 3 }, [
+  lithium("CR2032", 55, { d: 20, h: 3.2, mah: 220, g: 3 }, [
     "Araç anahtarı ve uzaktan kumanda",
     "Anakart (BIOS/CMOS)",
     "Mutfak ve banyo tartısı",
     "Fitness takip cihazı",
     "LED mum ve anahtarlık feneri",
   ], { featured: true, equivalents: ["DL2032", "ECR2032", "BR2032", "KCR2032"] }),
-  lithium("CR2025", 84.9, { d: 20, h: 2.5, mah: 165, g: 2.5 }, [
+  lithium("CR2025", 119, { d: 20, h: 2.5, mah: 165, g: 2.5 }, [
     "Araç anahtarı",
     "Oyuncak ve el oyun konsolu",
     "Dijital termometre",
     "Kan şekeri ölçer",
   ], { featured: true, equivalents: ["DL2025", "ECR2025", "BR2025"] }),
-  lithium("CR2450", 119.9, { d: 24.5, h: 5, mah: 600, g: 6.8 }, [
+  lithium("CR2450", 129, { d: 24.5, h: 5, mah: 600, g: 6.8 }, [
     "Akıllı ev sensörü",
     "Bluetooth takip cihazı",
     "Kalp atış hızı monitörü",
     "Kablosuz kapı zili",
   ], { featured: true, equivalents: ["DL2450", "ECR2450", "BR2450"] }),
-  lithium("CR2430", 109.9, { d: 24.5, h: 3, mah: 290, g: 4.2 }, [
+  lithium("CR2430", 99, { d: 24.5, h: 3, mah: 290, g: 4.2 }, [
     "Akıllı saat",
     "Araç anahtarı (Volvo, BMW)",
     "Işıklı anahtarlık",
     "Tıbbi cihazlar",
   ], { equivalents: ["DL2430", "ECR2430", "BR2430"] }),
-  lithium("CR1632", 94.9, { d: 16, h: 3.2, mah: 130, g: 1.8 }, [
+  lithium("CR1632", 99, { d: 16, h: 3.2, mah: 130, g: 1.8 }, [
     "Lastik basınç sensörü (TPMS)",
     "Araç anahtarı (Honda, Toyota)",
     "Bisiklet bilgisayarı",
   ], { equivalents: ["DL1632", "ECR1632", "BR1632"] }),
-  lithium("CR1620", 84.9, { d: 16, h: 2, mah: 75, g: 1.2 }, [
+  lithium("CR1620", 89, { d: 16, h: 2, mah: 75, g: 1.2 }, [
     "Araç anahtarı",
     "Hesap makinesi",
     "Kalem fener",
   ], { equivalents: ["DL1620", "ECR1620", "BR1620"] }),
-  lithium("CR1616", 79.9, { d: 16, h: 1.6, mah: 55, g: 1.1 }, [
+  lithium("CR1616", 99, { d: 16, h: 1.6, mah: 55, g: 1.1 }, [
     "Araç anahtarı (Honda, Mitsubishi)",
     "Dijital saat",
     "Oyun kartuşu hafızası",
   ], { equivalents: ["DL1616", "ECR1616", "BR1616"] }),
-  lithium("CR1220", 79.9, { d: 12.5, h: 2, mah: 38, g: 0.8 }, [
+  lithium("CR1220", 85, { d: 12.5, h: 2, mah: 38, g: 0.8 }, [
     "Araç anahtarı",
     "Lazer işaretçi",
     "Küçük LED ışık",
@@ -133,31 +138,31 @@ const seeds: Seed[] = [
   ], { equivalents: ["DL1220", "ECR1220", "BR1220"] }),
 
   // ─── Alkalin AG serisi ──────────────────────────────────────────────
-  alkalineButton("AG13", 69.9, { d: 11.6, h: 5.4, mah: 140 }, ["LR44", "357", "A76", "L1154", "SR44"], [
+  alkalineButton("AG13", 69, { d: 11.6, h: 5.4, mah: 140 }, ["LR44", "357", "A76", "L1154", "SR44"], [
     "Lazer işaretçi",
     "Dijital kumpas",
     "Oyuncak ve ışıklı aksesuar",
     "Termometre",
   ], { featured: true }),
-  alkalineButton("AG10", 64.9, { d: 11.6, h: 3.1, mah: 70 }, ["LR1130", "389", "390", "LR54", "SR1130"], [
+  alkalineButton("AG10", 59, { d: 11.6, h: 3.1, mah: 70 }, ["LR1130", "389", "390", "LR54", "SR1130"], [
     "Kol saati",
     "Hesap makinesi",
     "Kalem fener",
   ], { featured: true }),
-  alkalineButton("AG12", 64.9, { d: 11.6, h: 4.2, mah: 110 }, ["LR43", "386", "301", "SR43"], [
+  alkalineButton("AG12", 59, { d: 11.6, h: 4.2, mah: 110 }, ["LR43", "386", "301", "SR43"], [
     "Hesap makinesi",
     "Oyuncak",
     "Kamera flaşı",
   ]),
-  alkalineButton("AG9", 59.9, { d: 9.5, h: 3.6, mah: 55 }, ["LR936", "394", "380", "SR936"], [
+  alkalineButton("AG9", 59, { d: 9.5, h: 3.6, mah: 55 }, ["LR936", "394", "380", "SR936"], [
     "Kol saati",
     "Küçük elektronik",
   ]),
-  alkalineButton("AG7", 59.9, { d: 9.5, h: 2.7, mah: 45 }, ["LR927", "395", "399", "SR927"], [
+  alkalineButton("AG7", 79, { d: 9.5, h: 2.7, mah: 45 }, ["LR927", "395", "399", "SR927"], [
     "Kol saati",
     "Dijital termometre",
   ]),
-  alkalineButton("AG6", 59.9, { d: 9.5, h: 2.1, mah: 25 }, ["LR921", "371", "370", "SR920"], [
+  alkalineButton("AG6", 49, { d: 9.5, h: 2.1, mah: 25 }, ["LR921", "371", "370", "SR920"], [
     "İnce kol saati",
     "Küçük sensör",
   ]),
@@ -170,7 +175,7 @@ const seeds: Seed[] = [
     chemistry: "Alkalin",
     voltage: "12V",
     packSize: 5,
-    price: 99.9,
+    price: 99,
     equivalents: ["A23", "MN21", "V23GA", "L1028", "LRV08"],
     spec: { diameterMm: 10.3, heightMm: 28.5, capacityMah: 55, weightG: 8, tempRange: TEMP_ALKALINE },
     uses: ["Garaj kapısı kumandası", "Kablosuz kapı zili", "Alarm sensörü", "Araç alarm kumandası"],
@@ -186,7 +191,7 @@ const seeds: Seed[] = [
     chemistry: "Alkalin",
     voltage: "12V",
     packSize: 5,
-    price: 99.9,
+    price: 99,
     equivalents: ["A27", "MN27", "V27A", "L828", "GP27A"],
     spec: { diameterMm: 8, heightMm: 28.2, capacityMah: 22, weightG: 4.4, tempRange: TEMP_ALKALINE },
     uses: ["Araç alarm kumandası", "Kablosuz zil", "Sigara yakacağı", "Uzaktan kumanda"],
@@ -201,7 +206,7 @@ const seeds: Seed[] = [
     chemistry: "Alkalin",
     voltage: "6V",
     packSize: 5,
-    price: 109.9,
+    price: 140,
     equivalents: ["476A", "PX28A", "A544", "L1325", "4AG13"],
     spec: { diameterMm: 13, heightMm: 25.2, capacityMah: 150, weightG: 9.5, tempRange: TEMP_ALKALINE },
     uses: ["Köpek eğitim tasması", "Kamera ve pozometre", "Kızılötesi uzaktan kumanda", "Tıbbi test cihazı"],
@@ -216,7 +221,7 @@ const seeds: Seed[] = [
     chemistry: "Alkalin",
     voltage: "1.5V",
     packSize: 5,
-    price: 89.9,
+    price: 99,
     equivalents: ["N", "E90", "MN9100", "AM5", "910A"],
     spec: { diameterMm: 12, heightMm: 30.2, capacityMah: 800, weightG: 9, tempRange: TEMP_ALKALINE },
     uses: ["Bluetooth kulaklık", "Kalem fener", "Lazer işaretçi", "Kablosuz zil"],
