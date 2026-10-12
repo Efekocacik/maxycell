@@ -36,7 +36,6 @@ export function Membership() {
     <section id="prive" className="relative scroll-mt-20 py-24 sm:py-32" aria-labelledby="prive-baslik">
       <div className="container-x">
         <GlassCard className="overflow-hidden p-6 sm:p-10 lg:p-14">
-          <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,rgba(212,179,106,0.35),transparent)] blur-2xl" />
           <div className="relative grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
             <div>
               <p className="eyebrow flex items-center gap-2"><Crown size={14} className="text-gold-2" /> Davetli üyelik</p>
@@ -57,7 +56,7 @@ export function Membership() {
               </ul>
             </div>
 
-            <GlassCard soft className="p-6 sm:p-8">
+            <GlassCard className="p-6 sm:p-8">
               <AnimatePresence mode="wait" initial={false}>
                 {state === "done" ? (
                   <motion.div key="done" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="py-6 text-center">

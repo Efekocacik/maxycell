@@ -8,6 +8,7 @@ const good = {
   customer: { firstName: "Ayşe", lastName: "Yılmaz", email: "ayse@example.com", phone: "0532 111 22 33" },
   address: { line1: "Deneme Mah. Pil Sok. No:5 D:3", district: "Kadıköy", city: "İstanbul", postcode: "34710" },
   payment: "cod",
+  consent: true,
   lines: [{ sku: "MXC-CR2032-6", quantity: 2 }],
 };
 
@@ -23,7 +24,12 @@ describe("validateCheckout", () => {
   it("reports every missing field", () => {
     const v = validateCheckout({ payment: "cod", lines: [] });
     expect(v.ok).toBe(false);
-    if (!v.ok) expect(Object.keys(v.errors).sort()).toEqual(["city", "district", "email", "firstName", "lastName", "line1", "lines", "phone"]);
+    if (!v.ok) expect(Object.keys(v.errors).sort()).toEqual(["city", "consent", "district", "email", "firstName", "lastName", "line1", "lines", "phone"]);
+  });
+  it("requires the contract consent", () => {
+    const v = validateCheckout({ ...good, consent: false });
+    expect(v.ok).toBe(false);
+    if (!v.ok) expect(v.errors.consent).toBeDefined();
   });
   it("rejects unknown payment methods and clamps quantities", () => {
     const v = validateCheckout({ ...good, payment: "bitcoin", lines: [{ sku: "X", quantity: 500 }, { sku: "", quantity: 1 }] });

@@ -13,5 +13,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/hakkimizda`, priority: 0.4 },
     { url: `${base}/iletisim`, priority: 0.4 },
     { url: `${base}/sss`, priority: 0.5 },
+    ...["mesafeli-satis-sozlesmesi", "gizlilik-ve-kvkk", "iade-ve-iptal", "teslimat"].map((p) => ({ url: `${base}/${p}`, priority: 0.3 })),
   ];
 }

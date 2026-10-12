@@ -1,11 +1,14 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Trash2 } from "lucide-react";
 import { useCart, selectSubtotal } from "@/store/cart";
 import { formatPrice } from "@/lib/format";
 import { shippingFor, FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
+import { duration, ease } from "@/lib/motion";
 import { QuantityStepper } from "./QuantityStepper";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { useHydrated } from "@/lib/useHydrated";
 
 export function CartPage() {
@@ -14,58 +17,75 @@ export function CartPage() {
   const hydrated = useHydrated();
   const shipping = shippingFor(subtotal);
 
-  if (!hydrated) return <div className="container-x py-14 min-h-[50vh]" />;
+  if (!hydrated) {
+    return (
+      <div className="container-x py-14" aria-busy="true" aria-label="Sepet yükleniyor">
+        <div className="h-3 w-16 animate-pulse rounded bg-surface-2" />
+        <div className="mt-4 h-10 w-56 animate-pulse rounded-xl bg-surface-2" />
+        <div className="mt-8 h-64 animate-pulse rounded-3xl bg-surface" />
+      </div>
+    );
+  }
 
   return (
-    <div className="container-x py-10 sm:py-14">
+    <div className="container-x py-12 sm:py-16">
       <p className="label-mono">Sepet</p>
-      <h1 className="mt-2 text-4xl font-extrabold tracking-tight">Sepetiniz</h1>
+      <h1 className="mt-3 text-4xl font-medium tracking-tight sm:text-5xl">Sepetiniz</h1>
 
       {items.length === 0 ? (
-        <div className="card mt-8 p-14 text-center">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="card mt-8 p-14 text-center">
           <p className="text-lg font-semibold">Sepetiniz boş</p>
           <p className="mt-1 text-muted">Pil kodunuzu arayın ya da kategorilerden seçin.</p>
           <Link href="/urunler" className="btn btn-primary mt-6">Ürünlere git <ArrowRight size={18} /></Link>
-        </div>
+        </motion.div>
       ) : (
         <div className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
           <div className="card divide-y divide-line">
-            {items.map((i) => (
-              <div key={i.product.sku} className="flex gap-4 p-4 sm:p-5">
-                <Link href={`/urunler/${i.product.slug}`} className="relative h-28 w-24 shrink-0 overflow-hidden rounded-xl bg-surface-2">
-                  <Image src={i.product.images.front.replace("-lg", "-sm")} alt={i.product.name} fill sizes="96px" className="object-contain p-2" />
-                </Link>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <Link href={`/urunler/${i.product.slug}`} className="font-bold hover:text-blue">{i.product.model} · {i.product.packSize}&apos;li</Link>
-                      <p className="text-sm text-muted">{i.product.chemistry} {i.product.voltage} · {formatPrice(i.product.price)} / paket</p>
+            <AnimatePresence initial={false} mode="popLayout">
+              {items.map((i) => (
+                <motion.div
+                  key={i.product.sku}
+                  layout
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0, transition: { duration: duration.base, ease: ease.out } }}
+                  exit={{ opacity: 0, x: 32, transition: { duration: duration.fast, ease: ease.in } }}
+                  className="flex gap-4 p-4 sm:p-5"
+                >
+                  <Link href={`/urunler/${i.product.slug}`} className="relative h-28 w-24 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                    <Image src={i.product.images.front.replace("-lg", "-sm")} alt={i.product.name} fill sizes="96px" className="object-contain p-2" />
+                  </Link>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <Link href={`/urunler/${i.product.slug}`} className="font-bold hover:text-blue-glow">{i.product.model} · {i.product.packSize}&apos;li</Link>
+                        <p className="text-sm text-muted">{i.product.chemistry} {i.product.voltage} · {formatPrice(i.product.price)} / paket</p>
+                      </div>
+                      <button type="button" onClick={() => remove(i.product.sku)} className="-mr-2 -mt-2 grid h-11 w-11 place-items-center text-muted transition-colors hover:text-red" aria-label={`${i.product.model} kaldır`}><Trash2 size={18} /></button>
                     </div>
-                    <button type="button" onClick={() => remove(i.product.sku)} className="text-muted hover:text-red" aria-label="Kaldır"><Trash2 size={18} /></button>
+                    <div className="mt-auto flex items-center justify-between pt-3">
+                      <QuantityStepper value={i.quantity} max={i.product.maxQuantity ?? 99} onChange={(v) => setQuantity(i.product.sku, v)} size="sm" />
+                      <span className="text-lg font-bold tabular-nums"><AnimatedNumber value={i.product.price * i.quantity} /></span>
+                    </div>
                   </div>
-                  <div className="mt-auto flex items-center justify-between pt-3">
-                    <QuantityStepper value={i.quantity} max={i.product.maxQuantity ?? 99} onChange={(v) => setQuantity(i.product.sku, v)} size="sm" />
-                    <span className="text-lg font-bold tabular-nums">{formatPrice(i.product.price * i.quantity)}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+                </motion.div>
+              ))}
+            </AnimatePresence>
             <div className="flex justify-between p-4 text-sm">
-              <Link href="/urunler" className="text-blue font-medium">← Alışverişe devam</Link>
-              <button type="button" onClick={clear} className="text-muted hover:text-red">Sepeti boşalt</button>
+              <Link href="/urunler" className="font-medium text-blue-glow">← Alışverişe devam</Link>
+              <button type="button" onClick={clear} className="text-muted transition-colors hover:text-red">Sepeti boşalt</button>
             </div>
           </div>
 
           <aside className="card h-fit p-6 lg:sticky lg:top-24">
-            <h2 className="text-lg font-bold">Özet</h2>
+            <h2 className="text-xl font-medium">Özet</h2>
             <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between"><dt className="text-muted">Ara toplam</dt><dd className="font-semibold">{formatPrice(subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Ara toplam</dt><dd className="font-semibold tabular-nums"><AnimatedNumber value={subtotal} /></dd></div>
               <div className="flex justify-between"><dt className="text-muted">Kargo</dt><dd className="font-semibold">{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</dd></div>
-              {shipping > 0 && <p className="text-xs text-muted">{formatPrice(FREE_SHIPPING_THRESHOLD - subtotal)} daha ekleyin, kargo ücretsiz olsun.</p>}
-              <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-xl font-bold">{formatPrice(subtotal + shipping)}</dd></div>
+              {shipping > 0 && FREE_SHIPPING_THRESHOLD > 0 && <p className="text-xs text-muted">{formatPrice(FREE_SHIPPING_THRESHOLD - subtotal)} daha ekleyin, kargo ücretsiz olsun.</p>}
+              <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-xl font-bold tabular-nums"><AnimatedNumber value={subtotal + shipping} /></dd></div>
             </dl>
-            <Link href="/odeme" className="btn btn-primary mt-6 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></Link>
-            <p className="mt-3 text-center text-xs text-muted">Kapıda ödemede +{formatPrice(24.9)} hizmet bedeli uygulanır.</p>
+            <Link href="/odeme" className="btn btn-primary btn-pulse mt-6 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></Link>
+            <p className="mt-3 text-center text-xs text-muted">Kargo ve ek ücretler ödeme adımında kesinleşir.</p>
           </aside>
         </div>
       )}

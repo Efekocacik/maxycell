@@ -7,8 +7,9 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { CartDrawer } from "@/components/CartDrawer";
 import { Toaster } from "@/components/Toaster";
-import { GsapProvider } from "@/components/GsapProvider";
 import { CartHydrator } from "@/components/CartHydrator";
+import { MotionProvider } from "@/components/MotionProvider";
+import { FlyToCart } from "@/components/FlyToCart";
 
 // Fonts are self-hosted (geist package + woff2 files in src/fonts) so builds never call Google Fonts.
 const cormorant = localFont({
@@ -52,13 +53,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="tr" data-scroll-behavior="smooth" className={`${GeistSans.variable} ${GeistMono.variable} ${cormorant.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
-        <GsapProvider />
-        <CartHydrator />
-        <Header />
-        <main className="flex-1">{children}</main>
-        <Footer />
-        <CartDrawer />
-        <Toaster />
+        <MotionProvider>
+          <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black">
+            İçeriğe geç
+          </a>
+          <CartHydrator />
+          <Header />
+          <main id="main" className="flex-1">{children}</main>
+          <Footer />
+          <CartDrawer />
+          <FlyToCart />
+          <Toaster />
+        </MotionProvider>
       </body>
     </html>
   );

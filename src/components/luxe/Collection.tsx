@@ -75,7 +75,7 @@ function LuxeProductCard({ product, index, selected, onSelect }: { product: Prod
             </div>
           </div>
           <div className="mt-auto">
-            <AddToCartButton product={product} size="sm" className="w-full" />
+            <AddToCartButton product={product} size="sm" className="w-full" openDrawer={false} />
           </div>
         </div>
       </div>

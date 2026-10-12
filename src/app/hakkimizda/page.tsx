@@ -10,7 +10,7 @@ export default function AboutPage() {
       <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-center">
         <Reveal>
           <p className="label-mono">Hakkımızda</p>
-          <h1 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">New York tasarımı, Türkiye&apos;de güvenilir tedarik</h1>
+          <h1 className="mt-2 text-4xl font-medium tracking-tight sm:text-5xl">New York tasarımı, Türkiye&apos;de güvenilir tedarik</h1>
           <p className="mt-6 leading-relaxed text-ink-2">
             Maxycell, saatçiden anahtarcıya, elektronikçiden eczaneye kadar her gün düğme pil satan işletmeler için tasarlandı.
             Ürün gamımızda 8 lityum CR modeli, 6 alkalin AG modeli ve 4 özel boy alkalin pil bulunur; hepsi cıvasız formül,
@@ -25,9 +25,9 @@ export default function AboutPage() {
             ))}
           </dl>
         </Reveal>
-        <Reveal delay={0.15} className="card relative aspect-square overflow-hidden bg-gradient-to-br from-blue-soft to-white">
+        <Reveal delay={0.15} className="card relative aspect-square overflow-hidden bg-surface-2">
           <div className="absolute inset-0 grid-bg" />
-          <Image src="/products/cr2450/front-md.webp" alt="Maxycell CR2450" fill priority sizes="(max-width: 1024px) 100vw, 50vw" className="object-contain p-12 drop-shadow-[0_30px_40px_rgba(21,103,230,0.25)] animate-float" />
+          <Image src="/products/cr2450/front-md.webp" alt="Maxycell CR2450" fill priority sizes="(max-width: 1024px) 100vw, 50vw" className="object-contain p-12 drop-shadow-[0_30px_40px_rgba(21,103,230,0.25)]" />
         </Reveal>
       </div>
     </div>

@@ -48,7 +48,7 @@ export function Values() {
               viewport={{ once: true, margin: "-10% 0px" }}
               transition={{ duration: 0.8, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
             >
-              <GlassCard soft className="h-full p-6 !backdrop-blur-none">
+              <GlassCard className="h-full p-6">
                 <span className="grid h-11 w-11 place-items-center rounded-2xl bg-white/8 text-gold-2">
                   <Icon size={20} />
                 </span>

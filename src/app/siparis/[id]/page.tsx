@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Package, Truck } from "lucide-react";
+import { Package, Truck } from "lucide-react";
+import { ClearCartOnConfirm, OrderMark } from "@/components/OrderMark";
 import { getOrder } from "@/lib/orders";
 import { readOrderCookie } from "@/lib/orderCookie";
 import { formatPrice } from "@/lib/format";
@@ -22,12 +23,12 @@ export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) 
   return (
     <div className="container-x py-14">
       <Reveal className="mx-auto max-w-2xl">
-        <div className="card relative overflow-hidden p-8 text-center sm:p-12">
-          <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 glow-green" />
-          <div className={`relative mx-auto grid h-16 w-16 place-items-center rounded-full ${unpaidCard ? "bg-red-soft text-red" : "bg-green-soft text-green"}`}><CheckCircle2 size={32} /></div>
+        <div className="card relative overflow-hidden p-8 text-center sm:p-12" data-testid="order-confirmation">
+          {!unpaidCard && <ClearCartOnConfirm />}
+          <OrderMark ok={!unpaidCard} />
           <p className="label-mono mt-6">Sipariş no · {order.number}</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{unpaidCard ? "Ödeme tamamlanmadı" : "Siparişiniz alındı"}</h1>
-          {testPayment && <p className="mt-3 inline-block rounded-full bg-blue-soft px-3 py-1 text-xs font-semibold text-blue-600">TEST ÖDEMESİ · gerçek tahsilat yapılmadı</p>}
+          <h1 className="mt-3 text-4xl font-medium tracking-tight sm:text-5xl">{unpaidCard ? "Ödeme tamamlanmadı" : "Siparişiniz alındı"}</h1>
+          {testPayment && <p className="mt-3 inline-block rounded-full bg-blue-soft px-3 py-1 text-xs font-semibold text-blue-glow">TEST ÖDEMESİ · gerçek tahsilat yapılmadı</p>}
           <p className="mt-3 text-muted">
             {unpaidCard
               ? "Kart ödemesi doğrulanmadı; tahsilat yapılmadı. Ödeme adımına dönüp tekrar deneyebilir ya da kapıda ödemeyi seçebilirsiniz."
@@ -36,14 +37,14 @@ export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) 
 
           <div className="mt-8 grid gap-3 text-left sm:grid-cols-2">
             <div className="rounded-2xl bg-surface-2 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold"><Package size={16} className="text-blue" /> Ödeme</p>
+              <p className="flex items-center gap-2 text-sm font-semibold"><Package size={16} className="text-blue-glow" /> Ödeme</p>
               <p className="mt-1 text-sm text-muted">{method?.title ?? order.payment}</p>
               {order.payment === "bacs" && <p className="mt-1 text-xs text-muted">Banka bilgileri e-posta ile iletilecektir. Ödeme sonrası kargoya verilir.</p>}
               {order.payment === "card" && <p className="mt-1 text-xs text-muted">{order.status === "failed" ? "Ödeme başarısız oldu." : order.status === "pending" ? "Ödeme bekleniyor." : `${formatPrice(order.total)} kartınızdan tahsil edildi.`}</p>}
               {(order.payment === "cod" || order.payment === "cod_card") && <p className="mt-1 text-xs text-muted">Teslimatta {formatPrice(order.total)} tutarını kuryeye ödeyin.</p>}
             </div>
             <div className="rounded-2xl bg-surface-2 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold"><Truck size={16} className="text-blue" /> Teslimat</p>
+              <p className="flex items-center gap-2 text-sm font-semibold"><Truck size={16} className="text-blue-glow" /> Teslimat</p>
               <p className="mt-1 text-sm text-muted">{order.address.line1 ? `${order.address.line1}, ${order.address.district} / ${order.address.city}` : "Kayıtlı adresinize"}</p>
               <p className="mt-1 text-xs text-muted">Tahmini 1–3 iş günü</p>
             </div>

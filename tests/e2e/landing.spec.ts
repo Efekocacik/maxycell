@@ -33,7 +33,9 @@ test.describe("luxe landing", () => {
     await add.scrollIntoViewIfNeeded();
     await add.click();
     await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "Sepet" })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/sepete eklendi/)).toBeVisible();
+    // Browsing is not interrupted: the drawer stays closed.
+    await expect(page.getByRole("dialog", { name: "Sepet" })).toHaveCount(0);
   });
 
   test("membership form accepts an invitation request", async ({ page }) => {

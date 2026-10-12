@@ -79,7 +79,7 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
             <span className="chip">{product.voltage}</span>
             <span className="chip">{product.packSize}&apos;li paket</span>
           </div>
-          <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">{product.model}</h1>
+          <h1 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl">{product.model}</h1>
           <p className="mt-2 text-lg text-ink-2">{product.voltage} {product.chemistry} {product.category === "ozel-alkalin" ? "Pil" : "Düğme Pil"}</p>
           {product.equivalents.length > 0 && (
             <p className="mt-3 text-sm text-muted">

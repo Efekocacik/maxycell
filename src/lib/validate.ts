@@ -4,7 +4,7 @@ export const PAYMENT_IDS: PaymentMethod[] = ["cod", "cod_card", "bacs", "card"];
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 export function validateCheckout(body: unknown): { ok: true; payload: CheckoutPayload } | { ok: false; errors: Record<string, string> } {
-  const b = (body ?? {}) as Record<string, Record<string, unknown>> & { payment?: unknown; lines?: unknown };
+  const b = (body ?? {}) as Record<string, Record<string, unknown>> & { payment?: unknown; lines?: unknown; consent?: unknown };
   const c = b.customer ?? {};
   const a = b.address ?? {};
   const errors: Record<string, string> = {};
@@ -38,5 +38,6 @@ export function validateCheckout(body: unknown): { ok: true; payload: CheckoutPa
   if (!payload.address.city) errors.city = "İl gerekli";
   if (!payload.lines.length) errors.lines = "Sepet boş";
   if (!PAYMENT_IDS.includes(b.payment as PaymentMethod)) errors.payment = "Ödeme yöntemi seçin";
+  if (b.consent !== true) errors.consent = "Mesafeli satış sözleşmesini onaylayın";
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, payload };
 }

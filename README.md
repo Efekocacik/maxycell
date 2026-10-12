@@ -96,6 +96,31 @@ Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in ke
 
 Entegrasyon gerçek bir WooCommerce'e karşı test edildi: `docker compose` ile MariaDB + WordPress + WP-CLI, WooCommerce kurulumu, `cod`/`bacs` etkin, katalog senkronu (18 ürün, 36 görsel) ve sipariş oluşturma. Aynı ortamı kurmak için `docs/local-woocommerce.md` dosyasına bakın.
 
+## Tasarım sistemi (minimal + hareket odaklı)
+
+Tüm site tek koyu tema kullanır (`src/app/globals.css` tokenları). İlkeler `nextlevelbuilder/ui-ux-pro-max-skill` rehberinden alındı: görünüm başına en fazla 1-2 hareketli öğe, süs amaçlı sürekli animasyon yok, yalnızca `transform`/`opacity`, azaltılmış hareket desteği (`MotionConfig reducedMotion="user"`), 44 px dokunma hedefi, görünür odak halkası, yükleme geri bildirimi.
+
+| Parça | Dosya |
+| --- | --- |
+| Hareket tokenları (süreler, eğriler, yaylar) | `src/lib/motion.ts` |
+| Sayfa geçişi | `src/app/template.tsx` |
+| Okuma çizgisi, menü hapı (`layoutId`) | `src/components/Header.tsx` |
+| Sepete uçan nokta | `src/components/FlyToCart.tsx` + `AddToCartButton.tsx` |
+| Sepet çekmecesi / sayfası / ödeme özeti (aynı satır animasyonları, sayan fiyatlar) | `CartDrawer.tsx`, `CartPage.tsx`, `CheckoutForm.tsx`, `AnimatedNumber.tsx` |
+| Kaydırmayla belirme | `src/components/Reveal.tsx` |
+
+Tek nabızlı buton kuralı: yalnızca ana eylemde (`btn-pulse`: hero, ürün sayfası, sepet/ödeme). Listelerde nabız yok.
+
+## Canlıya alma: ödeme ve alan adı
+
+Kontrol: **`https://www.maxycell.com.tr/api/health`** — hangi entegrasyonun açık olduğunu ve eksikleri (`warnings`) gösterir, sır içermez.
+
+1. **Alan adı**: kayıt panelinde nameserver'ları `ns1.vercel-dns.com` / `ns2.vercel-dns.com` yapın (ya da `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com`).
+2. **iyzico üye işyeri başvurusu** (merchant.iyzipay.com): şirket/şahıs evrakları, IBAN, web sitesi adresi. Sitede mesafeli satış, gizlilik/KVKK, iade ve teslimat sayfaları, gerçek şirket bilgileri ve iletişim bulunmalıdır (hazır: `/mesafeli-satis-sozlesmesi`, `/gizlilik-ve-kvkk`, `/iade-ve-iptal`, `/teslimat`; bilgiler `COMPANY_*` değişkenlerinden).
+3. Onaydan sonra panelden **API Key** ve **Secret Key** alın; Vercel › Settings › Environment Variables (Production): `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL=https://api.iyzipay.com`, `NEXT_PUBLIC_SITE_URL=https://www.maxycell.com.tr`, `COMPANY_*`. `IYZICO_SIMULATE` tanımlı **olmamalı**.
+4. Yeniden dağıtın ve `/api/health` içinde `card: "onsite"`, `iyzico.environment: "production"` görün. 3D Secure dönüş adresi otomatik: `https://www.maxycell.com.tr/api/payments/iyzico/3ds-callback`.
+5. Önce sandbox: `sandbox-merchant.iyzipay.com`'da anahtar alıp `IYZICO_BASE_URL=https://sandbox-api.iyzipay.com` ile Preview ortamında deneyin (alan adı gerekmez).
+
 ## Kredi kartı: sitede kart formu + 3D Secure (iyzico)
 
 Ödeme adımında "Kredi / Banka Kartı" seçilince yazdıkça güncellenen kart önizlemesi (`src/components/checkout/CardPreview.tsx`) ve form açılır; CVV alanına geçince kart arka yüzüne döner. Akış:

@@ -7,7 +7,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <div className="container-x py-24 text-center">
       <p className="label-mono">Hata</p>
-      <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Bir şeyler ters gitti</h1>
+      <h1 className="mt-2 text-3xl font-medium tracking-tight">Bir şeyler ters gitti</h1>
       <p className="mt-3 text-muted">Sayfa yüklenirken beklenmeyen bir hata oluştu. {error.digest && <span className="font-mono text-xs">({error.digest})</span>}</p>
       <div className="mt-8 flex justify-center gap-3">
         <button type="button" onClick={reset} className="btn btn-primary">Tekrar dene</button>

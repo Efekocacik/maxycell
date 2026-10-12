@@ -2,9 +2,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { gsap } from "@/lib/gsap";
-import { Banknote, CreditCard, Landmark, Lock, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { Banknote, CreditCard, Landmark, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { duration, ease } from "@/lib/motion";
 import { useCart, selectSubtotal } from "@/store/cart";
 import { useToast } from "@/store/toast";
 import { formatPrice } from "@/lib/format";
@@ -39,15 +41,12 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
   const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "", website: "" });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
-  const totalRef = useRef<HTMLSpanElement>(null);
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState(false);
 
   const shipping = quote ? quote.shipping : shippingFor(subtotal);
   const codFee = quote ? quote.fees : codFeeFor(payment);
   const total = quote ? quote.total : subtotal + shipping + codFee;
-
-  useEffect(() => {
-    if (totalRef.current) gsap.fromTo(totalRef.current, { color: "#1567e6", scale: 1.06 }, { color: "#0b1324", scale: 1, duration: 0.6 });
-  }, [total]);
 
   useEffect(() => {
     if (hydrated && items.length === 0 && !busy) router.replace("/sepet");
@@ -103,6 +102,11 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
       push({ title: "Eksik bilgiler var", description: "İşaretli alanları kontrol edin.", tone: "red" });
       return;
     }
+    if (!consent) {
+      setConsentError(true);
+      push({ title: "Sözleşmeyi onaylayın", description: "Mesafeli satış sözleşmesini kabul etmeniz gerekiyor.", tone: "red" });
+      return;
+    }
     if (onsiteCard) {
       const ce = validateCard(card);
       setCardErrors(ce);
@@ -119,6 +123,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           website: form.website,
+          consent,
           customer: { firstName: form.firstName, lastName: form.lastName, email: form.email, phone: form.phone },
           address: { line1: form.line1, district: form.district, city: form.city, postcode: form.postcode, note: form.note },
           payment,
@@ -133,18 +138,17 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
         throw new Error(data.error ?? "Sipariş oluşturulamadı");
       }
       if (data.threeDSHtml) {
-        // Bank 3D Secure page: iyzico returns a self-submitting HTML document.
-        clear();
+        // Bank 3D Secure page. The cart stays until the payment is confirmed (cleared on /siparis).
         document.open();
         document.write(data.threeDSHtml as string);
         document.close();
         return;
       }
-      clear();
       if (data.paymentPageUrl) {
         window.location.assign(data.paymentPageUrl);
         return;
       }
+      clear();
       router.push(`/siparis/${data.order.id}`);
     } catch (err) {
       push({ title: "Sipariş gönderilemedi", description: (err as Error).message, tone: "red" });
@@ -165,7 +169,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
   return (
     <div className="container-x py-10 sm:py-14">
       <p className="label-mono">Ödeme</p>
-      <h1 className="mt-2 text-4xl font-extrabold tracking-tight">Siparişi tamamla</h1>
+      <h1 className="mt-3 text-4xl font-medium tracking-tight sm:text-5xl">Siparişi tamamla</h1>
 
       <form onSubmit={submit} noValidate className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-6">
@@ -213,7 +217,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
                 const disabled = !available[m.id];
                 return (
                   <button type="button" key={m.id} role="radio" aria-checked={active} aria-disabled={disabled} data-active={active} disabled={disabled} onClick={() => setPayment(m.id)} className="pay-option flex items-center gap-4 p-4 text-left disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0">
-                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors ${active ? "bg-blue text-white" : "bg-blue-soft text-blue"}`}><Icon size={20} /></span>
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors ${active ? "bg-blue text-white" : "bg-blue-soft text-blue-glow"}`}><Icon size={20} /></span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 font-semibold">{m.title}{active && <span className="status-dot" />}{disabled && <span className="chip">Yakında</span>}</span>
                       <span className="block text-sm text-muted">{m.description}</span>
@@ -224,9 +228,9 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
               })}
             </div>
             {onsiteCard && (
-              <div className="mt-6 pt-8">
+              <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-6 pt-8">
                 <CardForm value={card} onChange={(c) => { setCard(c); setCardErrors({}); }} errors={cardErrors} testMode={cardMode === "simulate"} />
-              </div>
+              </motion.div>
             )}
             <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Lock size={14} /> {onsiteCard ? "Kart bilgileri şifreli bağlantıyla doğrudan bankaya iletilir, sitede saklanmaz; 3D Secure ile onaylanır." : "Kart bilgileriniz sitede saklanmaz; kapıda ödeme kuryenin POS cihazı ile yapılır."}</p>
           </section>
@@ -252,12 +256,33 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
             <div className="flex justify-between"><dt className="text-muted">Ara toplam</dt><dd>{formatPrice(subtotal)}</dd></div>
             <div className="flex justify-between"><dt className="text-muted">{quote?.shippingLabel ?? "Kargo"}</dt><dd>{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</dd></div>
             {codFee > 0 && <div className="flex justify-between"><dt className="text-muted">{quote?.source === "store-api" ? "Ek ücretler" : "Kapıda ödeme bedeli"}</dt><dd>{formatPrice(codFee)}</dd></div>}
-            <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><span ref={totalRef} className="inline-block">{formatPrice(total)}</span></dd></div>
+            <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-2xl font-bold tabular-nums"><AnimatedNumber value={total} /></dd></div>
           </dl>
-          <button type="submit" disabled={busy} className="btn btn-primary mt-6 w-full !py-4">
-            {busy ? "Gönderiliyor…" : onsiteCard ? (cardMode === "simulate" ? `TEST Öde · ${formatPrice(total)}` : `Güvenli Öde · ${formatPrice(total)}`) : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
+          <div className="mt-5">
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-snug text-ink-2">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => { setConsent(e.target.checked); setConsentError(false); }}
+                aria-invalid={consentError}
+                aria-describedby={consentError ? "consent-err" : undefined}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[#1567e6]"
+              />
+              <span>
+                <Link href="/mesafeli-satis-sozlesmesi" target="_blank" className="underline hover:text-white">Mesafeli Satış Sözleşmesi</Link>&apos;ni ve{" "}
+                <Link href="/gizlilik-ve-kvkk" target="_blank" className="underline hover:text-white">KVKK Aydınlatma Metni</Link>&apos;ni okudum, kabul ediyorum.
+              </span>
+            </label>
+            {consentError && <span id="consent-err" role="alert" className="mt-2 block text-xs text-red">Devam etmek için sözleşmeyi onaylayın.</span>}
+          </div>
+          <button type="submit" disabled={busy} className="btn btn-primary btn-pulse mt-5 w-full !py-4">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span key={busy ? "busy" : "idle"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: duration.micro }} className="inline-flex items-center gap-2">
+                {busy ? (<><Loader2 size={18} className="animate-spin" /> İşleniyor…</>) : onsiteCard ? (cardMode === "simulate" ? `TEST Öde · ${formatPrice(total)}` : `Güvenli Öde · ${formatPrice(total)}`) : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}
+              </motion.span>
+            </AnimatePresence>
           </button>
-          <p className="mt-3 text-center text-xs text-muted"><ShieldCheck size={14} className="inline -mt-0.5 mr-1" />Siparişi onaylayarak <Link href="/sss#teslimat" className="underline">teslimat ve iade koşullarını</Link> kabul edersiniz.</p>
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-muted"><ShieldCheck size={14} /> Ödemeniz şifreli bağlantıyla işlenir.</p>
         </aside>
       </form>
     </div>

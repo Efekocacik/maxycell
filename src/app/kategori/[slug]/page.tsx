@@ -12,8 +12,6 @@ export async function generateMetadata({ params }: PageProps<"/kategori/[slug]">
   return c ? { title: c.name, description: c.description } : {};
 }
 
-const glow: Record<string, string> = { blue: "glow-blue", red: "glow-red", green: "glow-green" };
-
 export default async function CategoryPage({ params }: PageProps<"/kategori/[slug]">) {
   const { slug } = await params;
   const c = getCategory(slug);
@@ -22,10 +20,9 @@ export default async function CategoryPage({ params }: PageProps<"/kategori/[slu
 
   return (
     <div className="container-x py-10 sm:py-14">
-      <div className="card relative overflow-hidden p-8 sm:p-12">
-        <div className={`absolute -right-20 -top-24 h-80 w-80 ${glow[c.accent]}`} />
+      <div className="border-b border-line pb-10">
         <p className="label-mono">{c.voltage} · {products.length} model</p>
-        <h1 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">{c.name}</h1>
+        <h1 className="mt-3 text-4xl tracking-tight sm:text-6xl">{c.name}</h1>
         <p className="mt-4 max-w-2xl text-muted leading-relaxed">{c.description}</p>
       </div>
       <div className="mt-8">

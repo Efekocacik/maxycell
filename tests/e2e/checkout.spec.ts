@@ -8,6 +8,7 @@ const fill = async (page: import("@playwright/test").Page) => {
   await page.getByLabel("Açık adres").fill("Deneme Mah. Pil Sok. No:5 D:3");
   await page.getByLabel("İlçe").fill("Çankaya");
   await page.getByLabel("İl", { exact: true }).selectOption("Ankara");
+  await page.getByRole("checkbox", { name: /Mesafeli Satış Sözleşmesi/ }).check();
 };
 
 test.describe("cart and checkout", () => {
@@ -59,6 +60,41 @@ test.describe("cart and checkout", () => {
   test("checkout redirects to cart when empty", async ({ page }) => {
     await page.goto("/odeme");
     await expect(page).toHaveURL(/\/sepet/);
+  });
+});
+
+test.describe("cart drawer", () => {
+  test("quantity, removal, escape and scroll lock behave", async ({ page }) => {
+    await page.goto("/urunler/cr2032");
+    await page.getByRole("button", { name: "Sepete Ekle" }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Sepet" });
+    await expect(drawer).toBeVisible();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
+
+    await drawer.getByRole("button", { name: "Artır" }).click();
+    await expect(page.getByRole("button", { name: /Sepet, 2 ürün/ })).toBeVisible();
+    await drawer.getByRole("button", { name: "Azalt" }).click();
+    await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+
+    await page.getByRole("button", { name: /^Sepet, 1 ürün/ }).click();
+    await page.getByRole("dialog", { name: "Sepet" }).getByRole("button", { name: /kaldır/ }).click();
+    await expect(page.getByText("Sepetiniz boş")).toBeVisible();
+  });
+
+  test("consent is required before an order is placed", async ({ page }) => {
+    await page.goto("/urunler/ag6");
+    await page.getByRole("button", { name: "Sepete Ekle" }).first().click();
+    await page.keyboard.press("Escape");
+    await page.goto("/odeme");
+    await fill(page);
+    await page.getByRole("checkbox", { name: /Mesafeli Satış Sözleşmesi/ }).uncheck();
+    await page.getByRole("button", { name: "Siparişi Onayla" }).click();
+    await expect(page.getByText("Devam etmek için sözleşmeyi onaylayın.")).toBeVisible();
+    await expect(page).toHaveURL(/\/odeme/);
   });
 });
 

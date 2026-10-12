@@ -23,7 +23,7 @@ export default function FaqPage() {
     <div className="container-x py-14">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <p className="label-mono">Destek</p>
-      <h1 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">Sık sorulan sorular</h1>
+      <h1 className="mt-2 text-4xl font-medium tracking-tight sm:text-5xl">Sık sorulan sorular</h1>
       <Reveal stagger={0.06} className="mt-10 max-w-3xl space-y-3">
         {faqs.map((f) => (
           <details key={f.id} id={f.id} className="card group p-5 open:border-blue-glow/60">

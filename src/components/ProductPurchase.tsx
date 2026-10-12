@@ -14,7 +14,7 @@ export function ProductPurchase({ product }: { product: Product }) {
       <p className="mt-1 text-xs text-muted">KDV dahil · {product.packSize} adet pil / paket</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <QuantityStepper value={qty} onChange={setQty} max={product.maxQuantity ?? 99} />
-        <AddToCartButton product={product} quantity={qty} className="flex-1 min-w-[12rem]" />
+        <AddToCartButton product={product} quantity={qty} pulse className="flex-1 min-w-[12rem]" />
       </div>
       <div className="mt-4 flex items-center justify-between text-sm">
         <span className="text-muted">Toplam</span>

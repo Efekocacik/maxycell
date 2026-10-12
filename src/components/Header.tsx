@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { gsap } from "@/lib/gsap";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useScroll, useSpring } from "motion/react";
 import { Menu, ShoppingBag, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { useCart, selectCount } from "@/store/cart";
+import { duration, ease, spring } from "@/lib/motion";
 
 const nav = [
   { href: "/urunler", label: "Tüm Ürünler" },
@@ -16,110 +17,100 @@ const nav = [
   { href: "/iletisim", label: "İletişim" },
 ];
 
+/** Hairline reading-progress bar: the only always-on scroll motion in the chrome. */
+function ScrollProgress() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 140, damping: 30, restDelta: 0.001 });
+  return <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-px origin-left bg-gradient-to-r from-blue-glow via-gold to-blue-glow" style={{ scaleX }} />;
+}
+
 export function Header() {
   const pathname = usePathname();
   const count = useCart(selectCount);
   const openCart = useCart((s) => s.open);
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const badge = useRef<HTMLSpanElement>(null);
-  const mounted = useRef(false);
-  const dark = pathname === "/";
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
-    if (badge.current && count > 0) {
-      gsap.fromTo(badge.current, { scale: 1.6, backgroundColor: "#4da3ff" }, { scale: 1, backgroundColor: "#1567e6", duration: 0.6, ease: "elastic.out(1, 0.45)" });
-    }
-  }, [count]);
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
 
   return (
-    <header
-      data-theme={dark ? "dark" : "light"}
-      className={`sticky top-0 z-40 transition-all duration-300 ${
-        dark
-          ? scrolled
-            ? "bg-night/70 backdrop-blur-2xl border-b border-white/10 text-white"
-            : "bg-night text-white"
-          : scrolled
-            ? "bg-white/80 backdrop-blur-xl border-b border-line shadow-[0_1px_0_rgba(11,19,36,0.03)]"
-            : "bg-transparent"
-      }`}
-    >
-      <div className="container-x flex h-16 sm:h-[72px] items-center justify-between gap-4">
-        <Logo light={dark} />
+    <header className={`sticky top-0 z-40 transition-colors duration-300 ${scrolled || menu ? "border-b border-line bg-bg/80 backdrop-blur-xl" : "border-b border-transparent bg-transparent"}`}>
+      <div className="container-x relative flex h-16 items-center justify-between gap-4 sm:h-[72px]">
+        <Logo light />
 
-        <nav className="hidden lg:flex items-center gap-1" aria-label="Ana menü">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Ana menü">
           {nav.map((n) => {
-            const active = pathname === n.href || (n.href !== "/" && pathname.startsWith(n.href));
+            const active = pathname === n.href || pathname.startsWith(n.href + "/");
             return (
-              <Link
-                key={n.href}
-                href={n.href}
-                className={`px-3.5 py-2 rounded-full text-sm font-medium transition-colors ${
-                  dark
-                    ? active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10 hover:text-white"
-                    : active ? "bg-ink text-white" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-                }`}
-              >
-                {n.label}
+              <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={`relative rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${active ? "text-white" : "text-ink-2 hover:text-white"}`}>
+                {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-white/10" transition={spring.pop} />}
+                <span className="relative">{n.label}</span>
               </Link>
             );
           })}
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link href="/urunler" className={`hidden sm:inline-flex btn !py-2.5 !px-4 text-sm ${dark ? "btn-glass" : "btn-night"}`}>
-            Hemen Al
-          </Link>
           <button
             type="button"
+            data-cart-button
             onClick={openCart}
-            className={`relative inline-flex items-center justify-center h-11 w-11 rounded-full border transition-colors ${
-              dark ? "border-white/15 bg-white/10 text-white hover:bg-white/20" : "border-line bg-white hover:border-blue hover:text-blue"
-            }`}
+            className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-white transition-colors hover:border-white/30"
             aria-label={`Sepet, ${count} ürün`}
           >
             <ShoppingBag size={20} />
-            {count > 0 && (
-              <span
-                ref={badge}
-                className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-blue text-white text-[11px] font-bold grid place-items-center"
-              >
-                {count}
-              </span>
-            )}
+            <AnimatePresence initial={false}>
+              {count > 0 && (
+                <motion.span
+                  key={count}
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.4, opacity: 0, transition: { duration: duration.micro } }}
+                  transition={spring.pop}
+                  className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-blue px-1 text-[11px] font-bold text-white"
+                >
+                  {count}
+                </motion.span>
+              )}
+            </AnimatePresence>
           </button>
-          <button
-            type="button"
-            className={`lg:hidden inline-flex items-center justify-center h-11 w-11 rounded-full border ${dark ? "border-white/15 bg-white/10 text-white" : "border-line bg-white"}`}
-            aria-label="Menü"
-            aria-expanded={menu}
-            onClick={() => setMenu((m) => !m)}
-          >
+          <button type="button" className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-white lg:hidden" aria-label="Menü" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
             {menu ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
+        <ScrollProgress />
       </div>
 
-      {menu && (
-        <div className={`lg:hidden border-t backdrop-blur-xl ${dark ? "border-white/10 bg-night/95 text-white" : "border-line bg-white/95"}`}>
-          <nav className="container-x py-3 flex flex-col" aria-label="Mobil menü">
-            {nav.map((n) => (
-              <Link key={n.href} href={n.href} onClick={() => setMenu(false)} className={`py-3 text-base font-medium border-b last:border-0 ${dark ? "border-white/10" : "border-line"}`}>
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      )}
+      <AnimatePresence>
+        {menu && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1, transition: { duration: duration.base, ease: ease.out } }}
+            exit={{ height: 0, opacity: 0, transition: { duration: duration.fast, ease: ease.in } }}
+            className="overflow-hidden border-t border-line lg:hidden"
+          >
+            <nav className="container-x flex flex-col py-2" aria-label="Mobil menü">
+              {nav.map((n) => (
+                <Link key={n.href} href={n.href} onClick={() => setMenu(false)} className="flex min-h-12 items-center border-b border-line text-base font-medium last:border-0">
+                  {n.label}
+                </Link>
+              ))}
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

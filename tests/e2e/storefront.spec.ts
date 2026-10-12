@@ -53,4 +53,40 @@ test.describe("storefront", () => {
     expect(res?.status()).toBe(404);
     await expect(page.getByText("Sayfa bulunamadı")).toBeVisible();
   });
+
+  test("legal pages exist for the payment provider review", async ({ page }) => {
+    for (const [path, title] of [
+      ["/mesafeli-satis-sozlesmesi", "Mesafeli Satış Sözleşmesi"],
+      ["/gizlilik-ve-kvkk", "Gizlilik ve KVKK Aydınlatma Metni"],
+      ["/iade-ve-iptal", "İade ve İptal Koşulları"],
+      ["/teslimat", "Teslimat Bilgileri"],
+    ]) {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    }
+  });
+
+  test("health endpoint reports the integration state without secrets", async ({ request }) => {
+    const res = await request.get("/api/health");
+    expect(res.ok()).toBeTruthy();
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(["local", "store-api", "woocommerce"]).toContain(body.orders);
+    expect(JSON.stringify(body)).not.toMatch(/secret|apikey|api_key/i);
+    expect(Array.isArray(body.warnings)).toBe(true);
+  });
+
+  test("orders require the contract consent", async ({ request }) => {
+    const res = await request.post("/api/orders", {
+      data: {
+        customer: { firstName: "Test", lastName: "Müşteri", email: "t@example.com", phone: "05551112233" },
+        address: { line1: "Deneme Mah. Pil Sok. No:5", district: "Çankaya", city: "Ankara" },
+        payment: "cod",
+        lines: [{ sku: "MXC-CR2032-6", quantity: 1 }],
+      },
+    });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).errors.consent).toBeDefined();
+  });
 });
