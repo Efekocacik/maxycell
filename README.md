@@ -114,6 +114,20 @@ npm run test:e2e      # Playwright (masaüstü + mobil): üretim build'i üzerin
 
 GitHub Actions (`.github/workflows/ci.yml`) her push'ta lint → typecheck → unit → e2e çalıştırır.
 
+## Canlı durum (12 Ekim 2026)
+
+- **https://maxycell.vercel.app** yayında; `maxycell.com.tr` + `www` projeye bağlı, DNS kaydı bekliyor (yukarıdaki tablo).
+- Katalog, fiyat ve stok **teknokalite.com**'dan canlı okunuyor. Orada bulunmayan 5 model (AG13, AG10, AG12, AG9, CR1632) ve stokta olmayan 2 model (CR2450, LR1) sitede "Stokta yok" görünür; teknokalite'ye eklendikleri anda otomatik satışa açılır.
+- Ödeme: kapıda nakit, kapıda kart, havale ve **kredi kartı (teknokalite'nin iyzico altyapısı üzerinden, kendi iyzico hesabınız gerekmeden)**.
+- Sipariş: teknokalite WooCommerce'e `created_via: store-api` olarak düşer, mağazanın sipariş e-postaları çalışır. Son adım olarak gerçek mağazada bir test siparişi verilmesi gerekir (bkz. aşağıdaki kontrol listesi).
+
+### Canlıya alma kontrol listesi
+
+1. Veridyen DNS: `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com`.
+2. teknokalite.com'da bir test siparişi (havale seçeneğiyle) verip WooCommerce › Siparişler'de görün, sonra iptal edin.
+3. İletişim sayfasındaki telefon / WhatsApp / e-posta.
+4. İsteğe bağlı: eksik 5 modeli teknokalite'ye ekleyin (`scripts/sync-woocommerce.mjs` REST anahtarıyla bunu yapar).
+
 ## Yer tutucular (canlıya almadan önce)
 
 - Fiyatlar 12 Ekim 2026'da **teknokalite.com**'daki Maxycell listesinden alındı (`src/data/products.ts`); AG13/AG10/AG12/AG9/CR1632 orada olmadığı için seriye göre konumlandırıldı. WooCommerce bağlanınca canlı fiyat bunları ezer.

@@ -88,12 +88,14 @@ class StoreSession {
 
 export function toAddresses(payload: CheckoutPayload) {
   const state = provinceCode(payload.address.city);
+  // Some stores (checkout field editors) mark every address field as required, so never send
+  // empty strings: individuals get "Bireysel" as company and the district as the second line.
   const common = {
     first_name: payload.customer.firstName,
     last_name: payload.customer.lastName,
-    company: "",
+    company: "Bireysel",
     address_1: payload.address.line1,
-    address_2: "",
+    address_2: `${payload.address.district} / ${payload.address.city}`,
     city: payload.address.district,
     state,
     postcode: payload.address.postcode || defaultPostcode(payload.address.city),
