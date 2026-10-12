@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
@@ -8,9 +10,17 @@ import { Toaster } from "@/components/Toaster";
 import { GsapProvider } from "@/components/GsapProvider";
 import { CartHydrator } from "@/components/CartHydrator";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
-const cormorant = Cormorant_Garamond({ variable: "--font-cormorant", subsets: ["latin", "latin-ext"], weight: ["400", "500", "600"], style: ["normal", "italic"] });
+// Fonts are self-hosted (geist package + woff2 files in src/fonts) so builds never call Google Fonts.
+const cormorant = localFont({
+  variable: "--font-cormorant",
+  display: "swap",
+  src: [
+    { path: "../fonts/cormorant-normal-latin.woff2", weight: "400 600", style: "normal" },
+    { path: "../fonts/cormorant-normal-latin-ext.woff2", weight: "400 600", style: "normal" },
+    { path: "../fonts/cormorant-italic-latin.woff2", weight: "400 600", style: "italic" },
+    { path: "../fonts/cormorant-italic-latin-ext.woff2", weight: "400 600", style: "italic" },
+  ],
+});
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.maxycell.com.tr";
 
@@ -40,7 +50,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="tr" data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${cormorant.variable} h-full antialiased`}>
+    <html lang="tr" data-scroll-behavior="smooth" className={`${GeistSans.variable} ${GeistMono.variable} ${cormorant.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <GsapProvider />
         <CartHydrator />

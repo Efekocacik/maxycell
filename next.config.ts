@@ -41,6 +41,17 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
+  // Canonical host is www.maxycell.com.tr; send the bare domain there.
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "maxycell.com.tr" }],
+        destination: "https://www.maxycell.com.tr/:path*",
+        permanent: true,
+      },
+    ];
+  },
   // The iyzipay SDK requires its resource modules dynamically; load it with Node at runtime.
   serverExternalPackages: ["iyzipay"],
   images: {

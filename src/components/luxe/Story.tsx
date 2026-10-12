@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "motion/react";
 import { GlassCard } from "./GlassCard";
 
@@ -37,7 +37,10 @@ const chapters = [
 function Chapter({ index, onEnter, chapter }: { index: number; onEnter: (i: number) => void; chapter: (typeof chapters)[number] }) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { margin: "-45% 0px -45% 0px" });
-  if (inView) onEnter(index);
+  // Report after commit, never during render (React forbids updating a parent mid-render).
+  useEffect(() => {
+    if (inView) onEnter(index);
+  }, [inView, index, onEnter]);
   return (
     <motion.article
       ref={ref}

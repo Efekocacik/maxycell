@@ -20,14 +20,15 @@ npm run build && npm start
 | Bölüm | Bileşen | Not |
 | --- | --- | --- |
 | Hero | `src/components/luxe/LuxeHero.tsx` | Serif başlık, kelime kelime giriş, 3D eğilen cam vitrin (CR2032), parallax |
-| Vitrin çarkı | `src/components/ui/works-wheel.tsx` + `luxe/Showcase.tsx` | shadcn yapısı (`components/ui`, `lib/utils.cn`). 9 model; kaydır / sürükle / ok tuşları |
+| Koleksiyon | `src/components/ui/3d-carousel.tsx` + `luxe/CollectionExplorer.tsx` | Aile + voltaj filtreleri, üstte model seçici, sürüklenen 3D karusel (yüze tıklayınca ayrıntı), seçili ürün paneli ve marka odaklı küçük kart kataloğu. shadcn yapısı (`components/ui`, `lib/utils.cn`) |
 | Hikâye | `luxe/Story.tsx` | Yapışkan görsel paneli, üç bölüm, `useInView` ile geçiş |
 | Değerler | `luxe/Values.tsx` | Animasyonlu sayaçlar |
-| Seçkin koleksiyon | `luxe/Collection.tsx` | Cam ürün kartları + mavi "Sepete Ekle" |
 | Privé üyelik | `luxe/Membership.tsx` + `/api/membership` | Davet formu; kayıtlar `.data/members.json` (yoksa tmp) ve isteğe bağlı `MEMBERSHIP_WEBHOOK_URL` |
 | Arka plan | `luxe/LiquidBackdrop.tsx`, `luxe/GlassCard.tsx` | SVG displacement ile sıvı ışık alanları; imleci izleyen parlama (`--mx/--my`) |
 
-Görseller: `scripts/build-showcase.mjs` ürün fotoğraflarından 1160×800 vitrin plakaları (`public/showcase`) ve yakın plan kesitler (`public/story`) üretir.
+Görseller: `scripts/build-showcase.mjs` ürün fotoğraflarından hero plakası (`public/showcase`), karusel için 900×900 kare plakalar (`public/carousel`), marka başlığı kesitleri 16:10 (`public/brand`) ve hikâye yakın planları (`public/story`) üretir.
+
+Yazı tipleri kendi sunucumuzdan gelir (`geist` paketi + `src/fonts/*.woff2`, `next/font/local`); build sırasında Google Fonts'a gidilmez.
 
 ## Güvenlik tabanı
 
@@ -113,7 +114,9 @@ Proje Vercel'de **maxycell** adıyla bağlı (`.vercel/project.json`, git'e girm
 | `NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD` | `0` | ücretsiz kargo kapalı |
 | `NEXT_PUBLIC_COD_FEE` | `0` | mağaza kapıda ödeme bedeli almıyor |
 
-Dağıtım: `npx vercel deploy --prod` (ya da GitHub `main` push'u bağlıysa otomatik). Canlı adres: **https://maxycell.vercel.app**.
+Dağıtım: GitHub entegrasyonu bağlı; `main`'e her push üretime dağıtılır, PR'lar önizleme alır. `npx vercel deploy --prod` yalnızca acil durumda (iki paralel dağıtım oluşturmamak için push'u tercih edin). Canlı adres: **https://maxycell.vercel.app** → kanonik host `www.maxycell.com.tr` (kök alan adı www'ye 308 ile yönlenir).
+
+Bilinen bir Vercel hatası ve çözümü: GitHub'dan tetiklenen bir build, önceki dağıtımın önbelleğini geri yükleyip `next/font/google` için `Can't resolve '@vercel/turbopack-next/internal/font/google/font'` hatası vermişti (yeni bir yazı tipi eklendiğinde Turbopack önbelleği bayatlıyor). Yazı tipleri yerel dosyaya alındığı için bu yol artık kullanılmıyor; tekrarlarsa Vercel › Settings › Environment Variables'a `VERCEL_FORCE_NO_BUILD_CACHE=1` ekleyin.
 
 ### DNS (Veridyen paneli) — yapılması gereken tek adım
 

@@ -80,3 +80,48 @@ for (const [slug, name, r] of crops) {
   await img.extract(region).resize({ width: 1200, withoutEnlargement: false }).webp({ quality: 82 }).toFile(path.join(story, `${name}.webp`));
   console.log("story", name);
 }
+
+// ─── Square plates for the 3D carousel (900×900) ────────────────────────
+const car = path.resolve("public/carousel");
+await mkdir(car, { recursive: true });
+const S = 900;
+const squarePlate = (slug) => {
+  const [a, b] = accent(slug);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121b36"/><stop offset="1" stop-color="#05080f"/></linearGradient>
+    <radialGradient id="g1" cx="0.3" cy="0.3" r="0.6"><stop offset="0" stop-color="${a}" stop-opacity="0.5"/><stop offset="1" stop-color="${a}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2" cx="0.8" cy="0.85" r="0.5"><stop offset="0" stop-color="${b}" stop-opacity="0.3"/><stop offset="1" stop-color="${b}" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="${S}" height="${S}" fill="url(#bg)"/><rect width="${S}" height="${S}" fill="url(#g1)"/><rect width="${S}" height="${S}" fill="url(#g2)"/>
+</svg>`);
+};
+for (const slug of slugs) {
+  const resized = await sharp(path.join(src, slug, "front-lg.webp")).resize({ height: 700, width: 640, fit: "inside" }).toBuffer({ resolveWithObject: true });
+  const mask = Buffer.from(`<svg width="${resized.info.width}" height="${resized.info.height}"><rect width="100%" height="100%" rx="20" ry="20" fill="#fff"/></svg>`);
+  const product = await sharp(resized.data).ensureAlpha().composite([{ input: mask, blend: "dest-in" }]).toBuffer({ resolveWithObject: true });
+  const shadow = await sharp(product.data).ensureAlpha().modulate({ brightness: 0.05 }).blur(26).toBuffer();
+  const left = Math.round((S - product.info.width) / 2);
+  const top = Math.round((S - product.info.height) / 2) - 8;
+  await sharp(squarePlate(slug))
+    .composite([{ input: shadow, left: left + 8, top: top + 30, blend: "multiply" }, { input: product.data, left, top }])
+    .webp({ quality: 82 })
+    .toFile(path.join(car, `${slug}.webp`));
+  console.log("carousel", slug);
+}
+
+// ─── Brand crops: full-width top band of each blister (header, model code, wordmark), 16:10 ──
+const brand = path.resolve("public/brand");
+await mkdir(brand, { recursive: true });
+for (const slug of slugs) {
+  const img = sharp(path.join(src, slug, "front-lg.webp"));
+  const meta = await img.metadata();
+  const cropW = meta.width;
+  const cropH = Math.min(meta.height, Math.round(cropW * 0.625));
+  await img
+    .extract({ left: 0, top: Math.round(meta.height * 0.015), width: cropW, height: cropH })
+    .resize({ width: 800, height: 500, fit: "cover", position: "centre" })
+    .webp({ quality: 80 })
+    .toFile(path.join(brand, `${slug}.webp`));
+  console.log("brand", slug);
+}
