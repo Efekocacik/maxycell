@@ -14,8 +14,12 @@ export async function POST(req: Request) {
   const wanted = (body.lines ?? []).filter((l) => typeof l.sku === "string");
   const catalog = await getCatalogBySkus(wanted.map((l) => l.sku!));
   const lines = wanted
-    .map((l) => ({ product: catalog.find((p) => p.sku === l.sku)!, quantity: Math.min(99, Math.max(1, Math.floor(Number(l.quantity) || 1))) }))
-    .filter((l) => l.product);
+    .map((l) => {
+      const product = catalog.find((p) => p.sku === l.sku)!;
+      const wanted = Math.min(99, Math.max(1, Math.floor(Number(l.quantity) || 1)));
+      return { product, quantity: product?.maxQuantity ? Math.min(product.maxQuantity, wanted) : wanted };
+    })
+    .filter((l) => l.product && l.product.inStock);
   if (!lines.length) return NextResponse.json({ error: "Sepet boş" }, { status: 422 });
   const payment = typeof body.payment === "string" ? body.payment : "cod";
   const payload: CheckoutPayload | undefined = body.city
