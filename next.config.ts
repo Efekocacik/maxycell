@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
     ],
   },
   turbopack: {
+    // Pin the workspace root: a stray package-lock.json one level up otherwise confuses root detection.
+    root: __dirname,
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

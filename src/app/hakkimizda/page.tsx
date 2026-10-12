@@ -27,7 +27,7 @@ export default function AboutPage() {
         </Reveal>
         <Reveal delay={0.15} className="card relative aspect-square overflow-hidden bg-gradient-to-br from-blue-soft to-white">
           <div className="absolute inset-0 grid-bg" />
-          <Image src="/products/cr2450/front-md.webp" alt="Maxycell CR2450" fill sizes="50vw" className="object-contain p-12 drop-shadow-[0_30px_40px_rgba(21,103,230,0.25)] animate-float" />
+          <Image src="/products/cr2450/front-md.webp" alt="Maxycell CR2450" fill priority sizes="(max-width: 1024px) 100vw, 50vw" className="object-contain p-12 drop-shadow-[0_30px_40px_rgba(21,103,230,0.25)] animate-float" />
         </Reveal>
       </div>
     </div>
