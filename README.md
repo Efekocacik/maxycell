@@ -15,19 +15,30 @@ npm run build && npm start
 
 ## Ana sayfa: kaydırmayla ilerleyen sahneler
 
-Açık, düz ve minimal; kişilik harekette. Her sahne `motion/react` ile **tek bir kaydırma ilerlemesine** (`useScroll`) bağlı transform/opacity değerleriyle çalışır (`src/components/home/`):
+Sayfa **koyu açılır, kaydırdıkça beyaza döner** ve lacivert bir altbilgiyle kapanır. Kişilik harekette; her sahne `motion/react` ile **tek bir kaydırma ilerlemesine** (`useScroll`) bağlı transform/opacity değerleriyle çalışır (`src/components/home/`):
 
 | Sahne | Dosya | Kaydırdıkça ne olur |
 | --- | --- | --- |
-| 1 · Hero | `ScrollHero.tsx` | 240vh sabitlenmiş sahne: "Küçük hücre. / Büyük güç." satırları iki yana açılır, blister aradan büyüyerek çıkar, zemin kumdan lityum mavisine yıkanır, CR2032 altyazısı belirir |
-| 2 · Aileler | `FamilyChapters.tsx` | 420vh tek sahne: zemin mavi → kırmızı → yeşil, başlık, açıklama, model çipleri ve ürün görseli bölümler arasında değişir; alttaki ray aktif bölümü gösterir |
-| 3 · Seçilmiş modeller | `FeaturedRail.tsx` | Masaüstünde dikey kaydırma yatay şeridi sürer (sayaç + çizgi); telefonda yerel snap kaydırıcı |
+| 0 · Açılış | `IntroLoader.tsx` | İlk ziyarette 2,7 sn: yedi pil kutusu yükselir, yığılır, dikey bir sütuna açılır; yanlarda "Küçük hücre / Büyük güç" döner. **Geç** düğmesi ve Esc ile atlanır |
+| 1 · Hero | `ScrollHero.tsx` | 240vh sabitlenmiş sahne. Koyu başlar (beyaz başlık, arkadan aydınlanmış blister); aşağıdan yükselen **açık bir kemer** sayfayı beyaza çevirir, başlık satırları iki yana açılır, blister büyür, zemin lityum mavisine yıkanır |
+| 2 · Aileler | `FamilyChapters.tsx` | 420vh tek sahne: zemin mavi → kırmızı → yeşil, başlık, açıklama, model çipleri ve ürün görseli bölümler arasında değişir |
+| 3 · Seçilmiş modeller | `FeaturedRail.tsx` | Masaüstünde dikey kaydırma yatay şeridi sürer; telefonda yerel snap kaydırıcı |
 | 4 · Manifesto | `Manifesto.tsx` | Cümlenin kelimeleri tek tek yanar |
 | 5 · Rakamlar | `Stats.tsx` | Çizgiler çizilir, sayılar sayar |
-| 6 · Mağaza geçişi | `ShopCta.tsx` | Koyu panel iç boşluklu karttan tam genişliğe açılır |
-| 7 · Privé | `Membership.tsx` | Davet formu |
+| 6 · Güven | `TrustPromise.tsx` | Yeşil panel: "Ödemeniz bankanızda onaylanır." Kart görseli kaydırdıkça dikleşir, dört söz sırayla gelir |
+| 7 · Mağaza geçişi | `ShopCta.tsx` | Lacivert panel iç boşluklu karttan tam genişliğe açılır |
+| 8 · Privé | `Membership.tsx` | Davet formu |
+| Altbilgi | `Footer.tsx` | Lacivert; gerçek bağlantılar, altta **halftone noktalarla** basılmış dev "maxycell" yazısı ve üç pil paketi. İmleç noktaları iter (yeşile döner), tıklama dalga yollar |
 
-Azaltılmış hareket tercihi olanlarda sahneler sabit/yığılmış düzene döner.
+**Siyahtan beyaza geçiş** tek renk animasyonu değil, iki katman ve bir `clip-path`'tir: yazı rengi kemerin kenarından geçtiği anda döner, böylece hiçbir harf gri ara tonlardan geçip okunmaz hale gelmez. Başlık ve paragraf iki katmanda da aynı noktada durur; gerçek düğmeler en üstte tek kopyadır. Üst menü `html[data-tone="dark"|"light"]` ile beyazdan koyuya döner (`globals.css`).
+
+**Açılış animasyonu kuralları** (`src/lib/intro.ts`): yalnızca ana sayfada ve tarayıcı oturumu başına bir kez oynar; azaltılmış hareket tercihi olanlarda, otomasyonda (`navigator.webdriver`) ve `?intro=0` ile hiç oynamaz; `?intro=1` zorlar. Katman CSS ile gizlidir, `<head>` içindeki küçük komut dosyası yalnızca gerektiğinde açar; geri dönen ziyaretçi için ek bir görsel ya da kod yüklenmez. Komut dosyası yüklenmese bile 7 sn sonra kilit kalkar.
+
+**Altbilgideki noktalı yazı** (`src/components/ui/halftone-wordmark.tsx`) altbilgiye 700 px yaklaşınca ayrı bir parça olarak yüklenir ve çizilir, ilk açılışı ağırlaştırmaz. Renkler `HalftoneSlot.tsx` içinde: lacivert zemin, mavi-beyaz noktalar, itilince yeşil.
+
+Azaltılmış hareket tercihi olanlarda sahneler sabit, açık renkli bir düzene döner.
+
+Yerelde derlerken CSS değişikliği görünmüyorsa Turbopack önbelleğini silin: `rm -rf .next/cache/turbopack` (Vercel ve CI temiz derler, orada gerekmez).
 
 ### Sayfa geçişleri (ana sayfa → mağaza → ürün)
 

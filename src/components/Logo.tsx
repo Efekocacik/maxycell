@@ -2,7 +2,9 @@ import Link from "next/link";
 
 /** Wordmark inspired by the packaging: "maxy" in ink, a dotted swoosh, "Cell" in blue. */
 export function Logo({ className = "", light = false }: { className?: string; light?: boolean }) {
-  const ink = light ? "#ffffff" : "#0b1324";
+  // The header flips these through html[data-tone="dark"]; the footer passes light and keeps fixed colours.
+  const ink = light ? "#ffffff" : "var(--logo-ink, #0b1324)";
+  const sub = light ? "#9fb6d8" : "var(--logo-sub, #6b7484)";
   return (
     <Link href="/" aria-label="Maxycell ana sayfa" className={`inline-flex items-center gap-0 select-none ${className}`}>
       <svg viewBox="0 0 230 56" height="34" className="h-8 sm:h-9 w-auto" role="img" aria-hidden="true">
@@ -12,7 +14,7 @@ export function Logo({ className = "", light = false }: { className?: string; li
             <stop offset="1" stopColor="#1567e6" />
           </linearGradient>
         </defs>
-        <text x="0" y="40" fontFamily="var(--font-geist-sans), system-ui, sans-serif" fontWeight="800" fontSize="40" letterSpacing="-1.5" fill={ink}>
+        <text x="0" y="40" fontFamily="var(--font-geist-sans), system-ui, sans-serif" fontWeight="800" fontSize="40" letterSpacing="-1.5" style={{ fill: ink }}>
           maxy
         </text>
         {/* dotted swoosh */}
@@ -25,7 +27,7 @@ export function Logo({ className = "", light = false }: { className?: string; li
         <text x="152" y="40" fontFamily="var(--font-geist-sans), system-ui, sans-serif" fontWeight="800" fontSize="40" letterSpacing="-1.5" fill="#1567e6">
           ell
         </text>
-        <text x="113" y="52" fontFamily="var(--font-geist-mono), monospace" fontSize="8.5" letterSpacing="4" fill={light ? "#9fb6d8" : "#6b7484"}>
+        <text x="113" y="52" fontFamily="var(--font-geist-mono), monospace" fontSize="8.5" letterSpacing="4" style={{ fill: sub }}>
           NEW YORK
         </text>
       </svg>

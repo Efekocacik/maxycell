@@ -10,6 +10,7 @@ import { duration, ease } from "@/lib/motion";
 import { QuantityStepper } from "./QuantityStepper";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { useHydrated } from "@/lib/useHydrated";
+import { DeliveryNote } from "@/components/DeliveryTruck";
 
 export function CartPage() {
   const { items, setQuantity, remove, clear } = useCart();
@@ -84,7 +85,8 @@ export function CartPage() {
               {shipping > 0 && FREE_SHIPPING_THRESHOLD > 0 && <p className="text-xs text-muted">{formatPrice(FREE_SHIPPING_THRESHOLD - subtotal)} daha ekleyin, kargo ücretsiz olsun.</p>}
               <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-xl font-bold tabular-nums"><AnimatedNumber value={subtotal + shipping} /></dd></div>
             </dl>
-            <Link href="/odeme" className="btn btn-primary btn-pulse mt-6 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></Link>
+            <DeliveryNote className="mt-5" />
+            <Link href="/odeme" className="btn btn-primary btn-pulse mt-4 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></Link>
             <p className="mt-3 text-center text-xs text-muted">Kargo ve ek ücretler ödeme adımında kesinleşir.</p>
           </aside>
         </div>

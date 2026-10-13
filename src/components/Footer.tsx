@@ -2,23 +2,28 @@ import Link from "next/link";
 import { Logo } from "./Logo";
 import { categories } from "@/data/categories";
 import { legalLinks } from "./LegalPage";
+import { HalftoneSlot } from "./HalftoneSlot";
+import { FooterPacks } from "./FooterPacks";
+import { BackToTop } from "./BackToTop";
 
 const col = "space-y-2.5 text-sm";
-const link = "text-ink-2 transition-colors hover:text-ink";
+const link = "text-white/75 transition-colors hover:text-white";
+const head = "label-mono mb-4 !text-white/60";
 
+/** Closing panel: real links on deep trust blue, then the brand name printed in halftone dots with the packs resting on it. */
 export function Footer() {
   return (
-    <footer className="mt-24 border-t border-line">
-      <div className="container-x grid gap-12 py-16 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+    <footer className="relative mt-24 overflow-hidden bg-navy text-white">
+      <div className="container-x relative z-20 grid gap-12 pb-10 pt-16 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
-          <Logo />
-          <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted">
+          <Logo light />
+          <p className="mt-5 max-w-sm text-sm leading-relaxed text-white/65">
             New York tasarımı, Türkiye&apos;de güvenilir tedarik. Lityum ve alkalin düğme pillerde uzun raf ömrü, cıvasız formül ve çocuk güvenlikli ambalaj.
           </p>
-          <p className="mt-6 flex items-center gap-2 text-xs text-muted"><span className="status-dot" /> Siparişler aynı gün kargoda</p>
+          <p className="mt-6 flex items-center gap-2 text-xs text-white/65"><span className="status-dot" /> Siparişler en geç ertesi gün kargoda</p>
         </div>
         <nav aria-label="Kategoriler">
-          <h4 className="label-mono mb-4">Kategoriler</h4>
+          <h4 className={head}>Kategoriler</h4>
           <ul className={col}>
             {categories.map((c) => (
               <li key={c.slug}><Link className={link} href={`/kategori/${c.slug}`}>{c.name}</Link></li>
@@ -27,7 +32,7 @@ export function Footer() {
           </ul>
         </nav>
         <nav aria-label="Kurumsal">
-          <h4 className="label-mono mb-4">Kurumsal</h4>
+          <h4 className={head}>Kurumsal</h4>
           <ul className={col}>
             <li><Link className={link} href="/hakkimizda">Hakkımızda</Link></li>
             <li><Link className={link} href="/iletisim">İletişim</Link></li>
@@ -35,7 +40,7 @@ export function Footer() {
           </ul>
         </nav>
         <nav aria-label="Yasal">
-          <h4 className="label-mono mb-4">Yasal</h4>
+          <h4 className={head}>Yasal</h4>
           <ul className={col}>
             {legalLinks.map((l) => (
               <li key={l.href}><Link className={link} href={l.href}>{l.label}</Link></li>
@@ -43,10 +48,16 @@ export function Footer() {
           </ul>
         </nav>
       </div>
-      <div className="border-t border-line">
-        <div className="container-x flex flex-col items-center justify-between gap-3 py-6 text-xs text-muted sm:flex-row">
+
+      <HalftoneSlot>
+        <FooterPacks />
+      </HalftoneSlot>
+
+      <div className="relative z-20 border-t border-white/15">
+        <div className="container-x flex flex-col items-center justify-between gap-3 py-5 text-xs text-white/65 sm:flex-row">
           <span>© {new Date().getFullYear()} Maxycell. Tüm hakları saklıdır.</span>
           <span className="font-mono">Kapıda ödeme · 3D Secure · CE · RoHS</span>
+          <BackToTop />
         </div>
       </div>
     </footer>

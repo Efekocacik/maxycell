@@ -8,7 +8,7 @@ import { BrandMark } from "./CardPreview";
  * The card illustration for redirect payments. The customer enters card details on iyzico's own page, so this
  * card collects nothing: it shows where the payment goes (iyzico, 3-D Secure) and what will be charged.
  */
-export function CardSecureVisual({ amount, className }: { amount: string; className?: string }) {
+export function CardSecureVisual({ amount, caption = "TUTAR", className }: { amount?: string; caption?: string; className?: string }) {
   const reduced = useReducedMotion();
   return (
     <div className={cn("mx-auto w-full max-w-[20.5rem] [perspective:1200px]", className)} aria-hidden="true" data-testid="card-visual">
@@ -49,10 +49,12 @@ export function CardSecureVisual({ amount, className }: { amount: string; classN
               <p className="text-[9px] font-bold tracking-wider text-white/80">DOĞRULAMA</p>
               <p className="truncate text-xs">iyzico · 3D Secure</p>
             </div>
-            <div className="text-right">
-              <p className="text-[9px] font-bold tracking-wider text-white/80">TUTAR</p>
-              <p className="text-xs tabular-nums">{amount}</p>
-            </div>
+            {amount && (
+              <div className="text-right">
+                <p className="text-[9px] font-bold tracking-wider text-white/80">{caption}</p>
+                <p className="text-xs tabular-nums">{amount}</p>
+              </div>
+            )}
           </div>
         </motion.div>
       </motion.div>

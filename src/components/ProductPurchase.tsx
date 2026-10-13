@@ -5,6 +5,7 @@ import { AddToCartButton } from "./AddToCartButton";
 import { QuantityStepper } from "./QuantityStepper";
 import { Price } from "./Price";
 import { formatPrice } from "@/lib/format";
+import { FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
 
 export function ProductPurchase({ product }: { product: Product }) {
   const [qty, setQty] = useState(1);
@@ -21,9 +22,9 @@ export function ProductPurchase({ product }: { product: Product }) {
         <span className="font-bold tabular-nums">{formatPrice(product.price * qty)}</span>
       </div>
       <ul className="mt-5 grid gap-2 border-t border-line pt-4 text-sm text-ink-2">
-        <li className="flex items-center gap-2"><span className="status-dot" /> {product.inStock ? (product.maxQuantity && product.maxQuantity <= 5 ? `Son ${product.maxQuantity} paket · aynı gün kargo` : "Stokta · aynı gün kargo") : "Stokta yok"}</li>
+        <li className="flex items-center gap-2"><span className="status-dot" /> {product.inStock ? (product.maxQuantity && product.maxQuantity <= 5 ? `Son ${product.maxQuantity} paket · ertesi gün kargoda` : "Stokta · ertesi gün kargoda") : "Stokta yok"}</li>
         <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-blue" /> Kapıda nakit / kart ile ödeme</li>
-        <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-blue" /> 500 ₺ üzeri ücretsiz kargo · 14 gün iade</li>
+        <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-blue" /> {FREE_SHIPPING_THRESHOLD > 0 ? `${formatPrice(FREE_SHIPPING_THRESHOLD)} üzeri ücretsiz kargo` : "Kargo ücreti ödeme adımında net görünür"} · 14 gün iade</li>
       </ul>
     </div>
   );

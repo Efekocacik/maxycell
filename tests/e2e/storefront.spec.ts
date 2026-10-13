@@ -49,8 +49,8 @@ test.describe("storefront", () => {
     await page.goto("/urunler/cr2032");
     await expect(page.getByRole("heading", { name: "CR2032", exact: true })).toBeVisible();
     await expect(page.getByText("DL2032")).toBeVisible();
-    const ld = await page.locator('script[type="application/ld+json"]').first().textContent();
-    expect(JSON.parse(ld!)["@type"]).toBe("Product");
+    const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
+    expect(blocks.map((b) => JSON.parse(b)["@type"])).toContain("Product");
     await page.getByRole("button", { name: "Arka yüz", exact: true }).click();
     await expect(page.getByRole("button", { name: "Ön yüz", exact: true })).toBeVisible();
   });

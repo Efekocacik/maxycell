@@ -46,7 +46,7 @@ export function Header() {
   }, [menu]);
 
   return (
-    <header className={`vt-header fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${scrolled || menu ? "border-b border-line bg-bg/95" : "border-b border-transparent bg-transparent"}`}>
+    <header data-menu={menu ? "open" : undefined} className={`vt-header fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${scrolled || menu ? "border-b border-line bg-bg/95" : "border-b border-transparent bg-transparent"}`}>
       <div className="container-x relative flex h-16 items-center justify-between gap-4 sm:h-[72px]">
         <Logo />
 

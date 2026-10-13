@@ -6,7 +6,8 @@ import { SITE_URL } from "@/lib/site";
 const base = SITE_URL;
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
+  const lastModified = new Date();
+  const pages: MetadataRoute.Sitemap = [
     { url: base, priority: 1 },
     { url: `${base}/urunler`, priority: 0.9 },
     ...categories.map((c) => ({ url: `${base}/kategori/${c.slug}`, priority: 0.8 })),
@@ -16,4 +17,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/sss`, priority: 0.5 },
     ...["mesafeli-satis-sozlesmesi", "gizlilik-ve-kvkk", "iade-ve-iptal", "teslimat"].map((p) => ({ url: `${base}/${p}`, priority: 0.3 })),
   ];
+  return pages.map((p) => ({ ...p, lastModified }));
 }

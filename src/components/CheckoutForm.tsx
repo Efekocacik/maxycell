@@ -18,6 +18,7 @@ import type { Quote } from "@/lib/types";
 import { CardForm } from "@/components/checkout/CardForm";
 import { validateCard, type CardInput } from "@/lib/card";
 import { CardSecureVisual } from "./checkout/CardSecureVisual";
+import { DeliveryNote } from "@/components/DeliveryTruck";
 
 const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: ShieldCheck };
 
@@ -250,6 +251,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
 
         <aside className="card h-fit p-6 lg:sticky lg:top-24">
           <h2 className="text-lg font-bold">Sipariş özeti</h2>
+          <DeliveryNote className="mt-4" />
           <ul className="mt-4 divide-y divide-line">
             {items.map((i) => (
               <li key={i.product.sku} className="flex items-center gap-3 py-3">

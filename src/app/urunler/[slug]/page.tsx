@@ -43,13 +43,25 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
     sku: product.sku,
     brand: { "@type": "Brand", name: "Maxycell" },
     image: `${SITE_URL}/products/${product.slug}/front-lg.webp`,
+    url: `${SITE_URL}/urunler/${product.slug}`,
     description: product.description,
     offers: {
       "@type": "Offer",
+      url: `${SITE_URL}/urunler/${product.slug}`,
       priceCurrency: "TRY",
       price: product.price.toFixed(2),
       availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     },
+  };
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Ana sayfa", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: category.shortName, item: `${SITE_URL}/kategori/${category.slug}` },
+      { "@type": "ListItem", position: 3, name: product.model, item: `${SITE_URL}/urunler/${product.slug}` },
+    ],
   };
 
   const specs: [string, string][] = [
@@ -68,6 +80,7 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
     <>
       <div className="container-x pb-24 pt-6 sm:pt-10">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
         <nav className="mb-6 flex items-center gap-1.5 text-sm text-muted" aria-label="breadcrumb">
           <Link href="/" className="hover:text-ink">Ana sayfa</Link><ChevronRight size={14} />
           <Link href={`/kategori/${category.slug}`} className="hover:text-ink">{category.shortName}</Link><ChevronRight size={14} />

@@ -31,6 +31,8 @@
   --color-green: #0f9d58;
   --color-green-soft: rgb(15 157 88 / 0.1);
   --color-night: #0c1018;
+  /* Deep trust blue for the closing panels (shop call-to-action, footer). */
+  --color-navy: #071231;
 
   /* Family tints: backgrounds that the scroll scenes interpolate between */
   --color-tint-blue: #e7efff;
@@ -249,3 +251,92 @@ body {
   html { scroll-behavior: auto; }
   .btn-pulse::after { display: none; }
 }
+
+/* ─── Opening animation (IntroLoader). Shown only when the boot script in <head> sets html[data-intro]. ─── */
+.mxi-root {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* Same dark as the hero it opens onto, so the hand-off has no seam. */
+  background: var(--color-navy);
+  color: #fff;
+}
+html[data-intro] .mxi-root { display: flex; }
+html[data-intro] { overflow: hidden; }
+.mxi-stage { display: flex; width: 100%; align-items: center; justify-content: space-between; padding-inline: clamp(1rem, 4vw, 3rem); opacity: 0; }
+.mxi-word {
+  display: flex;
+  gap: 0.7em;
+  perspective: 600px;
+  font-family: var(--font-mono);
+  font-size: clamp(0.72rem, 1.05vw, 0.95rem);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.92);
+}
+.mxi-word span { display: inline-block; opacity: 0; transform-origin: 50% 100%; }
+.mxi-stack { position: relative; width: clamp(4.25rem, min(7.2vw, 12vh), 8.5rem); aspect-ratio: 1; }
+.mxi-tile { position: absolute; inset: 0; overflow: hidden; border-radius: 0.9rem; opacity: 0; box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.7); }
+.mxi-caption {
+  position: absolute;
+  bottom: clamp(1.25rem, 3vw, 2.5rem);
+  left: 50%;
+  translate: -50% 0;
+  opacity: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.62);
+  white-space: nowrap;
+}
+.mxi-skip {
+  position: absolute;
+  right: clamp(1rem, 3vw, 2.5rem);
+  bottom: clamp(0.75rem, 2.4vw, 2rem);
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.85);
+  cursor: pointer;
+}
+.mxi-skip:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 1024px) {
+  .mxi-stage { justify-content: center; }
+  .mxi-stack { width: clamp(4rem, min(20vw, 9.5vh), 6rem); }
+  .mxi-word { position: absolute; left: 0; right: 0; justify-content: center; }
+  .mxi-word-l { top: clamp(2.5rem, 11vh, 6rem); }
+  .mxi-word-r { bottom: clamp(5rem, 17vh, 8rem); }
+}
+
+/* ─── Header on the dark opening of the home page (html[data-tone="dark"], set by the boot script and ScrollHero) ─── */
+html[data-tone="dark"] .vt-header:not([data-menu]) {
+  --logo-ink: #ffffff;
+  --logo-sub: #9fb6d8;
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+html[data-tone="dark"] .vt-header:not([data-menu]) nav a { color: rgb(255 255 255 / 0.8); }
+html[data-tone="dark"] .vt-header:not([data-menu]) nav a:hover,
+html[data-tone="dark"] .vt-header:not([data-menu]) nav a[aria-current="page"] { color: #ffffff; }
+html[data-tone="dark"] .vt-header:not([data-menu]) button {
+  color: #ffffff;
+  background-color: rgb(255 255 255 / 0.1);
+  border-color: rgb(255 255 255 / 0.3);
+}
+html[data-tone="dark"] .vt-header:not([data-menu]) button:hover { border-color: #ffffff; }
+
+/* ─── Delivery truck (DeliveryTruck.tsx): wheels turn, the body bobs, speed lines stream. Reduced motion freezes them via the global rule. ─── */
+.truck-wheel { transform-box: fill-box; transform-origin: center; animation: truck-spin 0.7s linear infinite; }
+.truck-body { animation: truck-bob 1.1s ease-in-out infinite; }
+.truck-lines { animation: truck-lines 0.8s linear infinite; }
+@keyframes truck-spin { to { transform: rotate(360deg); } }
+@keyframes truck-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.2px); } }
+@keyframes truck-lines { from { transform: translateX(6px); opacity: 0; } 35% { opacity: 0.5; } to { transform: translateX(-4px); opacity: 0; } }

@@ -7,7 +7,7 @@ const stats = [
   { value: 10, suffix: " yıl", label: "Raf ömrü", text: "Lityum serisinde düşük kendi kendine deşarj." },
   { value: 0, prefix: "%", label: "Cıva · kadmiyum", text: "Çevre ve çocuk güvenliği için temiz formül." },
   { value: 18, suffix: "", label: "Model", text: "Üç kimya ailesi, cihazınıza tam uyum." },
-  { value: 81, suffix: " il", label: "Adrese teslim", text: "Kapıda ödeme, aynı gün kargo." },
+  { value: 81, suffix: " il", label: "Adrese teslim", text: "Kapıda ödeme, ertesi gün kargo." },
 ];
 
 function Counter({ to, prefix = "", suffix = "" }: { to: number; prefix?: string; suffix?: string }) {

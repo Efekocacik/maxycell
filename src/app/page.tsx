@@ -1,11 +1,14 @@
 import { getCatalog } from "@/lib/catalog";
 import { categories } from "@/data/categories";
 import { familyTint } from "@/lib/family";
+import { IntroLoader } from "@/components/home/IntroLoader";
 import { ScrollHero } from "@/components/home/ScrollHero";
 import { FamilyChapters, type FamilyChapter } from "@/components/home/FamilyChapters";
 import { FeaturedRail } from "@/components/home/FeaturedRail";
 import { Manifesto } from "@/components/home/Manifesto";
 import { Stats } from "@/components/home/Stats";
+import { TrustPromise } from "@/components/home/TrustPromise";
+import { formatPrice } from "@/lib/format";
 import { ShopCta } from "@/components/home/ShopCta";
 import { Membership } from "@/components/home/Membership";
 
@@ -32,14 +35,17 @@ export default async function HomePage() {
   });
 
   const featured = products.filter((p) => p.featured).slice(0, 8);
+  const sample = products.find((p) => p.slug === "cr2032");
 
   return (
     <>
+      <IntroLoader />
       <ScrollHero />
       <FamilyChapters families={families} />
       <FeaturedRail products={featured} />
       <Manifesto />
       <Stats />
+      <TrustPromise sampleAmount={sample ? formatPrice(sample.price) : undefined} sampleCaption={sample ? `${sample.model} · ${sample.packSize}'LI` : undefined} />
       <ShopCta />
       <Membership />
     </>

@@ -22,14 +22,52 @@ test.describe("home scenes", () => {
 
   test("hero is scroll-driven: the headline lines slide apart and the blue wash fades in", async ({ page }) => {
     await page.goto("/");
-    const line = page.getByText("Küçük hücre.", { exact: true });
-    const wash = page.getByRole("region", { name: "Maxycell" }).locator("> div > div[aria-hidden]").first();
+    const line = page.getByRole("heading", { level: 1 }).locator("span").first();
+    const wash = page.getByTestId("hero-wash");
     const x0 = (await line.boundingBox())!.x;
     expect(Number(await wash.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.1);
     await scrollScene(page, "Maxycell", 0.6);
     const x1 = (await line.boundingBox())!.x;
     expect(x1).toBeLessThan(x0 - 40);
     expect(Number(await wash.evaluate((el) => getComputedStyle(el).opacity))).toBeGreaterThan(0.4);
+  });
+
+  test("the home page opens dark and turns white as you scroll, header included", async ({ page }) => {
+    const rise = async () => {
+      const clip = await page.getByTestId("hero-light").evaluate((el) => getComputedStyle(el).clipPath);
+      return Number(/ellipse\([\d.]+%\s+([\d.]+)%/.exec(clip)?.[1] ?? NaN);
+    };
+    // the cart button sits in the header at every width; its colour follows the header's tone
+    const navColor = () => page.locator("[data-cart-button]").evaluate((el) => getComputedStyle(el).color);
+    const bright = (rgb: string) => {
+      const [r, g, b] = rgb.match(/[\d.]+/g)!.map(Number);
+      return (r + g + b) / 3;
+    };
+
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-tone", "dark");
+    expect(await rise()).toBe(0); // no light page uncovered yet
+    expect(bright(await navColor())).toBeGreaterThan(180); // white-ish links on the dark hero
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", "rgb(255, 255, 255)");
+
+    await scrollScene(page, "Maxycell", 0.3);
+    const mid = await rise();
+    expect(mid).toBeGreaterThan(20);
+    expect(mid).toBeLessThan(120); // the curtain is partway up
+
+    await scrollScene(page, "Maxycell", 0.7);
+    await expect(page.locator("html")).toHaveAttribute("data-tone", "light");
+    expect(await rise()).toBeGreaterThan(120);
+    expect(bright(await navColor())).toBeLessThan(140); // links turned dark on the white page
+  });
+
+  test("scrolling back up restores the dark opening", async ({ page }) => {
+    await page.goto("/");
+    await scrollScene(page, "Maxycell", 0.8);
+    await expect(page.locator("html")).toHaveAttribute("data-tone", "light");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(500);
+    await expect(page.locator("html")).toHaveAttribute("data-tone", "dark");
   });
 
   test("families scene swaps chapter and tint while scrolling", async ({ page }) => {
@@ -159,5 +197,120 @@ test.describe("security baseline", () => {
       last = r.status();
     }
     expect(last).toBe(429);
+  });
+});
+
+test.describe("opening animation", () => {
+  test("does not play for automated browsers or on normal visits", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("html")).not.toHaveAttribute("data-intro", /.*/);
+    await expect(page.getByTestId("intro")).toBeHidden();
+  });
+
+  test("plays on request, can be skipped, and hands the page to the hero", async ({ page }) => {
+    await page.goto("/?intro=1");
+    const intro = page.getByTestId("intro");
+    await expect(intro).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-intro", "1");
+    // the page is locked while it plays
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe("hidden");
+
+    await page.getByRole("button", { name: "Geç" }).click();
+    await expect(intro).toBeHidden();
+    await expect(page.locator("html")).not.toHaveAttribute("data-intro", /.*/);
+    expect(await page.evaluate(() => sessionStorage.getItem("mxc_intro"))).toBe("1");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe("hidden");
+    // the hero's own entrance starts once the intro is gone
+    await expect(page.getByRole("heading", { level: 1 }).locator("span").first()).toHaveCSS("opacity", "1", { timeout: 4000 });
+  });
+
+  test("Escape skips it too, and it finishes on its own", async ({ page }) => {
+    await page.goto("/?intro=1");
+    await expect(page.getByTestId("intro")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("intro")).toBeHidden();
+
+    await page.goto("/?intro=1");
+    await expect(page.getByTestId("intro")).toBeVisible();
+    await expect(page.getByTestId("intro")).toBeHidden({ timeout: 6000 }); // about 2.7 s of animation
+    expect(await page.evaluate(() => sessionStorage.getItem("mxc_intro"))).toBe("1");
+  });
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("the home page is a static light page and the intro never covers it", async ({ page }) => {
+    await page.goto("/?intro=1");
+    await expect(page.getByTestId("intro")).toBeHidden();
+    await expect(page.locator("html")).not.toHaveAttribute("data-intro", /.*/);
+    await expect(page.locator("html")).toHaveAttribute("data-tone", "light");
+    await expect(page.getByTestId("hero-light")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Büyük güç");
+    await expect(page.getByRole("link", { name: /Koleksiyonu Keşfet/ })).toBeVisible();
+  });
+});
+
+test.describe("closing panels", () => {
+  test("trust section answers the payment question and shows the card", async ({ page }) => {
+    await page.goto("/");
+    const heading = page.getByRole("heading", { level: 2, name: "Ödemeniz bankanızda onaylanır." });
+    await heading.scrollIntoViewIfNeeded();
+    await expect(heading).toBeVisible();
+    await expect(page.getByRole("list", { name: "Ödeme yöntemleri" }).getByText("3D Secure")).toBeVisible();
+    await expect(page.getByText("Kapıda ödeme", { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId("card-visual")).toBeVisible();
+  });
+
+  test("footer keeps every link and prints the brand in halftone dots", async ({ page }) => {
+    await page.goto("/");
+    const slot = page.getByTestId("halftone-slot");
+    await slot.scrollIntoViewIfNeeded(); // the page keeps growing while it loads; scroll to the element, not to a number
+    await expect(slot).toBeInViewport();
+    const canvas = slot.locator("canvas");
+    await expect(canvas).toBeVisible({ timeout: 8000 });
+
+    // the canvas has really been painted: many pixels differ from the navy background
+    await expect
+      .poll(async () =>
+        canvas.evaluate((el: HTMLCanvasElement) => {
+          const c = el.getContext("2d")!;
+          const { data } = c.getImageData(0, 0, el.width, el.height);
+          let lit = 0;
+          for (let i = 0; i < data.length; i += 16) if (data[i] > 150 && data[i + 1] > 150) lit++;
+          return lit;
+        }),
+      )
+      .toBeGreaterThan(800);
+
+    const footer = page.getByRole("contentinfo");
+    for (const name of ["Mesafeli Satış Sözleşmesi", "Gizlilik ve KVKK", "İade ve İptal", "Teslimat", "Hakkımızda", "İletişim", "Sık Sorulan Sorular", "Tüm ürünler"]) {
+      await expect(footer.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    await footer.getByRole("button", { name: /Başa dön/ }).click();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50);
+  });
+
+  test("dots part around the pointer", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "needs a hovering pointer");
+    await page.goto("/");
+    await page.getByTestId("halftone-slot").scrollIntoViewIfNeeded();
+    const canvas = page.getByTestId("halftone-slot").locator("canvas");
+    await expect(canvas).toBeVisible({ timeout: 8000 });
+    await expect(canvas).toBeInViewport();
+    await page.waitForTimeout(800);
+    const lit = () =>
+      canvas.evaluate((el: HTMLCanvasElement) => {
+        const c = el.getContext("2d")!;
+        const { data } = c.getImageData(0, 0, el.width, el.height);
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i + 1] > 170 && data[i] < 150) n++; // warm green dots
+        return n;
+      });
+    expect(await lit()).toBe(0); // everything at rest is blue-white
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.8);
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.8, { steps: 12 });
+    await expect.poll(lit).toBeGreaterThan(20); // pushed dots warm to green
   });
 });

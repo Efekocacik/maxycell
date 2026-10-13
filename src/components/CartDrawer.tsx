@@ -10,6 +10,7 @@ import { FREE_SHIPPING_THRESHOLD, shippingFor } from "@/lib/shipping";
 import { duration, ease, spring } from "@/lib/motion";
 import { QuantityStepper } from "./QuantityStepper";
 import { AnimatedNumber } from "./AnimatedNumber";
+import { DeliveryNote } from "@/components/DeliveryTruck";
 
 /** Cart drawer: unmounted when closed, spring-in panel, shared line animations with the cart page. */
 export function CartDrawer() {
@@ -87,7 +88,7 @@ export function CartDrawer() {
                 <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="py-16 text-center">
                   <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-blue-soft text-blue-glow"><ShoppingBag /></div>
                   <p className="font-semibold">Sepetiniz boş</p>
-                  <p className="mt-1 text-sm text-muted">Pillerinizi seçin, aynı gün kargolayalım.</p>
+                  <p className="mt-1 text-sm text-muted">Pillerinizi seçin, en geç ertesi gün kargolayalım.</p>
                   <Link href="/urunler" onClick={close} className="btn btn-night mt-6">Ürünlere git</Link>
                 </motion.div>
               )}
@@ -127,6 +128,7 @@ export function CartDrawer() {
                 <div className="flex justify-between text-sm"><span className="text-muted">Ara toplam</span><span className="font-semibold tabular-nums"><AnimatedNumber value={subtotal} /></span></div>
                 <div className="flex justify-between text-sm"><span className="text-muted">Kargo</span><span className="font-semibold">{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</span></div>
                 <div className="flex justify-between border-t border-line pt-3 text-base"><span className="font-semibold">Toplam</span><span className="text-lg font-bold tabular-nums"><AnimatedNumber value={subtotal + shipping} /></span></div>
+                <DeliveryNote />
                 <Link href="/odeme" onClick={close} className="btn btn-primary btn-pulse w-full !py-4">
                   Ödemeye Geç <ArrowRight size={18} />
                 </Link>
