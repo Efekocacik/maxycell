@@ -35,7 +35,8 @@ npm run package:cpanel
 | Dosya | Ne için |
 | --- | --- |
 | `dist/maxycell-cpanel.zip` | Yüklenecek paket (gizli bilgi içermez) |
-| `dist/RUNTIME-ENV.txt` | cPanel'e girilecek ortam değişkenleri (gizli: kimseyle paylaşmayın) |
+| `dist/maxycell-ayarlar.env` | Aynı ayarlar tek dosyada (gizli): `runtime/` içine yüklenip `.env.production.local` yapılır |
+| `dist/RUNTIME-ENV.txt` | Aynı değerler, cPanel ekranına elle girmek isterseniz (gizli: kimseyle paylaşmayın) |
 
 Gerçek değerler `.env.production.local` dosyasında durur (git'e girmez). İlk çalıştırmada `ORDER_COOKIE_SECRET` ve `HEALTH_TOKEN`
 otomatik üretilir ve orada saklanır, böylece her paketlemede aynı kalır.
@@ -61,13 +62,17 @@ cPanel > **Node.js Uygulaması Kur** (Setup Node.js App) > **Create Application*
 3. Sonuç şöyle olmalı: `maxycell/app.js` ve `maxycell/runtime/server.js`.
 4. Node.js ekranında **Run NPM Install** düğmesine basmayın. Gerekmez; bağımlılıklar `runtime` içinde hazır gelir.
 
-## 5. Ortam değişkenleri
+## 5. Ayarlar (gizli değerler)
 
-Node.js uygulaması ekranında **Environment variables** bölümüne `dist/RUNTIME-ENV.txt` içindeki satırları tek tek ekleyin
-(`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, `WOO_URL` …).
+Sunucu, `runtime` klasöründeki **`.env.production.local`** dosyasını açılırken okur. Bu yüzden ayarları cPanel ekranına tek tek yazmak gerekmez:
 
-**Veri klasörü:** File Manager'da `maxycell` klasörünün **dışında** (örn. `/home/KULLANICI/maxycell-data`) bir klasör açın ve
-`DATA_DIR` değişkenine o yolu yazın. Privé davet kayıtları burada durur; uygulama klasörünün içinde olsaydı güncelleme sırasında silinirdi.
+1. `dist/maxycell-ayarlar.env` dosyasını File Manager ile `maxycell/runtime/` klasörüne yükleyin.
+2. Dosyaya sağ tık > **Rename** ile adını `.env.production.local` yapın (başında nokta var, File Manager'da "Show Hidden Files" açık olmalı).
+3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davet kayıtları burada durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi.
+
+Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
+
+İsterseniz aynı değerleri Node.js uygulaması ekranındaki **Environment variables** bölümüne tek tek de girebilirsiniz (`dist/RUNTIME-ENV.txt`).
 
 Sonra uygulamayı **Restart** edin ve https://www.maxycell.com.tr adresini açın.
 

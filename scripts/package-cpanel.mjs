@@ -150,6 +150,15 @@ for (const k of [...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (eff
 writeFileSync(join(dist, "RUNTIME-ENV.txt"), lines.join("\n") + "\n", { mode: 0o600 });
 chmodSync(join(dist, "RUNTIME-ENV.txt"), 0o600);
 
+// The same settings as ONE file. The server reads .env.production.local from the runtime folder at start-up, so on
+// the host you upload this file into maxycell/runtime/ and rename it to .env.production.local; no need to type
+// each variable into the cPanel screen. CPANEL_USER (not a secret) lets us point DATA_DIR outside the app folder.
+const envFile = [...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"].filter((k) => effective[k] !== undefined).map((k) => `${k}=${effective[k]}`);
+const cpanelUser = get("CPANEL_USER");
+if (cpanelUser && effective.DATA_DIR === undefined) envFile.push(`DATA_DIR=/home/${cpanelUser}/maxycell-data`);
+writeFileSync(join(dist, "maxycell-ayarlar.env"), envFile.join("\n") + "\n", { mode: 0o600 });
+chmodSync(join(dist, "maxycell-ayarlar.env"), 0o600);
+
 // ── zip
 const zip = join(dist, "maxycell-cpanel.zip");
 rmSync(zip, { force: true });
@@ -159,4 +168,5 @@ const mb = (n) => (n / 1024 / 1024).toFixed(1);
 const dirSize = (d) => readdirSync(d, { withFileTypes: true }).reduce((s, e) => s + (e.isDirectory() ? dirSize(join(d, e.name)) : e.isSymbolicLink() ? 0 : statSync(join(d, e.name)).size), 0);
 say(`\n✔ ${zip}  (${mb(statSync(zip).size)} MB zip, ${mb(dirSize(out))} MB açılmış)`);
 say(`✔ ${join(dist, "RUNTIME-ENV.txt")}  (cPanel ortam değişkenleri)`);
+say(`✔ ${join(dist, "maxycell-ayarlar.env")}  (aynı ayarlar tek dosyada: runtime/ içine yükleyip .env.production.local yapın)`);
 say("\nSonraki adım: docs/veridyen-kurulum.md");
