@@ -17,6 +17,7 @@ import { provincesForSelect } from "@/data/provinces";
 import type { Quote } from "@/lib/types";
 import { CardForm } from "@/components/checkout/CardForm";
 import { validateCard, type CardInput } from "@/lib/card";
+import { CardSecureVisual } from "./checkout/CardSecureVisual";
 
 const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: ShieldCheck };
 
@@ -233,10 +234,13 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
               </motion.div>
             )}
             {payment === "card" && cardMode === "redirect" && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-5 flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-sm text-ink-2" data-testid="card-redirect-note">
-                <ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue" />
-                <p>
-                  <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür.
+              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-6 rounded-2xl bg-surface-2 p-5 sm:p-6" data-testid="card-redirect-note">
+                <CardSecureVisual amount={formatPrice(total)} />
+                <p className="mt-6 flex items-start gap-3 text-sm text-ink-2">
+                  <ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue" />
+                  <span>
+                    <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür.
+                  </span>
                 </p>
               </motion.div>
             )}

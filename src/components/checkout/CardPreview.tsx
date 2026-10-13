@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { detectBrand, previewNumber, type CardBrand } from "@/lib/card";
 import { cn } from "@/lib/utils";
 
-function BrandMark({ brand }: { brand: CardBrand }) {
+export function BrandMark({ brand }: { brand: CardBrand }) {
   if (brand === "visa") return <span className="text-xl font-black italic tracking-tight text-white">VISA</span>;
   if (brand === "troy") return <span className="text-lg font-black tracking-tight text-white">troy</span>;
   if (brand === "amex") return <span className="text-sm font-black tracking-wide text-white">AMEX</span>;
