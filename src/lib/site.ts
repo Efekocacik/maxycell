@@ -4,6 +4,9 @@
  */
 const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") || undefined;
 
+/** The configured value only (undefined when NEXT_PUBLIC_SITE_URL was not set at build time). */
+export const CONFIGURED_SITE_URL = configured;
+
 /** Canonical origin for metadata, sitemap and structured data. */
 export const SITE_URL = configured ?? "https://www.maxycell.com.tr";
 

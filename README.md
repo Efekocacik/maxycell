@@ -50,7 +50,7 @@ Yazı tipi: yalnızca Geist (paket olarak kendi sunucumuzdan); build sırasında
 - **Ödeme geri çağrıları:** iyzico dönüşünde ödemenin siparişin sepet kimliğine ve tutarına uyduğu doğrulanır; yalnızca ödenmemiş **kart** siparişleri "ödendi/başarısız" yapılabilir (kapıda ödeme ve tamamlanmış siparişlere dokunulamaz).
 - **`/api/health`:** herkese yalnızca `{"ok":true}` döner. Ayrıntılı rapor (hangi entegrasyonlar açık, hangi ayar eksik) `HEALTH_TOKEN` ile, `Authorization: Bearer` başlığıyla açılır; adres satırındaki parametre kabul edilmez.
 - **`/api/products`:** yalnızca vitrinde zaten görünen alanları (sku, ad, fiyat, stok) döner; dahili kimlik ve kaynak bilgisi yok, uçta önbelleklenir. `/api/quote` aynı istekleri 90 sn paylaşır, böylece her çağrı mağazada sepet açmaz.
-- Sahte kart ödemesi (`IYZICO_SIMULATE`) yalnızca yerelde/CI'da çalışır; Vercel canlı dağıtımında (`VERCEL_ENV=production`) uygulama bu değişkeni yok sayar.
+- Sahte kart ödemesi (`IYZICO_SIMULATE`) yalnızca yerelde/CI'da çalışır; canlı sitede (gerçek alan adı için derlenmiş üretim sürümü ya da Vercel production) uygulama bu değişkeni yok sayar.
 - Testler: `tests/unit/{security,secrets}.test.ts`, `tests/e2e/{landing,storefront,checkout}.spec.ts` (başlıklar, çapraz kaynak reddi, bal küpü, hız sınırı, sahte/yeniden oynatılan çerezler, kapalı health).
 
 ## Ortam değişkenleri
@@ -67,7 +67,7 @@ npm run health -- http://localhost:3000
 | Kural | Neden |
 | --- | --- |
 | `NEXT_PUBLIC_` ile başlayan değer **herkese açıktır** | Tarayıcı paketine gömülür. Anahtar/şifre/jeton bu önekle yazılırsa `env:check` hata verir. |
-| Gizli değerler Vercel'de **Sensitive** işaretlenir | Panelde ve CLI'da bir daha okunamaz; yalnızca çalışma anında uygulamaya verilir. |
+| Gizli değerler barındırıcının ortam değişkeni ekranına girilir | cPanel Node.js ekranı ya da Vercel. Koda, depoya, zip paketine girmez. |
 | Gerçek değer dosyaya, sohbete, issue'ya yazılmaz | `.env.local` git'e girmez; `.env.example` yalnızca boş şablon içerir. |
 | Anahtar sızdıysa **hemen yenile** | Git geçmişinden silmek yetmez; iyzico/WooCommerce panelinden anahtarı iptal edip yenisini girin. |
 
@@ -84,7 +84,7 @@ Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `
 | Kart verisi | Hiçbir yerde | iyzico alır; sitede saklanmaz, loglanmaz |
 | Sepet | Müşterinin tarayıcısı (`localStorage`) | Sunucuda tutulmaz |
 
-Tek gerçek boşluk **Privé davet kayıtları**: Vercel'de dosya sistemi kalıcı değildir. En hızlı çözüm veritabanı değil, `MEMBERSHIP_WEBHOOK_URL` (Google Sheets/Apps Script, Zapier, Make). Veritabanı **şu durumlarda** eklenir: üyelik/hesap/sipariş geçmişi sayfaları, küresel hız sınırı, kendi sipariş kaydınız (mağazadan bağımsız), stok rezervasyonu. O zaman Vercel Marketplace'ten Neon (Postgres) ya da Upstash (Redis) bağlanır; `DATABASE_URL`/`UPSTASH_*` değişkenleri `src/lib/env.ts`'e eklenir.
+Tek gerçek boşluk **Privé davet kayıtları**: serverless ortamlarda (Vercel) dosya sistemi kalıcı değildir; cPanel'de kalıcıdır ama güncellemede silinmemesi için `DATA_DIR` uygulama klasörünün dışına verilmelidir. En hızlı çözüm veritabanı değil, `MEMBERSHIP_WEBHOOK_URL` (Google Sheets/Apps Script, Zapier, Make). Veritabanı **şu durumlarda** eklenir: üyelik/hesap/sipariş geçmişi sayfaları, küresel hız sınırı, kendi sipariş kaydınız (mağazadan bağımsız), stok rezervasyonu. O zaman Vercel Marketplace'ten Neon (Postgres) ya da Upstash (Redis) bağlanır; `DATABASE_URL`/`UPSTASH_*` değişkenleri `src/lib/env.ts`'e eklenir.
 
 ## Yapı
 
@@ -137,7 +137,7 @@ Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in ke
 
 ### WordPress nerede barınmalı?
 
-Önerilen kurulum: **Next.js vitrini `www.maxycell.com.tr`'de (Vercel), WordPress + WooCommerce `panel.maxycell.com.tr` alt alanında** (mevcut WordPress barındırıcınız). İki sistem yalnızca REST API üzerinden konuşur; WordPress'in temasının görünmesine gerek yoktur. Alternatif olarak mevcut **ortak mağaza** WooCommerce'i doğrudan arka uç olarak kullanılabilir (Store API eşleşmesi test edildi; sipariş için o sitenin REST anahtarı gerekir).
+Önerilen kurulum: **Next.js vitrini `www.maxycell.com.tr`'de (Veridyen NodeJS Hosting), WordPress + WooCommerce `panel.maxycell.com.tr` alt alanında** (mevcut WordPress barındırıcınız). İki sistem yalnızca REST API üzerinden konuşur; WordPress'in temasının görünmesine gerek yoktur. Alternatif olarak mevcut **ortak mağaza** WooCommerce'i doğrudan arka uç olarak kullanılabilir (Store API eşleşmesi test edildi; sipariş için o sitenin REST anahtarı gerekir).
 
 ### Yerel test ortamı (Docker)
 
@@ -157,29 +157,27 @@ Tek açık tema (`src/app/globals.css` tokenları): sıcak kırık beyaz zemin, 
 
 Tek nabızlı buton kuralı: yalnızca ana eylemde (`btn-pulse`: hero, ürün sayfası, sepet/ödeme).
 
-## Alan adı: durum, bağlama ve (gerekirse) satın alma
+## Alan adı: durum ve bağlama
 
-**Durum**: `maxycell.com.tr` zaten kayıtlı (24 Nis 2026 → 23 Nis 2031, TRABİS'te "Active"); nameserver'lar `ns1/ns2.veridyen.com`. Yani yeniden satın almaya gerek yok, yalnızca DNS'i Vercel'e yönlendirmek gerekiyor. Vercel projesinde `maxycell.com.tr` ve `www.maxycell.com.tr` ekli; kanonik adres **www**, kök adres kodda 308 ile www'ye yönleniyor.
+**Durum**: `maxycell.com.tr` Veridyen'de kayıtlı (24 Nis 2026, 23 Nis 2031'e kadar, transfer kilidi açık); nameserver'lar `ns1/ns2.veridyen.com`. Yeniden satın almaya gerek yok. Kanonik adres **www**; kök adres kodda 308 ile www'ye yönlenir.
 
-**Yol A (önerilen, en kısa): nameserver'ı Vercel'e verin.** Alan adını aldığınız firmanın (Veridyen) müşteri panelinde: Alan Adlarım → maxycell.com.tr → Nameserver/DNS Yönetimi → `ns1.vercel-dns.com` ve `ns2.vercel-dns.com`. `.com.tr` değişiklikleri TRABİS üzerinden gittiği için 15 dakika ile 24 saat sürebilir. Dikkat: alan adında e-posta (MX) ya da başka bir servis kullanılıyorsa nameserver değişince o kayıtlar düşer; önce Yol B'yi seçin.
+**Veridyen NodeJS Hosting kullanıyorsanız** (önerilen yol): alan adını hosting paketinin ana alan adı olarak tanımlayın. Nameserver zaten Veridyen'de olduğu için DNS kayıtlarını hosting kendisi ayarlar, elle kayıt girmeniz gerekmez. Adım adım: [docs/veridyen-kurulum.md](docs/veridyen-kurulum.md).
 
-**Yol B: nameserver'ı değiştirmeden kayıt ekleyin.** Veridyen'in DNS bölgesinde: `@` için **A** `76.76.21.21` ve `www` için **CNAME** `cname.vercel-dns.com`. E-posta kayıtlarına dokunmaz.
+**Başka bir yerde barındırırsanız**: Veridyen DNS Yönetimi'nde `@` ve `www` için o sunucunun IP'sine **A** kaydı (ya da barındırıcının verdiği CNAME) girin; MX gibi e-posta kayıtlarına dokunmayın. Vercel için: `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com`.
 
-**Doğrulama**: `npm run domain:check` DNS kayıtlarını, iki adresin HTTPS yanıtını, kök→www yönlendirmesini ve `/api/health` durumunu tek ekranda gösterir. SSL sertifikasını Vercel kayıtlar doğrulanınca otomatik verir.
+**Doğrulama**: `npm run domain:check` DNS kayıtlarını, iki adresin HTTPS yanıtını, kök→www yönlendirmesini ve sağlık raporunu (`HEALTH_TOKEN` varsa ayrıntılı) tek ekranda gösterir.
 
-**Sıfırdan alan adı almak isterseniz**: `.com.tr` için TRABİS'e akredite bir firmadan (Veridyen, Natro, Turhost, İsimtescil, GoDaddy TR gibi) başvurulur; kimlik ya da vergi levhası doğrulaması istenir ve ticari ünvanla eşleşmesi gerekir. `.com` ise herhangi bir kayıt firmasından ya da `vercel domains buy` ile alınabilir. Alındıktan sonra yukarıdaki Yol A/B aynen geçerlidir ve `NEXT_PUBLIC_SITE_URL` yeni alan adına çevrilir.
-
-**Alan adı bağlanınca otomatik çalışanlar**: canonical/sitemap/robots adresleri (`NEXT_PUBLIC_SITE_URL`), iyzico 3D Secure dönüşü (`https://www.maxycell.com.tr/api/payments/iyzico/3ds-callback`), güvenlik başlıkları (HSTS). `info@maxycell.com.tr` gibi e-posta kutuları için ayrıca bir e-posta sağlayıcısının MX kayıtları gerekir (Google Workspace, Zoho vb.).
+**Alan adı bağlanınca otomatik çalışanlar**: canonical/sitemap/robots adresleri (`NEXT_PUBLIC_SITE_URL`), iyzico 3D Secure dönüşü (`https://www.maxycell.com.tr/api/payments/iyzico/3ds-callback`), güvenlik başlıkları (HSTS). `info@maxycell.com.tr` gibi e-posta kutuları için ayrıca bir e-posta sağlayıcısının MX kayıtları gerekir (Veridyen Mail Hosting, Google Workspace, Zoho vb.).
 
 ## Canlıya alma: ödeme ve alan adı
 
-Kontrol: **`https://www.maxycell.com.tr/api/health`** — hangi entegrasyonun açık olduğunu ve eksikleri (`warnings`) gösterir, sır içermez.
+Kontrol: `npm run health -- https://www.maxycell.com.tr` (jeton `.env.production.local` içinden okunur). Herkese açık `/api/health` yalnızca `{"ok":true}` döner; ayrıntılı rapor `HEALTH_TOKEN` ister ve değer içermez.
 
-1. **Alan adı**: kayıt panelinde nameserver'ları `ns1.vercel-dns.com` / `ns2.vercel-dns.com` yapın (ya da `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com`).
+1. **Barındırma ve alan adı**: [docs/veridyen-kurulum.md](docs/veridyen-kurulum.md).
 2. **iyzico üye işyeri başvurusu** (merchant.iyzipay.com): şirket/şahıs evrakları, IBAN, web sitesi adresi. Sitede mesafeli satış, gizlilik/KVKK, iade ve teslimat sayfaları, gerçek şirket bilgileri ve iletişim bulunmalıdır (hazır: `/mesafeli-satis-sozlesmesi`, `/gizlilik-ve-kvkk`, `/iade-ve-iptal`, `/teslimat`; bilgiler `COMPANY_*` değişkenlerinden).
-3. Onaydan sonra panelden **API Key** ve **Secret Key** alın; Vercel › Settings › Environment Variables (Production): `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL=https://api.iyzipay.com`, `NEXT_PUBLIC_SITE_URL=https://www.maxycell.com.tr`, `COMPANY_*`. `IYZICO_SIMULATE` tanımlı **olmamalı**.
-4. Yeniden dağıtın ve `/api/health` içinde `card: "onsite"`, `iyzico.environment: "production"` görün. 3D Secure dönüş adresi otomatik: `https://www.maxycell.com.tr/api/payments/iyzico/3ds-callback`.
-5. Önce sandbox: `sandbox-merchant.iyzipay.com`'da anahtar alıp `IYZICO_BASE_URL=https://sandbox-api.iyzipay.com` ile Preview ortamında deneyin (alan adı gerekmez).
+3. Onaydan sonra panelden **API Key** ve **Secret Key** alın. `.env.production.local` dosyasına `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL=https://api.iyzipay.com` ve mağazanın REST anahtarlarını (`WOO_CONSUMER_KEY/SECRET`) ekleyin; şirket bilgileri için `COMPANY_*` değerlerini de girin. `IYZICO_SIMULATE` tanımlı **olmamalı**. `npm run package:cpanel` çalıştırın ve `dist/RUNTIME-ENV.txt` içeriğini cPanel'e girin.
+4. Uygulamayı Restart edin ve `npm run health -- https://www.maxycell.com.tr` raporunda `card: "onsite"`, `iyzico.environment: "production"` görün. 3D Secure dönüş adresi otomatik: `https://www.maxycell.com.tr/api/payments/iyzico/3ds-callback`.
+5. Önce sandbox: `sandbox-merchant.iyzipay.com`'da anahtar alıp `IYZICO_BASE_URL=https://sandbox-api.iyzipay.com` ile yerelde (`npm run dev`) deneyin; alan adı gerekmez.
 
 ## Kredi kartı: sitede kart formu + 3D Secure (iyzico)
 
@@ -202,34 +200,41 @@ Kontrol: **`https://www.maxycell.com.tr/api/health`** — hangi entegrasyonun a�
 
 Akış: `/api/payments/iyzico/init` → bekleyen sipariş + iyzico ödeme sayfası URL'si → müşteri iyzico'da 3D Secure ile öder → iyzico `/api/payments/iyzico/callback` adresine `token` gönderir → sonuç doğrulanır, sipariş `processing` + ödendi olarak işaretlenir → `/siparis/[id]`. Taksit: 1-2-3-6 (iyzico panelinden değiştirilebilir). PayTR istenirse aynı iki uç nokta PayTR iframe API'siyle değiştirilir.
 
-## Yayın: Vercel + maxycell.com.tr
+## Yayın: iki yol (Veridyen)
 
-Proje Vercel'de **maxycell** adıyla bağlı (`.vercel/project.json`, git'e girmez). Üretim ortam değişkenleri:
-
-| Değişken | Üretim değeri | Not |
+| Yol | Ne zaman | Rehber |
 | --- | --- | --- |
-| `WOO_URL` | *(Sensitive)* mağaza adresi | Katalog fiyat/stok ve siparişler bu mağazanın Store API'si üzerinden (anahtarsız) |
-| `ORDER_COOKIE_SECRET` | *(Sensitive)* | Sipariş onay çerezini imzalar; canlıda zorunlu |
-| `HEALTH_TOKEN` | *(Sensitive)* | `/api/health` ayrıntı raporu; `npm run health` |
-| `NEXT_PUBLIC_SITE_URL` | `https://www.maxycell.com.tr` | canonical, sitemap, iyzico callback |
-| `NEXT_PUBLIC_SHIPPING_FEE` | `120` | mağazanın kargo tarifesi (DHL / Hepsijet) |
-| `NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD` | `0` | ücretsiz kargo kapalı |
-| `NEXT_PUBLIC_COD_FEE` | `0` | mağaza kapıda ödeme bedeli almıyor |
+| **A · Veridyen NodeJS Hosting** (cPanel) | En ucuz, bakım yok; Node 22, dışarı HTTPS ve `app.js` başlangıç dosyası teyit edilmeli | [docs/veridyen-kurulum.md](docs/veridyen-kurulum.md) |
+| **B · Docker (Bulut Sunucu / VPS)** | Tam kontrol, otomatik HTTPS (Caddy), gerçek ziyaretçi IP'si | [docs/sunucu-docker.md](docs/sunucu-docker.md) |
 
-Dağıtım: GitHub entegrasyonu bağlı; `main`'e her push üretime dağıtılır, PR'lar önizleme alır. `npx vercel deploy --prod` yalnızca acil durumda (iki paralel dağıtım oluşturmamak için push'u tercih edin). Canlı adres: **https://maxycell.vercel.app** → kanonik host `www.maxycell.com.tr` (kök alan adı www'ye 308 ile yönlenir).
+Alan adında Veridyen'in **yapım aşaması sayfası** açıkken `@` ve `www` A kayıtları düzenlenmemeli; önce o sayfa kapatılır. Docker kurulumu: sunucuda
+`git clone`, `.env.production.local` kopyalama ve `docker compose up -d --build`.
 
-Bilinen bir Vercel hatası ve çözümü: GitHub'dan tetiklenen bir build, önceki dağıtımın önbelleğini geri yükleyip `next/font/google` için `Can't resolve '@vercel/turbopack-next/internal/font/google/font'` hatası vermişti (yeni bir yazı tipi eklendiğinde Turbopack önbelleği bayatlıyor). Yazı tipleri yerel dosyaya alındığı için bu yol artık kullanılmıyor; tekrarlarsa Vercel › Settings › Environment Variables'a `VERCEL_FORCE_NO_BUILD_CACHE=1` ekleyin.
+### Yol A: Veridyen NodeJS Hosting (cPanel paketi)
 
-### DNS (Veridyen paneli) — yapılması gereken tek adım
+Site bir Node.js sunucusu olarak çalışır. `npm run package:cpanel` tek komutla yükleme paketini üretir:
 
-`maxycell.com.tr` ve `www.maxycell.com.tr` Vercel projesine eklendi; alan adının DNS'i Veridyen'de (`ns1/ns2.veridyen.com`). İki seçenekten biri:
-
-| Seçenek | Kayıt |
+| Çıktı | Açıklama |
 | --- | --- |
-| **A · Kayıt ekle (önerilen, WordPress/e-posta etkilenmez)** | `@` → **A** `76.76.21.21` ve `www` → **CNAME** `cname.vercel-dns.com` |
-| B · Nameserver değiştir | `ns1.vercel-dns.com`, `ns2.vercel-dns.com` (tüm DNS Vercel'e geçer) |
+| `dist/maxycell-cpanel.zip` | `app.js` (Passenger başlangıç dosyası) + `runtime/` (Next.js standalone sunucu, bağımlılıklar, Linux `sharp` ikilileri). Gizli bilgi içermez. |
+| `dist/RUNTIME-ENV.txt` | cPanel Node.js ekranına girilecek gizli ortam değişkenleri. Zip'in dışındadır. |
 
-Kayıtlar girildikten 5-30 dk sonra Vercel SSL sertifikasını otomatik verir; doğrulama için `npx vercel domains inspect maxycell.com.tr`.
+Tam kurulum, güncelleme ve sorun giderme: **[docs/veridyen-kurulum.md](docs/veridyen-kurulum.md)**.
+
+Ayarların nereden okunduğu:
+
+| Değişken | Ne zaman okunur | Nerede tutulur |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SHIPPING_FEE`, `NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD`, `NEXT_PUBLIC_COD_FEE` | Derleme (koda gömülür) | `deploy/production.env` (herkese açık değerler) |
+| `COMPANY_*` | Derleme (yasal sayfalar statik üretilir) | `.env.production.local` ya da kabuk |
+| `WOO_URL` | Derleme + çalışma (fiyat/stok) | `.env.production.local`, cPanel ortam değişkeni |
+| `ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, `WOO_CONSUMER_*`, `IYZICO_*`, `MEMBERSHIP_WEBHOOK_URL`, `DATA_DIR` | Çalışma | `.env.production.local` → `RUNTIME-ENV.txt` → cPanel |
+
+`.env.production.local` git'e girmez. Canlıya hazırlık doğrulaması: `npm run env:check -- --prod`.
+
+Yerelde paketin aynısını denemek: `NEXT_PUBLIC_SITE_URL=http://localhost:3140 npm run package:cpanel -- --test-build`, sonra `PORT=3140 node dist/cpanel/app.js`.
+
+**Vercel'e dönmek isterseniz**: proje 14 Ekim 2026'da silindi. GitHub deposunu Vercel'e yeniden içe aktarın, ortam değişkenlerini girin ve DNS'te `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com` kayıtlarını kullanın. Kod değişikliği gerekmez (`BUILD_STANDALONE` yalnızca paketleme sırasında açılır).
 
 ### Store API notu
 
@@ -247,19 +252,20 @@ npm run test:e2e      # Playwright (masaüstü + mobil): üretim build'i üzerin
 
 GitHub Actions (`.github/workflows/ci.yml`) her push'ta lint → typecheck → unit → e2e çalıştırır.
 
-## Canlı durum (12 Ekim 2026)
+## Canlı durum (14 Ekim 2026)
 
-- **https://maxycell.vercel.app** yayında; `maxycell.com.tr` + `www` projeye bağlı, DNS kaydı bekliyor (yukarıdaki tablo).
+- Vercel projesi silindi; kod GitHub'da (`main`). Yayın, Veridyen NodeJS Hosting üzerine yapılacak: paket hazır ve Linux'ta test edildi, kurulum adımları [docs/veridyen-kurulum.md](docs/veridyen-kurulum.md) içinde.
 - Katalog, fiyat ve stok **ortak mağaza**'dan canlı okunuyor. Orada bulunmayan 5 model (AG13, AG10, AG12, AG9, CR1632) ve stokta olmayan 2 model (CR2450, LR1) sitede "Stokta yok" görünür; mağazaya eklendikleri anda otomatik satışa açılır.
 - Ödeme: kapıda nakit, kapıda kart, havale ve **kredi kartı (mağazanın iyzico altyapısı üzerinden, kendi iyzico hesabınız gerekmeden)**.
 - Sipariş: mağaza WooCommerce'e `created_via: store-api` olarak düşer, mağazanın sipariş e-postaları çalışır. Son adım olarak gerçek mağazada bir test siparişi verilmesi gerekir (bkz. aşağıdaki kontrol listesi).
 
 ### Canlıya alma kontrol listesi
 
-1. Veridyen DNS: `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com`.
-2. ortak mağaza'da bir test siparişi (havale seçeneğiyle) verip WooCommerce › Siparişler'de görün, sonra iptal edin.
-3. İletişim sayfasındaki telefon / WhatsApp / e-posta.
-4. İsteğe bağlı: eksik 5 modeli mağazaya ekleyin (`scripts/sync-woocommerce.mjs` REST anahtarıyla bunu yapar).
+1. Veridyen NodeJS Hosting paketi al, desteğe 3 soruyu sor (Node 22, dışarı HTTPS, `app.js` başlangıç dosyası); alan adını pakete bağla.
+2. Paketi yükle, ortam değişkenlerini gir, SSL'i aç ([docs/veridyen-kurulum.md](docs/veridyen-kurulum.md)).
+3. Sitede bir kapıda ödeme test siparişi ver; mağazanın WooCommerce › Siparişler ekranında görün, sonra iptal edin.
+4. `COMPANY_*` değerlerini gir ve paketi yeniden üret (yasal sayfalardaki yer tutucular kalkar). İletişim sayfasındaki telefon / WhatsApp / e-posta.
+5. İsteğe bağlı: eksik 5 modeli mağazaya ekleyin (`scripts/sync-woocommerce.mjs` REST anahtarıyla bunu yapar); `MEMBERSHIP_WEBHOOK_URL` ya da `DATA_DIR`.
 
 ## Yer tutucular (canlıya almadan önce)
 

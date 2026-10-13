@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# deployment packages (npm run package:cpanel)
+/dist
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

@@ -1,5 +1,7 @@
 import "server-only";
 import { checkEnv, type EnvIssue } from "./envRules";
+import path from "node:path";
+import { CONFIGURED_SITE_URL, SITE_URL } from "./site";
 
 /**
  * Typed, trimmed server environment. Every secret is read here once; the rest of the code imports `env`
@@ -11,8 +13,13 @@ import { checkEnv, type EnvIssue } from "./envRules";
 const read = (key: string) => process.env[key]?.trim() || undefined;
 
 const production = process.env.NODE_ENV === "production";
-/** The real live deployment on Vercel (not previews, not local `next start`). */
-const liveDeployment = process.env.VERCEL_ENV === "production";
+const localSite = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(new URL(SITE_URL).hostname);
+/**
+ * The real live site: a production build that is configured for a public address (any host), or the Vercel
+ * production deployment. Local `next start` and CI run against localhost and are not "live".
+ * Live sites can never switch on fake card payments.
+ */
+const liveDeployment = process.env.VERCEL_ENV === "production" || (production && !localSite);
 
 export const env = {
   production,
@@ -33,9 +40,17 @@ export const env = {
   orderCookieSecret: read("ORDER_COOKIE_SECRET"),
   healthToken: read("HEALTH_TOKEN"),
   membershipWebhook: read("MEMBERSHIP_WEBHOOK_URL"),
+
+  /**
+   * Where local files (Privé requests, local-mode orders) are kept. Point DATA_DIR at a folder OUTSIDE the app
+   * folder on shared hosting, otherwise redeploying (which replaces the app folder) deletes them.
+   */
+  dataDir: read("DATA_DIR") ?? path.join(process.cwd(), ".data"),
+  dataDirIsCustom: Boolean(read("DATA_DIR")),
 } as const;
 
 /** Problems with the running configuration (names and messages only, never values). */
 export function envIssues(): EnvIssue[] {
-  return checkEnv(process.env, { production: liveDeployment });
+  // NEXT_PUBLIC_* values are baked in at build time and are not necessarily present in the runtime environment.
+  return checkEnv({ ...process.env, NEXT_PUBLIC_SITE_URL: CONFIGURED_SITE_URL }, { production: liveDeployment });
 }

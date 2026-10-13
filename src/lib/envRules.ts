@@ -98,7 +98,8 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
   // 6. Membership (Privé) storage
   const hook = e.MEMBERSHIP_WEBHOOK_URL?.trim();
   if (hook && !/^https:\/\//.test(hook)) add("error", "MEMBERSHIP_WEBHOOK_URL", "https:// ile başlamalı.");
-  if (!hook && live) add("warn", "MEMBERSHIP_WEBHOOK_URL", "Tanımlı değil: Privé davet kayıtları sunucuda kalıcı saklanmaz. Bir webhook (Google Sheets, Zapier…) ya da veritabanı bağlayın.");
+  if (has(e.DATA_DIR) && !e.DATA_DIR!.trim().startsWith("/")) add("error", "DATA_DIR", "Mutlak klasör yolu olmalı, örn. /home/kullanici/maxycell-data");
+  if (!hook && !has(e.DATA_DIR) && live) add("warn", "MEMBERSHIP_WEBHOOK_URL", "Tanımlı değil: Privé davet kayıtları kalıcı saklanmaz. Bir webhook (Google Sheets, Zapier…) tanımlayın ya da paylaşımlı hostingde uygulama klasörünün DIŞINDA bir DATA_DIR verin.");
 
   // 7. Prices / numbers
   for (const key of ["NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_COD_FEE"]) {

@@ -1,0 +1,116 @@
+# Veridyen NodeJS Hosting'e kurulum (maxycell.com.tr)
+
+Bu rehber, siteyi Veridyen'in **NodeJS Hosting** paketinde (cPanel + Phusion Passenger + CloudLinux) yayına almak içindir.
+Kendi sunucunuz (Bulut Sunucu/VPS) varsa daha kolay yol: [sunucu-docker.md](sunucu-docker.md).
+
+Paket Linux x86-64 üzerinde Node 22 ile uçtan uca test edildi (76 testin 75'i geçer, biri bilinçli atlanır). Veridyen'in kendi sunucusunda
+bu sürümü ben deneyemedim; aşağıdaki "Sorun giderme" bölümü olası takılmaları kapsar.
+
+## 0. Satın almadan önce destekten teyit alın
+
+1. **Node sürümü:** 22 (ya da en az 20.9) seçilebiliyor mu? Ürün sayfası bir yerde "16-24", başka yerde "16-22" diyor.
+2. **Dışarı HTTPS:** Sunucudan dışarıdaki mağazaya ve iyzico'ya HTTPS isteği atılabiliyor mu? Engellenirse sipariş ve ödeme çalışmaz.
+3. **Passenger başlangıç dosyası:** "Application startup file" olarak `app.js` verebiliyor muyuz? (cPanel'in standart Node.js ekranı buna izin verir.)
+
+Paket önerisi: **Junior.js** (2 GB RAM) yeter, çünkü derleme sunucuda yapılmaz, hazır paket yüklenir.
+
+## 1. Alan adını hostinge bağlayın
+
+Alan adı Veridyen'de ve nameserver'lar `ns1/ns2.veridyen.com`, yani DNS kayıtlarını hosting kendisi ayarlar.
+Müşteri panelinde `maxycell.com.tr` alan adını hosting paketinin **ana alan adı** olarak tanımlayın. Alan adında Veridyen'in **yapım aşaması sayfası**
+açıksa önce onu kapatın; açıkken `@` ve `www` A kayıtları düzenlenmemelidir.
+
+Kontrol (kayıtlar yayılınca): `npm run domain:check`
+
+## 2. Paketi hazırlayın
+
+Bu depoda zaten hazır; kod değiştirdiğinizde yenilemek için:
+
+```bash
+npm run package:cpanel
+```
+
+İki dosya üretir (`dist/` git'e girmez):
+
+| Dosya | Ne için |
+| --- | --- |
+| `dist/maxycell-cpanel.zip` | Yüklenecek paket (gizli bilgi içermez) |
+| `dist/RUNTIME-ENV.txt` | cPanel'e girilecek ortam değişkenleri (gizli: kimseyle paylaşmayın) |
+
+Gerçek değerler `.env.production.local` dosyasında durur (git'e girmez). İlk çalıştırmada `ORDER_COOKIE_SECRET` ve `HEALTH_TOKEN`
+otomatik üretilir ve orada saklanır, böylece her paketlemede aynı kalır.
+
+## 3. cPanel'de uygulamayı oluşturun
+
+cPanel > **Node.js Uygulaması Kur** (Setup Node.js App) > **Create Application**:
+
+| Alan | Değer |
+| --- | --- |
+| Node.js version | 22 (en az 20.9) |
+| Application mode | Production |
+| Application root | `maxycell` |
+| Application URL | `www.maxycell.com.tr` |
+| Application startup file | `app.js` |
+
+**Create**'e basın. cPanel örnek bir `app.js` ve `package.json` oluşturabilir; bir sonraki adımda onları siliyoruz.
+
+## 4. Dosyaları yükleyin
+
+1. cPanel > **File Manager** > `maxycell` klasörü. İçindeki örnek dosyaları silin. `node_modules` kısayolu varsa dokunmayın.
+2. `maxycell-cpanel.zip` dosyasını bu klasöre yükleyin, sağ tık > **Extract**, sonra zip'i silin.
+3. Sonuç şöyle olmalı: `maxycell/app.js` ve `maxycell/runtime/server.js`.
+4. Node.js ekranında **Run NPM Install** düğmesine basmayın. Gerekmez; bağımlılıklar `runtime` içinde hazır gelir.
+
+## 5. Ortam değişkenleri
+
+Node.js uygulaması ekranında **Environment variables** bölümüne `dist/RUNTIME-ENV.txt` içindeki satırları tek tek ekleyin
+(`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, `WOO_URL` …).
+
+**Veri klasörü:** File Manager'da `maxycell` klasörünün **dışında** (örn. `/home/KULLANICI/maxycell-data`) bir klasör açın ve
+`DATA_DIR` değişkenine o yolu yazın. Privé davet kayıtları burada durur; uygulama klasörünün içinde olsaydı güncelleme sırasında silinirdi.
+
+Sonra uygulamayı **Restart** edin ve https://www.maxycell.com.tr adresini açın.
+
+## 6. SSL ve yönlendirmeler
+
+- cPanel > **SSL/TLS Status** > **Run AutoSSL** (ücretsiz Let's Encrypt). Sertifika çıkınca **Domains** ekranında **Force HTTPS Redirect** açın.
+- Kök alan (`maxycell.com.tr`) için cPanel > **Redirects**: `https://www.maxycell.com.tr/` adresine **301** yönlendirme. (Uygulama da kök alan
+  isteklerini www'ye yönlendirir, ama istek uygulamaya ulaşırsa.)
+
+## 7. Doğrulama
+
+```bash
+npm run domain:check          # DNS, HTTPS, kök → www yönlendirmesi, sağlık raporu
+npm run health -- https://www.maxycell.com.tr
+```
+
+Beklenen: sipariş modu `store-api`, katalogda canlı bağlı ürünler, `orderCookieSecret` tanımlı, simülasyon kapalı.
+Son olarak sitede bir **kapıda ödeme** test siparişi verin; mağazanın WooCommerce panelinde görünmeli (sonra iptal edin).
+
+## 8. Güncelleme
+
+1. Kodu değiştirin, `npm run package:cpanel`.
+2. File Manager'da yalnızca `maxycell/runtime` klasörünü ve `maxycell/app.js`'i silin (ortam değişkenleri ve `DATA_DIR` etkilenmez).
+3. Yeni zip'i yükleyip Extract edin, uygulamayı **Restart** edin.
+
+Geri dönüş: bir önceki zip'i saklayın; aynı adımlarla geri yükleyin.
+
+## Sorun giderme
+
+| Belirti | Olası neden ve çözüm |
+| --- | --- |
+| 503 / "Incomplete response" | Uygulama açılamadı. Node.js ekranındaki log bağlantısına ya da `maxycell` klasöründeki `stderr.log` dosyasına bakın. |
+| `Cannot find module './runtime/server.js'` | Zip yanlış katmana açıldı. `app.js` ile `runtime/` yan yana, `maxycell` klasörünün hemen içinde olmalı. |
+| `Node.js 20.9.0 or higher is required` | Node.js ekranında sürümü 22 (en az 20.9) yapın, Restart. |
+| Sayfalar açılıyor ama fiyatlar eski | Ortam değişkeninde `WOO_URL` eksik ya da dışarı HTTPS engelli. `npm run health` raporuna ve desteğe bakın. |
+| Sipariş sayfası "bu sipariş burada açılamıyor" der | `ORDER_COOKIE_SECRET` eksik ya da uygulama yeniden başlayınca değişti. Sabit bir değer girili olmalı. |
+| Görseller bozuk | `runtime/node_modules/@img` içinde `sharp-linux-x64` olmalı. Paketi `npm run package:cpanel` ile yeniden üretin. |
+| Çok fazla istek (429) hataları | Hız sınırı IP başınadır. Sunucu gerçek ziyaretçi IP'sini `X-Forwarded-For` başlığıyla iletmiyorsa herkes tek IP görünür; destekten başlığı sorun. |
+
+## Bilinen sınırlar
+
+- Hız sınırı sunucu işlemi başına bellektedir (Redis yok). Tek işlem çalışan bu kurulumda yeterlidir.
+- Karttan ödeme şu an mağazanın ödeme sayfasına yönlenir. Kendi iyzico anahtarlarınızı alınca `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL`
+  değişkenlerini ekleyip Restart edin (ve mağazanın REST anahtarlarını `WOO_CONSUMER_KEY/SECRET` olarak girin).
+- `NEXT_PUBLIC_*` değerleri (adres, kargo ücreti) pakete derleme sırasında gömülür: `deploy/production.env` dosyasını değiştirip paketi yeniden üretin.
+- Yasal sayfalardaki şirket bilgileri (`COMPANY_*`) de derleme sırasında okunur: `.env.production.local` dosyasına yazıp paketi yeniden üretin.

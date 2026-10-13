@@ -6,8 +6,9 @@ import { codFeeFor, shippingFor } from "./shipping";
 import { createWooOrder, fetchWooOrder, updateWooOrder, wooConfigured, wooReadable } from "./woocommerce";
 import { storeCheckout, storeQuote } from "./woostore";
 import { provinceName } from "@/data/provinces";
+import { env } from "./env";
 
-const dataDir = path.join(process.cwd(), ".data");
+const dataDir = env.dataDir;
 const file = path.join(dataDir, "orders.json");
 
 async function readLocal(): Promise<OrderSummary[]> {

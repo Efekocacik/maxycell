@@ -20,6 +20,7 @@ export default defineConfig({
     port,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
-    env: { WOO_URL: "", WOO_CONSUMER_KEY: "", WOO_CONSUMER_SECRET: "", IYZICO_API_KEY: "", IYZICO_SECRET_KEY: "", IYZICO_SIMULATE: "1", ORDER_COOKIE_SECRET: E2E_COOKIE_SECRET, HEALTH_TOKEN: E2E_HEALTH_TOKEN },
+    // The test server is a production build for localhost, so it is not "live" and may simulate card payments.
+    env: { NEXT_PUBLIC_SITE_URL: `http://localhost:${port}`, WOO_URL: "", WOO_CONSUMER_KEY: "", WOO_CONSUMER_SECRET: "", IYZICO_API_KEY: "", IYZICO_SECRET_KEY: "", IYZICO_SIMULATE: "1", ORDER_COOKIE_SECRET: E2E_COOKIE_SECRET, HEALTH_TOKEN: E2E_HEALTH_TOKEN },
   },
 });

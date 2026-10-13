@@ -99,6 +99,14 @@ describe("environment rules", () => {
     expect(keysOf(checkEnv({ ...good, IYZICO_SIMULATE: "1" }, { production: false }), "error")).not.toContain("IYZICO_SIMULATE");
   });
 
+  it("checks the data folder and only warns about lost Privé leads when nothing durable is configured", () => {
+    const { MEMBERSHIP_WEBHOOK_URL: _hook, ...noHook } = good;
+    void _hook;
+    expect(keysOf(checkEnv({ ...noHook, DATA_DIR: "relative/dir" }, { production: true }), "error")).toContain("DATA_DIR");
+    expect(keysOf(checkEnv(noHook, { production: true }), "warn")).toContain("MEMBERSHIP_WEBHOOK_URL");
+    expect(keysOf(checkEnv({ ...noHook, DATA_DIR: "/home/user/maxycell-data" }, { production: true }))).not.toContain("MEMBERSHIP_WEBHOOK_URL");
+  });
+
   it("never echoes values in its messages", () => {
     const issues = checkEnv({ ...good, ORDER_COOKIE_SECRET: "super-secret-value-that-is-too-short", IYZICO_API_KEY: "TOP-SECRET-KEY" }, { production: true });
     expect(JSON.stringify(issues)).not.toMatch(/super-secret-value|TOP-SECRET-KEY/);

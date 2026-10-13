@@ -2,12 +2,12 @@
 // Reads the protected /api/health report of a running site.
 //   HEALTH_TOKEN=... npm run health                       → https://www.maxycell.com.tr
 //   HEALTH_TOKEN=... npm run health -- http://localhost:3000
-// HEALTH_TOKEN may also live in .env.local. The token travels in a header, never in the URL.
+// HEALTH_TOKEN is read from .env.production.local, then .env.local, when not exported. The token travels in a header, never in the URL.
 import { existsSync, readFileSync } from "node:fs";
 
 let token = process.env.HEALTH_TOKEN;
-if (!token && existsSync(".env.local")) {
-  token = readFileSync(".env.local", "utf8").match(/^HEALTH_TOKEN=(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "");
+for (const file of [".env.production.local", ".env.local"]) {
+  if (!token && existsSync(file)) token = readFileSync(file, "utf8").match(/^HEALTH_TOKEN=(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "");
 }
 const base = (process.argv[2] ?? "https://www.maxycell.com.tr").replace(/\/$/, "");
 if (!token) {

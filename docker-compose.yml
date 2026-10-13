@@ -1,0 +1,45 @@
+# Maxycell: uygulama + otomatik HTTPS (Caddy). Sunucuda:
+#
+#   docker compose up -d --build
+#
+# Gerekli tek dosya: .env.production.local (git'te yok; bilgisayarınızdan sunucuya kopyalanır).
+# Hem derleme sırasında gizli değer olarak hem de çalışma ortamı olarak kullanılır.
+services:
+  app:
+    build:
+      context: .
+      secrets:
+        - prodenv
+    image: maxycell:latest
+    restart: unless-stopped
+    env_file: .env.production.local
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - appdata:/data # Privé davet kayıtları; imaj yenilense de silinmez
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # sertifikalar burada saklanır
+      - caddy_config:/config
+
+secrets:
+  prodenv:
+    file: ./.env.production.local
+
+volumes:
+  appdata:
+  caddy_data:
+  caddy_config:

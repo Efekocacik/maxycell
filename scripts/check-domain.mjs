@@ -29,9 +29,17 @@ console.log(`HTTPS ${www}  ${await probe(`https://${www}/`)}`);
 console.log(`HTTPS ${domain}  ${await probe(`https://${domain}/`)}   (beklenen: 308 → https://${www}/)`);
 
 try {
-  const h = await fetch(`https://${www}/api/health`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json());
-  console.log(`\nSağlık: sipariş=${h.orders} kart=${h.card} iyzico=${h.iyzico?.environment ?? "yok"} yasalBilgi=${h.legalInfoComplete ? "tam" : "eksik"}`);
-  for (const w of h.warnings ?? []) console.log("  ! " + w);
+  const { existsSync, readFileSync } = await import("node:fs");
+  let token = process.env.HEALTH_TOKEN;
+  for (const file of [".env.production.local", ".env.local"]) {
+    if (!token && existsSync(file)) token = readFileSync(file, "utf8").match(/^HEALTH_TOKEN=(.+)$/m)?.[1]?.trim();
+  }
+  const h = await fetch(`https://${www}/api/health`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10000) }).then((r) => r.json());
+  if (!h.time) console.log("\nSağlık: site yanıt veriyor. Ayrıntı için HEALTH_TOKEN gerekir (.env.production.local).");
+  else {
+    console.log(`\nSağlık: sipariş=${h.orders} kart=${h.card} iyzico=${h.iyzico?.environment ?? "yok"} yasalBilgi=${h.legalInfoComplete ? "tam" : "eksik"}`);
+    for (const w of h.warnings ?? []) console.log("  ! " + w);
+  }
 } catch {
   console.log("\nSağlık: site bu alan adından henüz yanıt vermiyor.");
 }

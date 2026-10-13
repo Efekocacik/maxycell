@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 interface Member { name: string; email: string; createdAt: string; source: string }
 
 async function dataFile() {
-  for (const dir of [path.join(process.cwd(), ".data"), path.join(os.tmpdir(), "maxycell-data")]) {
+  for (const dir of [env.dataDir, path.join(os.tmpdir(), "maxycell-data")]) {
     try {
       await mkdir(dir, { recursive: true });
       return path.join(dir, "members.json");

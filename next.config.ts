@@ -9,7 +9,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   // The browser only ever talks to this site. The shop backend is reached from the server and must not appear here.
-  `connect-src 'self' https://*.vercel-insights.com https://vitals.vercel-insights.com${isProd ? "" : " ws: wss:"}`,
+  `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
   "frame-src https://*.iyzipay.com https://*.iyzico.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -29,6 +29,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Self-hosting (Veridyen NodeJS Hosting, VPS, Docker): `npm run package:cpanel` builds with BUILD_STANDALONE=1,
+  // which emits a minimal server folder. Normal builds (dev, tests, Vercel) are unaffected.
+  ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" as const, outputFileTracingRoot: __dirname } : {}),
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {
