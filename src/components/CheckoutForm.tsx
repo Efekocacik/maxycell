@@ -232,7 +232,15 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
                 <CardForm value={card} onChange={(c) => { setCard(c); setCardErrors({}); }} errors={cardErrors} testMode={cardMode === "simulate"} />
               </motion.div>
             )}
-            <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Lock size={14} /> {onsiteCard ? "Kart bilgileri şifreli bağlantıyla doğrudan bankaya iletilir, sitede saklanmaz; 3D Secure ile onaylanır." : "Kart bilgileriniz sitede saklanmaz; kapıda ödeme kuryenin POS cihazı ile yapılır."}</p>
+            {payment === "card" && cardMode === "redirect" && (
+              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-5 flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-sm text-ink-2" data-testid="card-redirect-note">
+                <ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue" />
+                <p>
+                  <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür.
+                </p>
+              </motion.div>
+            )}
+            <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Lock size={14} /> {onsiteCard ? "Kart bilgileri şifreli bağlantıyla doğrudan bankaya iletilir, sitede saklanmaz; 3D Secure ile onaylanır." : payment === "card" ? "Kart bilgileriniz bu sitede girilmez ve saklanmaz; ödeme iyzico'nun güvenli sayfasında alınır." : "Kart bilgileriniz sitede saklanmaz; kapıda ödeme kuryenin POS cihazı ile yapılır."}</p>
           </section>
         </div>
 

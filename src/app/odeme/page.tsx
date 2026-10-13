@@ -12,7 +12,9 @@ export default async function Page({ searchParams }: PageProps<"/odeme">) {
   const mode = orderMode();
   const storeMethods = mode === "store-api" ? await storePaymentMethods() : [];
   const own = cardMode(); // onsite | simulate | off
-  const storeCard = mode === "store-api" && storeMethods.includes(STORE_CARD_GATEWAY);
+  // When the store's gateway list can't be read (timeout, hiccup) the card option stays open: the order itself is
+  // checked against the store's real gateways and answers with a clear message if card isn't offered.
+  const storeCard = mode === "store-api" && (storeMethods.length === 0 || storeMethods.includes(STORE_CARD_GATEWAY));
   const card: "onsite" | "simulate" | "redirect" | "off" = own !== "off" ? own : storeCard ? "redirect" : "off";
   const available = mode === "store-api" && storeMethods.length
     ? { cod: storeMethods.includes("cod"), cod_card: storeMethods.includes("cod"), bacs: storeMethods.includes("bacs"), card: card !== "off" }
