@@ -120,6 +120,20 @@ Tek açık tema (`src/app/globals.css` tokenları): sıcak kırık beyaz zemin, 
 
 Tek nabızlı buton kuralı: yalnızca ana eylemde (`btn-pulse`: hero, ürün sayfası, sepet/ödeme).
 
+## Alan adı: durum, bağlama ve (gerekirse) satın alma
+
+**Durum**: `maxycell.com.tr` zaten kayıtlı (24 Nis 2026 → 23 Nis 2031, TRABİS'te "Active"); nameserver'lar `ns1/ns2.veridyen.com`. Yani yeniden satın almaya gerek yok, yalnızca DNS'i Vercel'e yönlendirmek gerekiyor. Vercel projesinde `maxycell.com.tr` ve `www.maxycell.com.tr` ekli; kanonik adres **www**, kök adres kodda 308 ile www'ye yönleniyor.
+
+**Yol A (önerilen, en kısa): nameserver'ı Vercel'e verin.** Alan adını aldığınız firmanın (Veridyen) müşteri panelinde: Alan Adlarım → maxycell.com.tr → Nameserver/DNS Yönetimi → `ns1.vercel-dns.com` ve `ns2.vercel-dns.com`. `.com.tr` değişiklikleri TRABİS üzerinden gittiği için 15 dakika ile 24 saat sürebilir. Dikkat: alan adında e-posta (MX) ya da başka bir servis kullanılıyorsa nameserver değişince o kayıtlar düşer; önce Yol B'yi seçin.
+
+**Yol B: nameserver'ı değiştirmeden kayıt ekleyin.** Veridyen'in DNS bölgesinde: `@` için **A** `76.76.21.21` ve `www` için **CNAME** `cname.vercel-dns.com`. E-posta kayıtlarına dokunmaz.
+
+**Doğrulama**: `npm run domain:check` DNS kayıtlarını, iki adresin HTTPS yanıtını, kök→www yönlendirmesini ve `/api/health` durumunu tek ekranda gösterir. SSL sertifikasını Vercel kayıtlar doğrulanınca otomatik verir.
+
+**Sıfırdan alan adı almak isterseniz**: `.com.tr` için TRABİS'e akredite bir firmadan (Veridyen, Natro, Turhost, İsimtescil, GoDaddy TR gibi) başvurulur; kimlik ya da vergi levhası doğrulaması istenir ve ticari ünvanla eşleşmesi gerekir. `.com` ise herhangi bir kayıt firmasından ya da `vercel domains buy` ile alınabilir. Alındıktan sonra yukarıdaki Yol A/B aynen geçerlidir ve `NEXT_PUBLIC_SITE_URL` yeni alan adına çevrilir.
+
+**Alan adı bağlanınca otomatik çalışanlar**: canonical/sitemap/robots adresleri (`NEXT_PUBLIC_SITE_URL`), iyzico 3D Secure dönüşü (`https://www.maxycell.com.tr/api/payments/iyzico/3ds-callback`), güvenlik başlıkları (HSTS). `info@maxycell.com.tr` gibi e-posta kutuları için ayrıca bir e-posta sağlayıcısının MX kayıtları gerekir (Google Workspace, Zoho vb.).
+
 ## Canlıya alma: ödeme ve alan adı
 
 Kontrol: **`https://www.maxycell.com.tr/api/health`** — hangi entegrasyonun açık olduğunu ve eksikleri (`warnings`) gösterir, sır içermez.

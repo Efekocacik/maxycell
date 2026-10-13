@@ -16,7 +16,7 @@ export function ScrollHero() {
   const reduced = useReducedMotion();
   const { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] });
 
-  const bg = useTransform(p, [0, 1], ["#f7f7f3", "#e7efff"]);
+  const tintOpacity = useTransform(p, [0, 1], [0, 1]);
   const lineA = useTransform(p, [0, 0.75], ["0%", "-34%"]);
   const lineB = useTransform(p, [0, 0.75], ["0%", "34%"]);
   const lineOpacity = useTransform(p, [0.45, 0.9], [1, 0.08]);
@@ -32,7 +32,9 @@ export function ScrollHero() {
 
   return (
     <section ref={ref} className={`relative ${reduced ? "min-h-svh" : "h-[240vh]"}`} aria-label="Maxycell">
-      <motion.div style={motionStyle({ backgroundColor: bg })} className={`${reduced ? "relative" : "sticky top-0"} flex h-svh flex-col overflow-hidden pt-[72px]`}>
+      <div className={`${reduced ? "relative" : "sticky top-0"} flex h-svh flex-col overflow-hidden bg-bg pt-[72px]`}>
+        {/* Lithium-blue wash fades in over the sand canvas (opacity only: stays on the compositor) */}
+        <motion.div aria-hidden style={reduced ? { opacity: 0 } : { opacity: tintOpacity }} className="absolute inset-0 bg-tint-blue" />
         {/* Headline lines sit behind the blister */}
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <h1 className="display text-center text-[clamp(3rem,12.5vw,11rem)] text-ink">
@@ -76,7 +78,7 @@ export function ScrollHero() {
             </div>
           </>
         )}
-      </motion.div>
+      </div>
     </section>
   );
 }

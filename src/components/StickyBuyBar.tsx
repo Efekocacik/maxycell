@@ -26,7 +26,7 @@ export function StickyBuyBar({ product, targetId = "buy-box" }: { product: Produ
           initial={{ y: "110%" }}
           animate={{ y: 0, transition: { duration: duration.base, ease: ease.out } }}
           exit={{ y: "110%", transition: { duration: duration.fast, ease: ease.in } }}
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 backdrop-blur-xl"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95"
         >
           <div className="container-x flex items-center gap-4 py-3">
             <div className="relative hidden h-12 w-10 shrink-0 sm:block"><Image src={product.images.front.replace("-lg", "-sm")} alt="" fill sizes="40px" className="object-contain" /></div>

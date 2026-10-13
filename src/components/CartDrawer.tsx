@@ -42,7 +42,7 @@ export function CartDrawer() {
             key="backdrop"
             aria-hidden
             onClick={close}
-            className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 bg-ink/40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: duration.fast } }}
             exit={{ opacity: 0, transition: { duration: duration.fast, ease: ease.in } }}

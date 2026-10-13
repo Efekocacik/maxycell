@@ -6,8 +6,9 @@ const TEXT = "Her hücre bir söz verir: cıvasız, çocuk güvenlikli ve on yı
 
 function Word({ word, i, n, p }: { word: string; i: number; n: number; p: MotionValue<number> }) {
   const start = (i / n) * 0.75;
-  const opacity = useTransform(p, [start, start + 0.12], [0.14, 1]);
-  return <motion.span style={{ opacity }} className="inline-block pr-[0.28em]">{word}</motion.span>;
+  // Words travel from muted grey to ink; both ends stay above the 3:1 large-text contrast limit (an opacity fade would not).
+  const color = useTransform(p, [start, start + 0.12], ["#7f8696", "#0c1018"]);
+  return <motion.span style={{ color }} className="inline-block pr-[0.28em]">{word}</motion.span>;
 }
 
 /** Scene 4. A single statement whose words light up one by one as the paragraph crosses the screen. */

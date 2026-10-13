@@ -20,37 +20,38 @@ test.describe("home scenes", () => {
     await expect(page.getByAltText(/CR2032 lityum düğme pil/)).toBeVisible();
   });
 
-  test("hero is scroll-driven: the headline lines slide apart and the canvas changes colour", async ({ page }) => {
+  test("hero is scroll-driven: the headline lines slide apart and the blue wash fades in", async ({ page }) => {
     await page.goto("/");
     const line = page.getByText("Küçük hücre.", { exact: true });
-    const stage = page.getByRole("region", { name: "Maxycell" }).locator("> div").first();
+    const wash = page.getByRole("region", { name: "Maxycell" }).locator("> div > div[aria-hidden]").first();
     const x0 = (await line.boundingBox())!.x;
-    const c0 = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(Number(await wash.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.1);
     await scrollScene(page, "Maxycell", 0.6);
     const x1 = (await line.boundingBox())!.x;
-    const c1 = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(x1).toBeLessThan(x0 - 40);
-    expect(c1).not.toBe(c0);
+    expect(Number(await wash.evaluate((el) => getComputedStyle(el).opacity))).toBeGreaterThan(0.4);
   });
 
   test("families scene swaps chapter and tint while scrolling", async ({ page }) => {
     await page.goto("/");
     const region = page.getByRole("region", { name: "Pil aileleri" });
-    const stage = region.locator("> div").first();
+    const layers = region.locator("> div > div[aria-hidden]");
+    const opacity = async (i: number) => Number(await layers.nth(i).evaluate((el) => getComputedStyle(el).opacity));
     const heading = (name: string) => page.getByRole("heading", { level: 2, name });
 
     await scrollScene(page, "Pil aileleri", 0.1);
     await expect(heading("Lityum Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
-    const blue = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await opacity(0)).toBeLessThan(0.1);
 
     await scrollScene(page, "Pil aileleri", 0.5);
     await expect(heading("Alkalin Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
     await expect(heading("Lityum Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "0");
-    const red = await stage.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(red).not.toBe(blue);
+    expect(await opacity(0)).toBeGreaterThan(0.9);
+    expect(await opacity(1)).toBeLessThan(0.1);
 
     await scrollScene(page, "Pil aileleri", 0.92);
     await expect(heading("Özel Boy Alkalin Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
+    expect(await opacity(1)).toBeGreaterThan(0.9);
     await expect(page.getByRole("link", { name: /4 modeli gör/ })).toBeVisible();
   });
 
@@ -75,12 +76,12 @@ test.describe("home scenes", () => {
     const top = await last.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
     await page.evaluate((y) => window.scrollTo(0, y - window.innerHeight * 0.97), top);
     await page.waitForTimeout(500);
-    const dim = Number(await last.evaluate((el) => getComputedStyle(el).opacity));
+    const dim = await last.evaluate((el) => getComputedStyle(el).color);
     await page.evaluate((y) => window.scrollTo(0, y - window.innerHeight * 0.3), top);
     await page.waitForTimeout(600);
-    const lit = Number(await last.evaluate((el) => getComputedStyle(el).opacity));
-    expect(dim).toBeLessThan(0.5);
-    expect(lit).toBeGreaterThan(0.9);
+    const lit = await last.evaluate((el) => getComputedStyle(el).color);
+    expect(dim).not.toBe("rgb(12, 16, 24)");
+    expect(lit).toBe("rgb(12, 16, 24)");
   });
 
   test("shop call-to-action opens the shop", async ({ page }) => {

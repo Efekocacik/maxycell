@@ -19,7 +19,7 @@
   /* Text */
   --color-ink: #0c1018;
   --color-ink-2: #3b4250;
-  --color-muted: #6f7686;
+  --color-muted: #5d6475;
 
   /* Accent */
   --color-blue: #1567e6;
@@ -136,7 +136,7 @@ body {
   .btn-night:hover { background: #1f2735; }
   .btn-light { background: #fff; color: var(--color-ink); border: 1px solid var(--color-line); }
   .btn-light:hover { border-color: var(--color-ink); }
-  .btn-glass { background: rgb(255 255 255 / 0.85); color: var(--color-ink); border: 1px solid var(--color-line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .btn-glass { background: rgb(255 255 255 / 0.92); color: var(--color-ink); border: 1px solid var(--color-line); }
   .btn-glass:hover { border-color: var(--color-ink); }
 
   /* ─── Surfaces ────────────────────────────────────────────────── */

@@ -42,6 +42,9 @@ export function ViewTransitions() {
     const doc = document as VTDocument;
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      // Dev server compiles routes on first visit, which would freeze the page inside the transition.
+      // Preview the real thing with `npm run preview` (production build).
+      if (process.env.NODE_ENV !== "production") return;
       if (!doc.startViewTransition || document.visibilityState !== "visible") return;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -75,7 +78,7 @@ export function ViewTransitions() {
                 pending = null;
                 resolve();
               }
-            }, 2500);
+            }, 1200);
           }),
       );
       transition.finished.finally(() => {

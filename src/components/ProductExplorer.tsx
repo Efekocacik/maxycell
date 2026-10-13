@@ -51,7 +51,7 @@ export function ProductExplorer({ products, initialCategory = "all", hideCategor
 
   return (
     <div>
-      <div className="sticky top-16 z-30 -mx-4 border-b border-line bg-bg/90 px-4 py-4 backdrop-blur-xl sm:top-[72px] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky top-16 z-30 -mx-4 border-b border-line bg-bg/95 px-4 py-4 sm:top-[72px] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <label className="relative block lg:w-72">
             <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
