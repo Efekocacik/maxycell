@@ -1,7 +1,7 @@
 # Maxycell Storefront
 
 Maxycell New York düğme pil markası için headless e-ticaret vitrini. Next.js 16 (App Router), Tailwind v4,
-GSAP animasyonları, zustand sepet, WooCommerce REST entegrasyonu ve kapıda ödeme.
+motion (`motion/react`) ile kaydırma sahneleri, zustand sepet, WooCommerce REST entegrasyonu ve kapıda ödeme.
 
 ## Hızlı başlangıç
 
@@ -44,10 +44,47 @@ Yazı tipi: yalnızca Geist (paket olarak kendi sunucumuzdan); build sırasında
 
 ## Güvenlik tabanı
 
-- `next.config.ts`: CSP (frame-ancestors 'none', form-action yalnızca site + iyzico), HSTS, nosniff, X-Frame-Options DENY, Referrer-Policy, Permissions-Policy; `X-Powered-By` kapalı.
-- `src/lib/security.ts`: tüm POST uç noktalarında aynı-kaynak (Origin/Referer) kontrolü, IP başına kayan pencere hız sınırı (sipariş 12/dk, teklif 90/dk, üyelik 5/dk), gövde boyutu sınırı, bal küpü alanı.
-- Sunucuda yeniden fiyatlandırma, stok sınırı, httpOnly/secure/sameSite sipariş çerezi, girdilerin kırpılıp temizlenmesi.
-- Testler: `tests/unit/security.test.ts`, `tests/e2e/landing.spec.ts` (başlıklar, çapraz kaynak reddi, bal küpü, hız sınırı).
+- `next.config.ts`: CSP (tarayıcı yalnızca bu siteyle konuşur; mağaza arka ucunun adresi hiçbir başlıkta geçmez), HSTS, nosniff, X-Frame-Options DENY, Referrer-Policy, Permissions-Policy; `X-Powered-By` kapalı.
+- `src/lib/security.ts`: tüm POST uç noktalarında aynı-kaynak (Origin/Referer) kontrolü, IP başına kayan pencere hız sınırı (sipariş 12/dk, teklif 90/dk, üyelik 5/dk), gövde boyutu sınırı, bal küpü alanı. Hız sınırı sunucu örneği başınadır; küresel sınır için Redis gerekir (aşağıdaki veritabanı bölümü).
+- **Sipariş sayfası gizliliği:** `/siparis/[id]` yalnızca siparişi veren tarayıcıda açılır. Sipariş numaraları tahmin edilebilir olduğundan, sipariş anında `ORDER_COOKIE_SECRET` ile HMAC imzalı, siparişe bağlı, 7 gün geçerli, httpOnly bir makbuz çerezi verilir (telefon, posta kodu, not içermez). Çerezi olmayan herkes, geçersiz numarayla aynı 404 sayfasını görür (`src/lib/orderCookie.ts`, `src/lib/signed.ts`).
+- **Ödeme geri çağrıları:** iyzico dönüşünde ödemenin siparişin sepet kimliğine ve tutarına uyduğu doğrulanır; yalnızca ödenmemiş **kart** siparişleri "ödendi/başarısız" yapılabilir (kapıda ödeme ve tamamlanmış siparişlere dokunulamaz).
+- **`/api/health`:** herkese yalnızca `{"ok":true}` döner. Ayrıntılı rapor (hangi entegrasyonlar açık, hangi ayar eksik) `HEALTH_TOKEN` ile, `Authorization: Bearer` başlığıyla açılır; adres satırındaki parametre kabul edilmez.
+- **`/api/products`:** yalnızca vitrinde zaten görünen alanları (sku, ad, fiyat, stok) döner; dahili kimlik ve kaynak bilgisi yok, uçta önbelleklenir. `/api/quote` aynı istekleri 90 sn paylaşır, böylece her çağrı mağazada sepet açmaz.
+- Sahte kart ödemesi (`IYZICO_SIMULATE`) yalnızca yerelde/CI'da çalışır; Vercel canlı dağıtımında (`VERCEL_ENV=production`) uygulama bu değişkeni yok sayar.
+- Testler: `tests/unit/{security,secrets}.test.ts`, `tests/e2e/{landing,storefront,checkout}.spec.ts` (başlıklar, çapraz kaynak reddi, bal küpü, hız sınırı, sahte/yeniden oynatılan çerezler, kapalı health).
+
+## Ortam değişkenleri
+
+Tek kaynak: `.env.example` (üç bölüm: herkese açık / gizli / yalnızca yerel test). Kod `process.env`'e dağınık değil, `src/lib/env.ts` (sunucu, `server-only`) ve `src/lib/site.ts` (herkese açık adres) üzerinden okur; kurallar `src/lib/envRules.ts`'te tek yerdedir ve hem komut satırı hem canlı sağlık raporu aynı kuralları kullanır.
+
+```bash
+npm run env:check                 # .env + .env.local doğrula (geliştirme kuralları)
+npm run env:check -- --prod       # canlı kuralları: ORDER_COOKIE_SECRET zorunlu, sahte ödeme yasak…
+npm run health                    # yayındaki sitenin ayrıntılı raporu (HEALTH_TOKEN .env.local'dan okunur)
+npm run health -- http://localhost:3000
+```
+
+| Kural | Neden |
+| --- | --- |
+| `NEXT_PUBLIC_` ile başlayan değer **herkese açıktır** | Tarayıcı paketine gömülür. Anahtar/şifre/jeton bu önekle yazılırsa `env:check` hata verir. |
+| Gizli değerler Vercel'de **Sensitive** işaretlenir | Panelde ve CLI'da bir daha okunamaz; yalnızca çalışma anında uygulamaya verilir. |
+| Gerçek değer dosyaya, sohbete, issue'ya yazılmaz | `.env.local` git'e girmez; `.env.example` yalnızca boş şablon içerir. |
+| Anahtar sızdıysa **hemen yenile** | Git geçmişinden silmek yetmez; iyzico/WooCommerce panelinden anahtarı iptal edip yenisini girin. |
+
+Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `WOO_URL`, `WOO_CONSUMER_KEY/SECRET`, `IYZICO_API_KEY/SECRET_KEY`, `MEMBERSHIP_WEBHOOK_URL`. Yeni bir değer üretmek: `openssl rand -hex 32`.
+
+## Veritabanı gerekir mi?
+
+**Şu an hayır.** Veri zaten kalıcı yerlerde duruyor:
+
+| Veri | Nerede | Not |
+| --- | --- | --- |
+| Ürün, fiyat, stok | Mağazanın WooCommerce veritabanı | Siteye canlı okunur |
+| Siparişler, müşteri | Aynı WooCommerce veritabanı | Mağaza panelinde, e-postaları oradan gider |
+| Kart verisi | Hiçbir yerde | iyzico alır; sitede saklanmaz, loglanmaz |
+| Sepet | Müşterinin tarayıcısı (`localStorage`) | Sunucuda tutulmaz |
+
+Tek gerçek boşluk **Privé davet kayıtları**: Vercel'de dosya sistemi kalıcı değildir. En hızlı çözüm veritabanı değil, `MEMBERSHIP_WEBHOOK_URL` (Google Sheets/Apps Script, Zapier, Make). Veritabanı **şu durumlarda** eklenir: üyelik/hesap/sipariş geçmişi sayfaları, küresel hız sınırı, kendi sipariş kaydınız (mağazadan bağımsız), stok rezervasyonu. O zaman Vercel Marketplace'ten Neon (Postgres) ya da Upstash (Redis) bağlanır; `DATABASE_URL`/`UPSTASH_*` değişkenleri `src/lib/env.ts`'e eklenir.
 
 ## Yapı
 
@@ -79,7 +116,7 @@ Sayfalar: `/` · `/urunler` · `/urunler/[slug]` · `/kategori/[slug]` · `/sepe
 | Kademe | Gerekli | Ne sağlar |
 | --- | --- | --- |
 | **0 · Yerel** | hiçbir şey | Paketli katalog, siparişler `.data/orders.json` |
-| **1 · Store API (anahtarsız)** | `WOO_URL` | Canlı fiyat ve stok, herkese açık `wc/store/v1` uç noktasından (ör. `https://www.teknokalite.com`) |
+| **1 · Store API (anahtarsız)** | `WOO_URL` | Canlı fiyat ve stok, herkese açık `wc/store/v1` uç noktasından (ör. `https://magazaniz.example.com`) |
 | **2 · REST (anahtarlı)** | `WOO_URL` + `WOO_CONSUMER_KEY` + `WOO_CONSUMER_SECRET` | Siparişler WooCommerce'e `cod` / `bacs` / `iyzico` olarak düşer, kart ödemesi onaylanınca `set_paid` yapılır |
 
 Uzak mağazadaki ürünler önce SKU ile, yoksa ürün adındaki model koduyla (ör. "Maxycell CR2032 … – 6 Adet") eşleştirilir; mevcut bir mağazanın kendi SKU'ları çalışmaya devam eder.
@@ -100,7 +137,7 @@ Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in ke
 
 ### WordPress nerede barınmalı?
 
-Önerilen kurulum: **Next.js vitrini `www.maxycell.com.tr`'de (Vercel), WordPress + WooCommerce `panel.maxycell.com.tr` alt alanında** (mevcut WordPress barındırıcınız). İki sistem yalnızca REST API üzerinden konuşur; WordPress'in temasının görünmesine gerek yoktur. Alternatif olarak mevcut **teknokalite.com** WooCommerce'i doğrudan arka uç olarak kullanılabilir (Store API eşleşmesi test edildi; sipariş için o sitenin REST anahtarı gerekir).
+Önerilen kurulum: **Next.js vitrini `www.maxycell.com.tr`'de (Vercel), WordPress + WooCommerce `panel.maxycell.com.tr` alt alanında** (mevcut WordPress barındırıcınız). İki sistem yalnızca REST API üzerinden konuşur; WordPress'in temasının görünmesine gerek yoktur. Alternatif olarak mevcut **ortak mağaza** WooCommerce'i doğrudan arka uç olarak kullanılabilir (Store API eşleşmesi test edildi; sipariş için o sitenin REST anahtarı gerekir).
 
 ### Yerel test ortamı (Docker)
 
@@ -171,9 +208,11 @@ Proje Vercel'de **maxycell** adıyla bağlı (`.vercel/project.json`, git'e girm
 
 | Değişken | Üretim değeri | Not |
 | --- | --- | --- |
-| `WOO_URL` | `https://www.teknokalite.com` | Katalog fiyat/stok ve siparişler bu mağazanın Store API'si üzerinden (anahtarsız) |
+| `WOO_URL` | *(Sensitive)* mağaza adresi | Katalog fiyat/stok ve siparişler bu mağazanın Store API'si üzerinden (anahtarsız) |
+| `ORDER_COOKIE_SECRET` | *(Sensitive)* | Sipariş onay çerezini imzalar; canlıda zorunlu |
+| `HEALTH_TOKEN` | *(Sensitive)* | `/api/health` ayrıntı raporu; `npm run health` |
 | `NEXT_PUBLIC_SITE_URL` | `https://www.maxycell.com.tr` | canonical, sitemap, iyzico callback |
-| `NEXT_PUBLIC_SHIPPING_FEE` | `120` | teknokalite kargo tarifesi (DHL / Hepsijet) |
+| `NEXT_PUBLIC_SHIPPING_FEE` | `120` | mağazanın kargo tarifesi (DHL / Hepsijet) |
 | `NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD` | `0` | ücretsiz kargo kapalı |
 | `NEXT_PUBLIC_COD_FEE` | `0` | mağaza kapıda ödeme bedeli almıyor |
 
@@ -211,19 +250,19 @@ GitHub Actions (`.github/workflows/ci.yml`) her push'ta lint → typecheck → u
 ## Canlı durum (12 Ekim 2026)
 
 - **https://maxycell.vercel.app** yayında; `maxycell.com.tr` + `www` projeye bağlı, DNS kaydı bekliyor (yukarıdaki tablo).
-- Katalog, fiyat ve stok **teknokalite.com**'dan canlı okunuyor. Orada bulunmayan 5 model (AG13, AG10, AG12, AG9, CR1632) ve stokta olmayan 2 model (CR2450, LR1) sitede "Stokta yok" görünür; teknokalite'ye eklendikleri anda otomatik satışa açılır.
-- Ödeme: kapıda nakit, kapıda kart, havale ve **kredi kartı (teknokalite'nin iyzico altyapısı üzerinden, kendi iyzico hesabınız gerekmeden)**.
-- Sipariş: teknokalite WooCommerce'e `created_via: store-api` olarak düşer, mağazanın sipariş e-postaları çalışır. Son adım olarak gerçek mağazada bir test siparişi verilmesi gerekir (bkz. aşağıdaki kontrol listesi).
+- Katalog, fiyat ve stok **ortak mağaza**'dan canlı okunuyor. Orada bulunmayan 5 model (AG13, AG10, AG12, AG9, CR1632) ve stokta olmayan 2 model (CR2450, LR1) sitede "Stokta yok" görünür; mağazaya eklendikleri anda otomatik satışa açılır.
+- Ödeme: kapıda nakit, kapıda kart, havale ve **kredi kartı (mağazanın iyzico altyapısı üzerinden, kendi iyzico hesabınız gerekmeden)**.
+- Sipariş: mağaza WooCommerce'e `created_via: store-api` olarak düşer, mağazanın sipariş e-postaları çalışır. Son adım olarak gerçek mağazada bir test siparişi verilmesi gerekir (bkz. aşağıdaki kontrol listesi).
 
 ### Canlıya alma kontrol listesi
 
 1. Veridyen DNS: `@` A `76.76.21.21`, `www` CNAME `cname.vercel-dns.com`.
-2. teknokalite.com'da bir test siparişi (havale seçeneğiyle) verip WooCommerce › Siparişler'de görün, sonra iptal edin.
+2. ortak mağaza'da bir test siparişi (havale seçeneğiyle) verip WooCommerce › Siparişler'de görün, sonra iptal edin.
 3. İletişim sayfasındaki telefon / WhatsApp / e-posta.
-4. İsteğe bağlı: eksik 5 modeli teknokalite'ye ekleyin (`scripts/sync-woocommerce.mjs` REST anahtarıyla bunu yapar).
+4. İsteğe bağlı: eksik 5 modeli mağazaya ekleyin (`scripts/sync-woocommerce.mjs` REST anahtarıyla bunu yapar).
 
 ## Yer tutucular (canlıya almadan önce)
 
-- Fiyatlar 12 Ekim 2026'da **teknokalite.com**'daki Maxycell listesinden alındı (`src/data/products.ts`); AG13/AG10/AG12/AG9/CR1632 orada olmadığı için seriye göre konumlandırıldı. WooCommerce bağlanınca canlı fiyat bunları ezer.
+- Fiyatlar 12 Ekim 2026'da **ortak mağaza**'daki Maxycell listesinden alındı (`src/data/products.ts`); AG13/AG10/AG12/AG9/CR1632 orada olmadığı için seriye göre konumlandırıldı. WooCommerce bağlanınca canlı fiyat bunları ezer.
 - `src/app/iletisim/page.tsx` telefon/WhatsApp/e-posta.
 - Kargo ücreti, ücretsiz kargo eşiği ve kapıda ödeme bedeli `src/lib/shipping.ts`.

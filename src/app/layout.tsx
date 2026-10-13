@@ -11,8 +11,9 @@ import { MotionProvider } from "@/components/MotionProvider";
 import { FlyToCart } from "@/components/FlyToCart";
 import { ViewTransitions } from "@/components/ViewTransitions";
 import { MainShell } from "@/components/MainShell";
+import { SITE_URL } from "@/lib/site";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.maxycell.com.tr";
+const siteUrl = SITE_URL;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

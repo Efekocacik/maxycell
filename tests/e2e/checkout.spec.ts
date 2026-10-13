@@ -146,11 +146,13 @@ test.describe("card payment (simulated)", () => {
 });
 
 test.describe("API", () => {
-  test("products endpoint", async ({ request }) => {
+  test("products endpoint exposes the shop window and nothing behind it", async ({ request }) => {
     const res = await request.get("/api/products");
     const body = await res.json();
     expect(body.count).toBe(18);
-    expect(["local", "store-api", "woocommerce"]).toContain(body.source);
+    expect(body.source).toBeUndefined();
+    expect(Object.keys(body.products[0]).sort()).toEqual(["inStock", "maxQuantity", "name", "price", "sku", "slug"]);
+    expect(res.headers()["cache-control"]).toContain("s-maxage");
   });
 
   test("order validation", async ({ request }) => {
@@ -172,5 +174,77 @@ test.describe("API", () => {
   test("iyzico init is closed without keys", async ({ request }) => {
     const res = await request.post("/api/payments/iyzico/init", { data: {} });
     expect(res.status()).toBe(503);
+  });
+});
+
+test.describe("order confirmation privacy", () => {
+  const order = {
+    customer: { firstName: "Mahrem", lastName: "Müşteri", email: "mahrem@example.com", phone: "05551112233" },
+    address: { line1: "Deneme Mah. Pil Sok. No:5", district: "Çankaya", city: "Ankara" },
+    payment: "cod",
+    consent: true,
+    lines: [{ sku: "MXC-CR2032-6", quantity: 1 }],
+  };
+  // The rate limiter keys on the first x-forwarded-for entry; a private address per test keeps the shared bucket free.
+  const place = (request: import("@playwright/test").APIRequestContext, ip: string) =>
+    request.post("/api/orders", { data: order, headers: { "x-forwarded-for": ip } });
+
+  test("only the buyer's browser can open the confirmation page", async ({ request, playwright, baseURL }, info) => {
+    const res = await place(request, `10.20.${info.project.name === "mobile" ? 2 : 1}.1`);
+    expect(res.status()).toBe(201);
+    const { order: placed } = await res.json();
+
+    const own = await request.get(`/siparis/${placed.id}`);
+    expect(own.status()).toBe(200);
+    expect(await own.text()).toContain("Siparişiniz alındı");
+
+    // Same id, no cookie (someone enumerating MXC1001, MXC1002…): indistinguishable from an unknown order.
+    const stranger = await playwright.request.newContext({ baseURL });
+    const denied = await stranger.get(`/siparis/${placed.id}`);
+    expect(denied.status()).toBe(404);
+    expect(await denied.text()).not.toContain("Mahrem");
+    expect(await denied.text()).toContain("Bu sipariş burada açılamıyor");
+    expect(await denied.text()).not.toContain("Deneme Mah");
+    expect((await stranger.get("/siparis/MXC999999")).status()).toBe(404);
+    await stranger.dispose();
+  });
+
+  test("forged, replayed and legacy unsigned cookies are rejected", async ({ request, playwright, baseURL }, info) => {
+    const res = await place(request, `10.20.${info.project.name === "mobile" ? 2 : 1}.2`);
+    const { order: placed } = await res.json();
+    const cookie = res.headersArray().find((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith(`mxc_order_${placed.id}=`))!.value.split(";")[0];
+    const [name, value] = [cookie.slice(0, cookie.indexOf("=")), cookie.slice(cookie.indexOf("=") + 1)];
+    const [body, tag] = value.split(".");
+    expect(tag).toBeTruthy(); // signed: payload.signature
+
+    const withCookie = async (cookieHeader: string, path: string) => {
+      const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Cookie: cookieHeader } });
+      const status = (await ctx.get(path)).status();
+      await ctx.dispose();
+      return status;
+    };
+    expect(await withCookie(cookie, `/siparis/${placed.id}`)).toBe(200); // control: the genuine cookie works
+    const edited = Buffer.from(Buffer.from(body, "base64url").toString().replace(/"total":\d+(\.\d+)?/, '"total":1')).toString("base64url");
+    expect(await withCookie(`${name}=${edited}.${tag}`, `/siparis/${placed.id}`)).toBe(404); // payload edited
+    expect(await withCookie(`${name}=${body}.${tag[0] === "A" ? "B" : "A"}${tag.slice(1)}`, `/siparis/${placed.id}`)).toBe(404); // signature damaged
+    expect(await withCookie(`${name}=${body}`, `/siparis/${placed.id}`)).toBe(404); // signature stripped
+    // The genuine cookie of order A, replayed as the cookie of an existing order B, must not open B.
+    const other = await place(request, `10.20.${info.project.name === "mobile" ? 2 : 1}.4`);
+    const { order: second } = await other.json();
+    expect(second.id).not.toBe(placed.id);
+    expect(await withCookie(`mxc_order_${second.id}=${value}`, `/siparis/${second.id}`)).toBe(404);
+    const legacy = Buffer.from(JSON.stringify({ id: placed.id, number: placed.number, status: "processing", total: 1, payment: "cod", lines: [], customer: {}, address: {}, createdAt: new Date().toISOString(), source: "local" })).toString("base64url");
+    expect(await withCookie(`${name}=${legacy}`, `/siparis/${placed.id}`)).toBe(404); // old unsigned format
+  });
+
+  test("the receipt cookie carries no phone number and is httpOnly", async ({ request }, info) => {
+    const res = await place(request, `10.20.${info.project.name === "mobile" ? 2 : 1}.3`);
+    const header = res.headersArray().find((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("mxc_order_"))!.value;
+    expect(header.toLowerCase()).toContain("httponly");
+    expect(header.toLowerCase()).toContain("path=/siparis");
+    const body = header.split("=")[1].split(";")[0].split(".")[0];
+    const payload = Buffer.from(body, "base64url").toString();
+    expect(payload).not.toContain("05551112233");
+    expect(payload).toContain("mahrem@example.com"); // the confirmation page shows it back to the buyer
   });
 });

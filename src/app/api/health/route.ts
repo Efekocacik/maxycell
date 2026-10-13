@@ -3,14 +3,37 @@ import { cardMode, iyzicoConfigured } from "@/lib/iyzico";
 import { orderMode } from "@/lib/orders";
 import { getCatalog } from "@/lib/catalog";
 import { companyIsPlaceholder } from "@/data/company";
+import { env, envIssues } from "@/lib/env";
+import { safeEqual } from "@/lib/signed";
+import { SITE_URL } from "@/lib/site";
+import { guardRequest } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
+const noStore = { "Cache-Control": "no-store" };
+
+/** Token from `Authorization: Bearer …` or `X-Health-Token`. Never from the query string (URLs end up in logs). */
+function presentedToken(req: Request) {
+  const auth = req.headers.get("authorization");
+  return auth?.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : req.headers.get("x-health-token");
+}
+
 /**
- * Deployment self-check. Safe to expose: reports which integrations are switched on, never secrets.
- *   GET /api/health  →  open it after changing Vercel env vars to confirm payments are live.
+ * Deployment self-check.
+ *  - Everyone gets `{ ok: true }` (uptime monitors need nothing more).
+ *  - The integration report (which backends are live, what is misconfigured) needs HEALTH_TOKEN,
+ *    because it tells an attacker exactly which systems sit behind the shop.
+ *  - Without a token configured the report is only available outside production.
+ *
+ *    curl -H "Authorization: Bearer $HEALTH_TOKEN" https://www.maxycell.com.tr/api/health
  */
-export async function GET() {
+export async function GET(req: Request) {
+  const blocked = guardRequest(req, { scope: "health", limit: 30 });
+  if (blocked) return blocked;
+
+  const authorized = env.healthToken ? safeEqual(presentedToken(req), env.healthToken) : !env.production;
+  if (!authorized) return NextResponse.json({ ok: true }, { headers: noStore });
+
   let catalog: { count: number; live: number } | { error: string };
   try {
     const products = await getCatalog();
@@ -18,23 +41,24 @@ export async function GET() {
   } catch (err) {
     catalog = { error: (err as Error).message.slice(0, 120) };
   }
-  const card = cardMode();
-  const baseUrl = process.env.IYZICO_BASE_URL ?? "https://sandbox-api.iyzipay.com";
-  const prodHost = baseUrl.includes("://api.iyzipay.com");
-  const checks = {
-    siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? null,
-    orders: orderMode(),
-    card,
-    iyzico: { configured: iyzicoConfigured, environment: iyzicoConfigured ? (prodHost ? "production" : "sandbox") : null },
-    simulation: process.env.IYZICO_SIMULATE === "1",
-    legalInfoComplete: !companyIsPlaceholder,
-    catalog,
-  };
-  const warnings: string[] = [];
-  if (checks.simulation) warnings.push("IYZICO_SIMULATE=1 açık: kart ödemesi gerçek değil. Canlıda kapatın.");
-  if (iyzicoConfigured && !prodHost) warnings.push("iyzico sandbox adresi kullanılıyor; canlı için IYZICO_BASE_URL=https://api.iyzipay.com.");
-  if (!iyzicoConfigured) warnings.push("Kendi iyzico anahtarları yok: kart ödemesi mağazanın ödeme sayfasına yönlendirilir (varsa).");
-  if (!checks.legalInfoComplete) warnings.push("Yasal sayfalardaki şirket bilgileri hâlâ [yer tutucu]; COMPANY_* değişkenlerini girin.");
-  if (!process.env.NEXT_PUBLIC_SITE_URL?.startsWith("https://www.")) warnings.push("NEXT_PUBLIC_SITE_URL https://www.maxycell.com.tr olmalı (3D Secure dönüşü bu adrese gelir).");
-  return NextResponse.json({ ok: true, time: new Date().toISOString(), ...checks, warnings }, { headers: { "Cache-Control": "no-store" } });
+  const prodHost = env.iyzicoBaseUrl.includes("://api.iyzipay.com");
+  const issues = envIssues();
+  return NextResponse.json(
+    {
+      ok: true,
+      time: new Date().toISOString(),
+      siteUrl: SITE_URL,
+      orders: orderMode(),
+      card: cardMode(),
+      iyzico: { configured: iyzicoConfigured, environment: iyzicoConfigured ? (prodHost ? "production" : "sandbox") : null },
+      simulation: env.simulateCards,
+      legalInfoComplete: !companyIsPlaceholder,
+      orderCookieSecret: Boolean(env.orderCookieSecret),
+      membershipStorage: env.membershipWebhook ? "webhook" : "ephemeral",
+      catalog,
+      // Names and messages only, never values.
+      warnings: issues.map((i) => `${i.level === "error" ? "HATA" : "Uyarı"} · ${i.key}: ${i.message}`),
+    },
+    { headers: noStore },
+  );
 }

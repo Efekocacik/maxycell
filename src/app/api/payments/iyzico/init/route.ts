@@ -5,6 +5,7 @@ import { initializeCheckoutForm, iyzicoConfigured } from "@/lib/iyzico";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
 import { guardRequest, isBot } from "@/lib/security";
+import { returnOrigin } from "@/lib/site";
 
 /** Creates a pending order and returns the iyzico hosted payment page URL. */
 export async function POST(req: Request) {
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   try {
     const order = await placeOrder(v.payload, lines, { status: "pending" });
     const { shipping } = priceOrder(lines, v.payload.payment);
-    const origin = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin;
+    const origin = returnOrigin(req);
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "85.34.78.112";
     const res = await initializeCheckoutForm({ order, payload: v.payload, lines, shipping, callbackUrl: `${origin}/api/payments/iyzico/callback`, ip });
     if (res.status !== "success" || !res.paymentPageUrl) {

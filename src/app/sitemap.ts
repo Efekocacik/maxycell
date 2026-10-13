@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next";
 import { products } from "@/data/products";
 import { categories } from "@/data/categories";
+import { SITE_URL } from "@/lib/site";
 
-const base = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.maxycell.com.tr";
+const base = SITE_URL;
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

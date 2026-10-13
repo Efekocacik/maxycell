@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { SITE_URL } from "./site";
 
 /**
  * Baseline request hardening for the JSON API routes:
@@ -34,7 +35,7 @@ function sameOrigin(req: Request) {
   if (!origin) return true; // non-browser clients (curl, server-to-server) carry no Origin; cookies aren't involved there
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
   if (!host) return false;
-  const allowed = new Set([host, process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).host : ""]);
+  const allowed = new Set([host, new URL(SITE_URL).host]);
   try {
     return allowed.has(new URL(origin).host);
   } catch {

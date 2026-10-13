@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCatalogBySkus } from "@/lib/catalog";
-import { quoteOrder, orderMode } from "@/lib/orders";
-import type { CheckoutPayload } from "@/lib/types";
+import { quoteOrder } from "@/lib/orders";
+import type { CheckoutPayload, Quote } from "@/lib/types";
 import { guardRequest } from "@/lib/security";
+
+const QUOTE_TTL_MS = 90_000;
+const quoteCache = new Map<string, { quote: Quote; until: number }>();
 
 /** Authoritative checkout totals. Body: { lines, payment, city?, district?, postcode? } */
 export async function POST(req: Request) {
@@ -33,6 +36,13 @@ export async function POST(req: Request) {
         lines: lines.map((l) => ({ sku: l.product.sku, quantity: l.quantity })),
       }
     : undefined;
+  // A quote in store-api mode builds a cart on the remote store. Identical requests share one answer for a short
+  // while so the checkout page (which re-quotes on every keystroke in the address) can't fan out to the store.
+  const key = JSON.stringify([payment, body.city ?? "", body.district ?? "", body.postcode ?? "", lines.map((l) => [l.product.sku, l.quantity]).sort()]);
+  const hit = quoteCache.get(key);
+  if (hit && hit.until > Date.now()) return NextResponse.json({ quote: hit.quote });
   const quote = await quoteOrder(lines, payload, payment);
-  return NextResponse.json({ quote, mode: orderMode() });
+  if (quoteCache.size >= 200) quoteCache.delete(quoteCache.keys().next().value!);
+  quoteCache.set(key, { quote, until: Date.now() + QUOTE_TTL_MS });
+  return NextResponse.json({ quote });
 }

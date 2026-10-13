@@ -11,6 +11,7 @@
  * WordPress side is live.
  */
 import "server-only";
+import { env } from "./env";
 import type { CheckoutPayload, Product } from "./types";
 import { PAYMENT_METHODS } from "./shipping";
 import { defaultPostcode, provinceCode } from "@/data/provinces";
@@ -56,9 +57,9 @@ export interface WooOrder {
   line_items: { sku: string; name: string; quantity: number; price: number | string }[];
 }
 
-const base = process.env.WOO_URL?.replace(/\/$/, "");
-const key = process.env.WOO_CONSUMER_KEY;
-const secret = process.env.WOO_CONSUMER_SECRET;
+const base = env.wooUrl;
+const key = env.wooKey;
+const secret = env.wooSecret;
 
 /** Full read/write access (orders) needs the REST keys. */
 export const wooConfigured = Boolean(base && key && secret);

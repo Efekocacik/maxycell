@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check } from "lucide-react";
@@ -73,7 +74,9 @@ export function Membership() {
                   <input type="text" name="website" value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
                   {state === "error" && <p role="alert" className="text-sm text-red">{message}</p>}
                   <button type="submit" disabled={state === "busy"} className="btn btn-primary w-full !py-4">{state === "busy" ? "Gönderiliyor…" : "Davet İste"}</button>
-                  <p className="text-center text-[11px] text-muted">Yalnızca davet ve lansman bildirimleri. Dilediğiniz an ayrılabilirsiniz.</p>
+                  <p className="text-center text-[11px] leading-relaxed text-muted">
+                    Yalnızca davet ve lansman bildirimleri. Dilediğiniz an ayrılabilirsiniz. Bilgileriniz <Link href="/gizlilik-ve-kvkk" className="underline underline-offset-2 hover:text-ink">KVKK Aydınlatma Metni</Link> kapsamında işlenir.
+                  </p>
                 </motion.form>
               )}
             </AnimatePresence>

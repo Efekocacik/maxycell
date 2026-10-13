@@ -7,7 +7,7 @@ const img = (slug: string) => ({
 });
 
 /**
- * Fiyatlar (KDV dahil, paket başına) 12 Ekim 2026'da teknokalite.com'daki Maxycell
+ * Fiyatlar (KDV dahil, paket başına) 12 Ekim 2026'da ortak mağazadaki Maxycell
  * listesinden alındı. AG13 / AG10 / AG12 / AG9 / CR1632 orada bulunmadığı için
  * aynı seriye göre konumlandırıldı. WooCommerce bağlandığında canlı fiyat bunları ezer.
  */

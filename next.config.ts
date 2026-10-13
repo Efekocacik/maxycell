@@ -1,22 +1,15 @@
 import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
-const storeOrigin = (() => {
-  try {
-    return process.env.WOO_URL ? new URL(process.env.WOO_URL).origin : "";
-  } catch {
-    return "";
-  }
-})();
-
 /** Baseline security headers. CSP keeps 'unsafe-inline' for Next's hydration scripts and JSON-LD; everything else is locked to self. */
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  `connect-src 'self' https://*.vercel-insights.com https://vitals.vercel-insights.com ${storeOrigin}${isProd ? "" : " ws: wss:"}`.trim(),
+  // The browser only ever talks to this site. The shop backend is reached from the server and must not appear here.
+  `connect-src 'self' https://*.vercel-insights.com https://vitals.vercel-insights.com${isProd ? "" : " ws: wss:"}`,
   "frame-src https://*.iyzipay.com https://*.iyzico.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",

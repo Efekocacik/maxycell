@@ -126,6 +126,19 @@ export async function getOrder(id: string): Promise<OrderSummary | undefined> {
   return (await readLocal()).find((o) => o.id === id);
 }
 
+/**
+ * Does a payment confirmed by iyzico really belong to this order? The 3D Secure callback receives the order id
+ * from a form field anyone can post to, so a real payment for a cheap order must not be able to settle a
+ * different, bigger one. Orders we can't read back (remote store) are accepted: nothing can be settled for them.
+ */
+export async function paymentCoversOrder(orderId: string, result: { basketId?: string; paidPrice?: string }): Promise<boolean> {
+  if (result.basketId && result.basketId !== orderId) return false;
+  const order = await getOrder(orderId);
+  if (!order) return true;
+  if (result.paidPrice === undefined) return true;
+  return Number(result.paidPrice) + 0.01 >= order.total;
+}
+
 async function updateLocal(id: string, patch: Partial<OrderSummary>) {
   const orders = await readLocal();
   const i = orders.findIndex((o) => o.id === id);
@@ -137,6 +150,9 @@ async function updateLocal(id: string, patch: Partial<OrderSummary>) {
 
 /** Called from the iyzico callback once the hosted payment succeeds. */
 export async function markOrderPaid(id: string, paymentRef: string) {
+  // Only an unsettled card order can be settled: a callback must never touch cash-on-delivery or finished orders.
+  const current = await getOrder(id);
+  if (current && !(current.payment === "card" && (current.status === "pending" || current.status === "failed"))) return current;
   if (wooConfigured && /^\d+$/.test(id)) {
     return updateWooOrder(id, { status: "processing", set_paid: true, transaction_id: paymentRef });
   }
@@ -144,6 +160,9 @@ export async function markOrderPaid(id: string, paymentRef: string) {
 }
 
 export async function markOrderFailed(id: string, reason: string) {
+  // The 3-D Secure failure callback is unauthenticated: it may only fail an order that is still waiting for its card payment.
+  const current = await getOrder(id);
+  if (current && !(current.payment === "card" && current.status === "pending")) return current;
   if (wooConfigured && /^\d+$/.test(id)) {
     return updateWooOrder(id, { status: "failed", customer_note: reason });
   }

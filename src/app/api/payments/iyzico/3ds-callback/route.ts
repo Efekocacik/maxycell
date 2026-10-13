@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { completeThreeDS } from "@/lib/iyzico";
-import { markOrderFailed, markOrderPaid } from "@/lib/orders";
-import { attachOrderCookie, readOrderCookie } from "@/lib/orderCookie";
+import { markOrderFailed, markOrderPaid, paymentCoversOrder } from "@/lib/orders";
+import { returnOrigin } from "@/lib/site";
 
 /** The bank's 3D Secure page posts back here (via iyzico) after the customer confirms. */
 export async function POST(req: Request) {
-  const origin = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin;
+  const origin = returnOrigin(req);
   const form = await req.formData();
   const status = String(form.get("status") ?? "");
   const paymentId = String(form.get("paymentId") ?? "");
@@ -20,12 +20,12 @@ export async function POST(req: Request) {
   try {
     const result = await completeThreeDS({ paymentId, conversationData, conversationId: orderId });
     if (result.status === "success") {
-      const ref = result.paymentId ?? paymentId;
-      await markOrderPaid(orderId, ref);
-      const res = NextResponse.redirect(`${origin}/siparis/${orderId}?odeme=basarili`, 303);
-      const cookie = await readOrderCookie(orderId);
-      if (cookie) attachOrderCookie(res, { ...cookie, status: "processing", paymentRef: ref });
-      return res;
+      if (!(await paymentCoversOrder(orderId, result))) {
+        console.error("[iyzico] 3ds payment does not match order", orderId);
+        return NextResponse.redirect(`${origin}/odeme?hata=odeme`, 303);
+      }
+      await markOrderPaid(orderId, result.paymentId ?? paymentId);
+      return NextResponse.redirect(`${origin}/siparis/${orderId}?odeme=basarili`, 303);
     }
     await markOrderFailed(orderId, result.errorMessage ?? "payment failed");
     return NextResponse.redirect(`${origin}/odeme?hata=odeme&siparis=${encodeURIComponent(orderId)}`, 303);
@@ -35,4 +35,4 @@ export async function POST(req: Request) {
   }
 }
 
-export const GET = () => NextResponse.redirect(`${process.env.NEXT_PUBLIC_SITE_URL ?? "/"}/odeme`, 303);
+export const GET = (req: Request) => NextResponse.redirect(`${returnOrigin(req)}/odeme`, 303);

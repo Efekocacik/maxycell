@@ -6,11 +6,13 @@
  * Values in [brackets] are placeholders that must be replaced before going live; iyzico's
  * merchant review checks that these pages carry real company information.
  */
+import { SITE_URL } from "@/lib/site";
+
 const env = (key: string, fallback: string) => (process.env[key]?.trim() ? process.env[key]!.trim() : fallback);
 
 export const company = {
   brand: "Maxycell",
-  site: process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.maxycell.com.tr",
+  site: SITE_URL,
   legalName: env("COMPANY_LEGAL_NAME", "[Ticari unvan]"),
   taxOffice: env("COMPANY_TAX_OFFICE", "[Vergi dairesi]"),
   taxNo: env("COMPANY_TAX_NO", "[Vergi no]"),

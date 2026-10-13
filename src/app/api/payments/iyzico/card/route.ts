@@ -6,6 +6,8 @@ import { guardRequest, isBot } from "@/lib/security";
 import { validateCheckout } from "@/lib/validate";
 import { cardMode, initializeThreeDS } from "@/lib/iyzico";
 import { maskPan, validateCard, type CardInput } from "@/lib/card";
+import { env } from "@/lib/env";
+import { returnOrigin } from "@/lib/site";
 
 /**
  * On-site card payment. Card data is received over TLS, sent straight to iyzico's
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
     const order = await placeOrder(v.payload, lines, { status: "pending" });
     if (mode === "simulate") {
       // Test cards ending in an even digit succeed; others are declined, so the failure path is testable.
-      const declined = Number(card.number.slice(-1)) % 2 === 1 && orderMode() === "local" && process.env.IYZICO_SIMULATE_DECLINE === "1";
+      const declined = Number(card.number.slice(-1)) % 2 === 1 && orderMode() === "local" && env.simulateDecline;
       if (declined) return NextResponse.json({ error: "Banka işlemi onaylamadı (simülasyon)." }, { status: 402 });
       const ref = `TEST-SIM-${Date.now()}`;
       await markOrderPaid(order.id, ref);
@@ -63,7 +65,7 @@ export async function POST(req: Request) {
       return res;
     }
     const { shipping } = priceOrder(lines, v.payload.payment);
-    const origin = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin;
+    const origin = returnOrigin(req);
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "85.34.78.112";
     const result = await initializeThreeDS({ order, payload: v.payload, lines, shipping, card, callbackUrl: `${origin}/api/payments/iyzico/3ds-callback`, ip });
     if (result.status !== "success" || !result.threeDSHtmlContent) {

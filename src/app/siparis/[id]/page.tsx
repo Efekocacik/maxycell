@@ -14,8 +14,11 @@ export const metadata: Metadata = { title: "Sipariş Alındı", robots: { index:
 
 export default async function OrderPage({ params }: PageProps<"/siparis/[id]">) {
   const { id } = await params;
-  const order = (await getOrder(id)) ?? (await readOrderCookie(id));
-  if (!order) notFound();
+  // Order ids are guessable: only the browser that placed the order (signed cookie) may open its page.
+  const mine = await readOrderCookie(id);
+  if (!mine) notFound();
+  // The backend knows the latest status (paid, shipped…); fall back to the receipt when it can't be reached.
+  const order = (await getOrder(id)) ?? mine;
   const method = PAYMENT_METHODS.find((m) => m.id === order.payment);
   const unpaidCard = order.payment === "card" && (order.status === "pending" || order.status === "failed");
   const testPayment = order.payment === "card" && (order.paymentRef ?? "").startsWith("TEST-");

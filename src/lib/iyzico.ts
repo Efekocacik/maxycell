@@ -12,6 +12,7 @@
  */
 import "server-only";
 import { createRequire } from "node:module";
+import { env } from "./env";
 import type { CheckoutPayload, OrderSummary, Product } from "./types";
 
 const require = createRequire(import.meta.url);
@@ -35,6 +36,7 @@ export interface ThreeDSPaymentResult {
   errorMessage?: string;
   paymentId?: string;
   paidPrice?: string;
+  basketId?: string;
 }
 
 /**
@@ -46,8 +48,8 @@ export interface ThreeDSPaymentResult {
  */
 export function cardMode(): "onsite" | "simulate" | "off" {
   if (iyzicoConfigured) return "onsite";
-  // Simulation only when explicitly switched on (test environments), never implicitly.
-  if (process.env.IYZICO_SIMULATE === "1") return "simulate";
+  // Simulation only when explicitly switched on in a test environment; env.ts refuses it on the live deployment.
+  if (env.simulateCards) return "simulate";
   return "off";
 }
 
@@ -68,9 +70,9 @@ export interface IyzicoRetrieveResult {
   conversationId?: string;
 }
 
-const apiKey = process.env.IYZICO_API_KEY;
-const secretKey = process.env.IYZICO_SECRET_KEY;
-const uri = process.env.IYZICO_BASE_URL ?? "https://sandbox-api.iyzipay.com";
+const apiKey = env.iyzicoKey;
+const secretKey = env.iyzicoSecret;
+const uri = env.iyzicoBaseUrl;
 
 export const iyzicoConfigured = Boolean(apiKey && secretKey);
 

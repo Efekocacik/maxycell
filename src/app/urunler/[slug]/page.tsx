@@ -13,6 +13,7 @@ import { Reveal } from "@/components/Reveal";
 import { SectionHeading } from "@/components/SectionHeading";
 import { StickyBuyBar } from "@/components/StickyBuyBar";
 import { familyTint } from "@/lib/family";
+import { SITE_URL } from "@/lib/site";
 
 export const generateStaticParams = () => products.map((p) => ({ slug: p.slug }));
 
@@ -41,7 +42,7 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
     name: product.name,
     sku: product.sku,
     brand: { "@type": "Brand", name: "Maxycell" },
-    image: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.maxycell.com.tr"}/products/${product.slug}/front-lg.webp`,
+    image: `${SITE_URL}/products/${product.slug}/front-lg.webp`,
     description: product.description,
     offers: {
       "@type": "Offer",

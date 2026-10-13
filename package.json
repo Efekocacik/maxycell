@@ -12,7 +12,9 @@
     "test:e2e": "playwright test",
     "test": "npm run test:unit && npm run test:e2e",
     "preview": "next build && next start -p 3000",
-    "domain:check": "node scripts/check-domain.mjs"
+    "domain:check": "node scripts/check-domain.mjs",
+    "env:check": "node scripts/check-env.mjs",
+    "health": "node scripts/health.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

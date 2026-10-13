@@ -92,14 +92,33 @@ test.describe("storefront", () => {
     }
   });
 
-  test("health endpoint reports the integration state without secrets", async ({ request }) => {
-    const res = await request.get("/api/health");
-    expect(res.ok()).toBeTruthy();
+  test("health endpoint is closed to strangers and detailed for the token holder", async ({ request }) => {
+    const token = process.env.E2E_HEALTH_TOKEN!;
+    for (const headers of [{} as Record<string, string>, { Authorization: "Bearer wrong-token" }, { "X-Health-Token": "wrong-token" }]) {
+      const res = await request.get("/api/health", { headers });
+      expect(res.ok()).toBeTruthy();
+      expect(await res.json()).toEqual({ ok: true });
+    }
+    // The token never works from the query string (URLs are logged).
+    expect(await (await request.get(`/api/health?token=${token}`)).json()).toEqual({ ok: true });
+
+    const res = await request.get("/api/health", { headers: { Authorization: `Bearer ${token}` } });
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(["local", "store-api", "woocommerce"]).toContain(body.orders);
-    expect(JSON.stringify(body)).not.toMatch(/secret|apikey|api_key/i);
+    expect(JSON.stringify(body)).not.toContain(token);
+    expect(JSON.stringify(body)).not.toMatch(/ck_|cs_|sandbox-|secretKey|api_key/i);
     expect(Array.isArray(body.warnings)).toBe(true);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+  });
+
+  test("security headers never mention the shop backend", async ({ request }) => {
+    const res = await request.get("/");
+    const csp = res.headers()["content-security-policy"];
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toMatch(/connect-src 'self'( https:\/\/[^;\s]*vercel-insights\.com)*;/);
+    expect(csp).not.toMatch(/woocommerce|wp-json|cdn|store/i);
+    expect(res.headers()["x-powered-by"]).toBeUndefined();
   });
 
   test("orders require the contract consent", async ({ request }) => {

@@ -5,12 +5,13 @@
  * fees and payment gateways. Used when WOO_URL is set but REST keys are not.
  */
 import "server-only";
+import { env } from "./env";
 import type { CheckoutPayload, OrderSummary, PaymentMethod, Product, Quote } from "./types";
 import { defaultPostcode, provinceCode } from "@/data/provinces";
 
-const base = process.env.WOO_URL?.replace(/\/$/, "");
-/** Gateway id used on the remote store for "Kredi / Banka Kartı" (teknokalite.com runs iyzico). */
-export const STORE_CARD_GATEWAY = process.env.WOO_STORE_CARD_GATEWAY ?? "iyzico";
+const base = env.wooUrl;
+/** Gateway id used on the remote store for "Kredi / Banka Kartı" (the store runs iyzico). */
+export const STORE_CARD_GATEWAY = env.storeCardGateway;
 
 export interface StoreCart {
   items: { id: number; quantity: number; name: string }[];
