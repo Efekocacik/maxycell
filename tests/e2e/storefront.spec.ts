@@ -34,8 +34,8 @@ test.describe("storefront", () => {
 
   test("the filter bar stays pinned while the grid scrolls", async ({ page }) => {
     await page.goto("/urunler");
-    await page.evaluate(() => window.scrollTo(0, 1400));
-    await page.waitForTimeout(300);
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => window.scrollTo({ top: 1400, behavior: "instant" }));
     await expect(page.getByLabel("Ürün ara")).toBeInViewport();
   });
 
@@ -59,7 +59,8 @@ test.describe("storefront", () => {
     await page.goto("/urunler/cr2032");
     const bar = page.locator("div.fixed.bottom-0").filter({ hasText: "CR2032" });
     await expect(bar).toHaveCount(0);
-    await page.evaluate(() => window.scrollTo(0, 1500));
+    await page.waitForLoadState("networkidle"); // let images settle: an instant jump is clamped to the page height at that moment
+    await page.evaluate(() => window.scrollTo({ top: 1500, behavior: "instant" }));
     await expect(bar.getByRole("button", { name: "Sepete Ekle" })).toBeVisible();
     await bar.getByRole("button", { name: "Sepete Ekle" }).click();
     await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();

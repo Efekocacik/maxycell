@@ -14,9 +14,24 @@ export function StickyBuyBar({ product, targetId = "buy-box" }: { product: Produ
   useEffect(() => {
     const el = document.getElementById(targetId);
     if (!el) return;
-    const io = new IntersectionObserver(([entry]) => setShow(!entry.isIntersecting && entry.boundingClientRect.top < 0), { threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
+    // Scroll position, not an IntersectionObserver: an observer only reports when the box enters or leaves the
+    // screen, so a fling or jump that passes it in a single frame would never show the bar.
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      setShow(el.getBoundingClientRect().bottom < 0);
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(raf);
+    };
   }, [targetId]);
 
   return (

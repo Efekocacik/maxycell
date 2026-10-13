@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function scrollScene(page: Page, label: string, f: number) {
   await page.getByRole("region", { name: label }).first().evaluate((el, frac) => {
     const top = el.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo(0, top + ((el as HTMLElement).offsetHeight - window.innerHeight) * frac);
+    window.scrollTo({ top: top + ((el as HTMLElement).offsetHeight - window.innerHeight) * frac, behavior: "instant" });
   }, f);
   await page.waitForTimeout(450);
 }
@@ -22,14 +22,16 @@ test.describe("home scenes", () => {
 
   test("hero is scroll-driven: the headline lines slide apart and the blue wash fades in", async ({ page }) => {
     await page.goto("/");
+    await page.waitForLoadState("networkidle");
     const line = page.getByRole("heading", { level: 1 }).locator("span").first();
     const wash = page.getByTestId("hero-wash");
-    const x0 = (await line.boundingBox())!.x;
-    expect(Number(await wash.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.1);
+    const lineX = async () => (await line.boundingBox())!.x;
+    const washOpacity = async () => Number(await wash.evaluate((el) => getComputedStyle(el).opacity));
+    const x0 = await lineX();
+    expect(await washOpacity()).toBeLessThan(0.1);
     await scrollScene(page, "Maxycell", 0.6);
-    const x1 = (await line.boundingBox())!.x;
-    expect(x1).toBeLessThan(x0 - 40);
-    expect(Number(await wash.evaluate((el) => getComputedStyle(el).opacity))).toBeGreaterThan(0.4);
+    await expect.poll(lineX, { timeout: 6000 }).toBeLessThan(x0 - 40);
+    await expect.poll(washOpacity, { timeout: 6000 }).toBeGreaterThan(0.4);
   });
 
   test("the home page opens dark and turns white as you scroll, header included", async ({ page }) => {
@@ -51,22 +53,20 @@ test.describe("home scenes", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", "rgb(255, 255, 255)");
 
     await scrollScene(page, "Maxycell", 0.3);
-    const mid = await rise();
-    expect(mid).toBeGreaterThan(20);
-    expect(mid).toBeLessThan(120); // the curtain is partway up
+    await expect.poll(rise, { timeout: 6000 }).toBeGreaterThan(20);
+    expect(await rise()).toBeLessThan(120); // the curtain is partway up
 
     await scrollScene(page, "Maxycell", 0.7);
     await expect(page.locator("html")).toHaveAttribute("data-tone", "light");
-    expect(await rise()).toBeGreaterThan(120);
-    expect(bright(await navColor())).toBeLessThan(140); // links turned dark on the white page
+    await expect.poll(rise, { timeout: 6000 }).toBeGreaterThan(120);
+    await expect.poll(async () => bright(await navColor()), { timeout: 6000 }).toBeLessThan(140); // links turned dark on the white page
   });
 
   test("scrolling back up restores the dark opening", async ({ page }) => {
     await page.goto("/");
     await scrollScene(page, "Maxycell", 0.8);
     await expect(page.locator("html")).toHaveAttribute("data-tone", "light");
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(500);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await expect(page.locator("html")).toHaveAttribute("data-tone", "dark");
   });
 
@@ -98,10 +98,10 @@ test.describe("home scenes", () => {
     await page.goto("/");
     const section = page.locator("section[aria-label='Seçilmiş modeller']").filter({ has: page.locator("article") }).and(page.locator(":visible"));
     const firstCard = section.locator("article").first();
-    await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 40));
+    await section.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + 40, behavior: "instant" }));
     await page.waitForTimeout(400);
     const x0 = (await firstCard.boundingBox())!.x;
-    await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + ((el as HTMLElement).offsetHeight - window.innerHeight) * 0.6));
+    await section.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + ((el as HTMLElement).offsetHeight - window.innerHeight) * 0.6, behavior: "instant" }));
     await page.waitForTimeout(500);
     const x1 = (await firstCard.boundingBox())!.x;
     expect(x1).toBeLessThan(x0 - 150);
@@ -110,16 +110,18 @@ test.describe("home scenes", () => {
 
   test("manifesto words light up as the paragraph crosses the screen", async ({ page }) => {
     await page.goto("/");
+    await page.waitForLoadState("networkidle"); // fonts and images settle, so positions measured below stay true
     const last = page.getByText("zorundadır.", { exact: true });
-    const top = await last.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-    await page.evaluate((y) => window.scrollTo(0, y - window.innerHeight * 0.97), top);
-    await page.waitForTimeout(500);
-    const dim = await last.evaluate((el) => getComputedStyle(el).color);
-    await page.evaluate((y) => window.scrollTo(0, y - window.innerHeight * 0.3), top);
-    await page.waitForTimeout(600);
-    const lit = await last.evaluate((el) => getComputedStyle(el).color);
-    expect(dim).not.toBe("rgb(12, 16, 24)");
-    expect(lit).toBe("rgb(12, 16, 24)");
+    const colour = () => last.evaluate((el) => getComputedStyle(el).color);
+    const to = (fraction: number) =>
+      last.evaluate((el, f) => {
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({ top: top - window.innerHeight * f, behavior: "instant" });
+      }, fraction);
+    await to(0.97);
+    await expect.poll(colour).not.toBe("rgb(12, 16, 24)"); // the last word is still grey as the paragraph enters
+    await to(0.3);
+    await expect.poll(colour, { timeout: 8000 }).toBe("rgb(12, 16, 24)"); // and lit once the paragraph is mid-screen
   });
 
   test("shop call-to-action opens the shop", async ({ page }) => {
