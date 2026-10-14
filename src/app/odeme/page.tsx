@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CheckoutForm } from "@/components/CheckoutForm";
 import { cardMode } from "@/lib/iyzico";
 import { orderMode } from "@/lib/orders";
-import { storeCardGateway, storePaymentMethods } from "@/lib/woostore";
+import { cardNeedsSingleLine, storeCardGateway, storePaymentMethods } from "@/lib/woostore";
 
 export const metadata: Metadata = { title: "Ödeme" };
 
@@ -19,5 +19,5 @@ export default async function Page({ searchParams }: PageProps<"/odeme">) {
   const available = mode === "store-api" && storeMethods.length
     ? { cod: storeMethods.includes("cod"), cod_card: storeMethods.includes("cod"), bacs: storeMethods.includes("bacs"), card: card !== "off" }
     : { cod: true, cod_card: true, bacs: true, card: card !== "off" };
-  return <CheckoutForm available={available} cardMode={card} initialError={error} />;
+  return <CheckoutForm available={available} cardMode={card} cardSingleLine={card === "redirect" && cardNeedsSingleLine} initialError={error} />;
 }

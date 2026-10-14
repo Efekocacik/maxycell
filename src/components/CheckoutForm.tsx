@@ -29,7 +29,7 @@ type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district"
 
 type CardMode = "onsite" | "simulate" | "redirect" | "off";
 
-export function CheckoutForm({ available, cardMode = "off", initialError }: { available: Availability; cardMode?: CardMode; initialError?: string }) {
+export function CheckoutForm({ available, cardMode = "off", cardSingleLine = false, initialError }: { available: Availability; cardMode?: CardMode; /** Card payment on the store page works for one product line only. */ cardSingleLine?: boolean; initialError?: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const { items, clear } = useCart();
@@ -40,6 +40,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
   const [card, setCard] = useState<CardInput>({ number: "", holder: "", month: "", year: "", cvv: "" });
   const [cardErrors, setCardErrors] = useState<Partial<Record<keyof CardInput, string>>>({});
   const onsiteCard = payment === "card" && (cardMode === "onsite" || cardMode === "simulate");
+  const cardBlocked = payment === "card" && cardSingleLine && items.length > 1;
   const [form, setForm] = useState<Record<Field, string>>({ firstName: "", lastName: "", email: "", phone: "", line1: "", district: "", city: "", postcode: "", note: "", website: "" });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -234,13 +235,18 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
                 <CardForm value={card} onChange={(c) => { setCard(c); setCardErrors({}); }} errors={cardErrors} testMode={cardMode === "simulate"} />
               </motion.div>
             )}
-            {payment === "card" && cardMode === "redirect" && (
+            {cardBlocked && (
+              <p role="alert" className="mt-6 rounded-2xl bg-surface-2 p-5 text-sm text-ink-2" data-testid="card-single-line">
+                <b className="text-ink">Kartlı ödeme şu an tek çeşit ürünle yapılabiliyor.</b> Sepetinizde {items.length} farklı ürün var. Kapıda ödemeyi seçebilir ya da ürünleri ayrı sipariş verebilirsiniz.
+              </p>
+            )}
+            {payment === "card" && cardMode === "redirect" && !cardBlocked && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-6 rounded-2xl bg-surface-2 p-5 sm:p-6" data-testid="card-redirect-note">
                 <CardSecureVisual amount={formatPrice(total)} />
                 <p className="mt-6 flex items-start gap-3 text-sm text-ink-2">
                   <ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue" />
                   <span>
-                    <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür.
+                    <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür. Ödeme sayfası iş ortağımızın mağazasında açılır; ödeme sonrası sipariş onayınız orada görünür.
                   </span>
                 </p>
               </motion.div>
@@ -289,7 +295,7 @@ export function CheckoutForm({ available, cardMode = "off", initialError }: { av
             </label>
             {consentError && <span id="consent-err" role="alert" className="mt-2 block text-xs text-red">Devam etmek için sözleşmeyi onaylayın.</span>}
           </div>
-          <button type="submit" disabled={busy} className="btn btn-primary btn-pulse mt-5 w-full !py-4">
+          <button type="submit" disabled={busy || cardBlocked} className="btn btn-primary btn-pulse mt-5 w-full !py-4">
             <AnimatePresence mode="wait" initial={false}>
               <motion.span key={busy ? "busy" : "idle"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: duration.micro }} className="inline-flex items-center gap-2">
                 {busy ? (<><Loader2 size={18} className="animate-spin" /> İşleniyor…</>) : onsiteCard ? (cardMode === "simulate" ? `TEST Öde · ${formatPrice(total)}` : `Güvenli Öde · ${formatPrice(total)}`) : payment === "card" ? "Güvenli Ödemeye Geç" : "Siparişi Onayla"}

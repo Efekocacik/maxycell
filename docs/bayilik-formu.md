@@ -15,7 +15,7 @@ Webhook ve kalıcı klasör yoksa başvuru platform günlüğüne (log) yazılı
 2. **Uzantılar > Apps Script**'i açın, içindekini silip şunu yapıştırın (`BILDIRIM_EPOSTA` yerine kendi adresinizi yazın):
 
 ```js
-const BILDIRIM_EPOSTA = "info@teknokalite.com";
+const BILDIRIM_EPOSTA = "ornek@eposta.com";
 
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);

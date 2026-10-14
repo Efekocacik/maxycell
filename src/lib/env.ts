@@ -30,6 +30,10 @@ export const env = {
   wooSecret: read("WOO_CONSUMER_SECRET"),
   /** Optional: pin the store's card gateway id. Left empty, the storefront uses whichever online gateway the store lists. */
   storeCardGateway: read("WOO_STORE_CARD_GATEWAY"),
+  /** Slug of the store checkout page (…/<slug>/order-pay/…). Only used when the store hands back no payment link. */
+  storeCheckoutPath: (read("WOO_CHECKOUT_PATH") ?? "checkout").replace(/^\/+|\/+$/g, ""),
+  /** "1" once docs/magaza-kart.md snippet runs on the store: its pay page then rebuilds the cart itself, so several products can be paid by card. */
+  storeCartRestore: read("STORE_CART_RESTORE") === "1",
 
   iyzicoKey: read("IYZICO_API_KEY"),
   iyzicoSecret: read("IYZICO_SECRET_KEY"),
