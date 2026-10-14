@@ -11,6 +11,7 @@ import { TrustPromise } from "@/components/home/TrustPromise";
 import { formatPrice } from "@/lib/format";
 import { ShopCta } from "@/components/home/ShopCta";
 import { Membership } from "@/components/home/Membership";
+import { DealerBand } from "@/components/home/DealerBand";
 
 /** Hero image of each family chapter. */
 const FAMILY_IMAGE = { "lityum-dugme": "cr2450", "alkalin-dugme": "ag10", "ozel-alkalin": "4lr44" } as const;
@@ -47,6 +48,7 @@ export default async function HomePage() {
       <Stats />
       <TrustPromise sampleAmount={sample ? formatPrice(sample.price) : undefined} sampleCaption={sample ? `${sample.model} · ${sample.packSize}'LI` : undefined} />
       <ShopCta />
+      <DealerBand />
       <Membership />
     </>
   );

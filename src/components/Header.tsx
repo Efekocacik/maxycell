@@ -13,6 +13,7 @@ const nav = [
   { href: "/kategori/lityum-dugme", label: "Lityum CR" },
   { href: "/kategori/alkalin-dugme", label: "Alkalin AG" },
   { href: "/kategori/ozel-alkalin", label: "Özel Boy" },
+  { href: "/bayilik", label: "Bayilik" },
   { href: "/hakkimizda", label: "Hakkımızda" },
   { href: "/iletisim", label: "İletişim" },
 ];

@@ -14,7 +14,19 @@ Her şey tek komutla kalkar: `docker compose up -d --build`.
 | Portlar | 22 (SSH), 80 ve 443 açık olmalı. Sertifika için 80 şart. |
 | Dosya | Bilgisayarınızdaki `.env.production.local` (mağaza adresi, gizli anahtarlar). Git'te yok, elle kopyalanır. |
 
-Veridyen'in bulut sunucu planlarının ayrıntısını (RAM, işletim sistemi, root erişimi) ben doğrulayamadım; satın almadan önce destekten teyit alın.
+## Veridyen'den sunucu almak
+
+Veridyen sayfalarında (veridyen.com/sunucu/bulut-sunucu ve /pro-bulut-sunucu) gördüklerim:
+
+- Planlar **gnCloud** (Intel Xeon) ve **pnCloud** (AMD EPYC); hepsi NVMe disk, VMware ESXi sanallaştırma.
+- İşletim sistemi listesinde **Ubuntu** var; hangi sürüm olduğu (24.04 ya da 22.04) sayfada yazmıyor.
+- Teslim süresi sipariş sonrası **1-24 saat**.
+- En küçük gnCloud SR-4 (2 çekirdek, 8 GB RAM, 120 GB) sayfada **1.252,55 TL/ay** görünüyor; fiyat "/ay" yazıyor, ancak satın alma bağlantısı yıllık dönemi gösteriyor. Dönem fiyatını sipariş ekranında kontrol edin.
+- Root/SSH erişimi, veri merkezi konumu ve iade koşulları sayfada **yazmıyor**.
+
+Sipariş vermeden destekten (ticket/WhatsApp) şunları yazılı isteyin: "Ubuntu 24.04 kurulu teslim, root + SSH erişimi, genel IPv4,
+80/443/22 portları açık, ilk 7 gün iade". Bu projeye **2 çekirdek / 4 GB RAM** yeter; 8 GB'lık plan fazlasıyla yeterli.
+Bütçe önemliyse Veridyen'in daha küçük NVMe bulut sunucu planı (varsa) ya da başka bir VPS de aynı rehberle çalışır.
 
 ## Adım adım
 

@@ -35,6 +35,7 @@ export function Footer() {
           <h4 className={head}>Kurumsal</h4>
           <ul className={col}>
             <li><Link className={link} href="/hakkimizda">Hakkımızda</Link></li>
+            <li><Link className={link} href="/bayilik">Bayilik ve toptan</Link></li>
             <li><Link className={link} href="/iletisim">İletişim</Link></li>
             <li><Link className={link} href="/sss">Sık Sorulan Sorular</Link></li>
           </ul>

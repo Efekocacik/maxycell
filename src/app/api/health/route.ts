@@ -55,6 +55,7 @@ export async function GET(req: Request) {
       legalInfoComplete: !companyIsPlaceholder,
       orderCookieSecret: Boolean(env.orderCookieSecret),
       membershipStorage: env.membershipWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
+      dealerStorage: env.dealerWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
       catalog,
       // Names and messages only, never values.
       warnings: issues.map((i) => `${i.level === "error" ? "HATA" : "Uyarı"} · ${i.key}: ${i.message}`),
