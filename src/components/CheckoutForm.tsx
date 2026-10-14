@@ -147,7 +147,7 @@ export function CheckoutForm({ available, cardMode = "off", cardSingleLine = fal
         document.close();
         return;
       }
-      if (data.paymentPageUrl) {
+      if (data.paymentPageUrl && /^https?:\/\//i.test(data.paymentPageUrl)) {
         window.location.assign(data.paymentPageUrl);
         return;
       }

@@ -1,10 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+// Orders per phone number / e-mail are limited per hour, so every test brings its own contact details.
+const freshPhone = () => `0555${Math.floor(Math.random() * 9e6 + 1e6)}`;
+const freshEmail = () => `t${Date.now()}${Math.floor(Math.random() * 1e6)}@example.com`;
+
 const fill = async (page: import("@playwright/test").Page) => {
   await page.getByLabel("Ad", { exact: true }).fill("Test");
   await page.getByLabel("Soyad").fill("Müşteri");
-  await page.getByLabel("E-posta").fill("test@example.com");
-  await page.getByLabel("Telefon").fill("05551112233");
+  await page.getByLabel("E-posta").fill(freshEmail());
+  await page.getByLabel("Telefon").fill(freshPhone());
   await page.getByLabel("Açık adres").fill("Deneme Mah. Pil Sok. No:5 D:3");
   await page.getByLabel("İlçe").fill("Çankaya");
   await page.getByLabel("İl", { exact: true }).selectOption("Ankara");
@@ -178,15 +182,16 @@ test.describe("API", () => {
 });
 
 test.describe("order confirmation privacy", () => {
-  const order = {
-    customer: { firstName: "Mahrem", lastName: "Müşteri", email: "mahrem@example.com", phone: "05551112233" },
+  const mahremEmail = "mahrem@example.com";
+  const makeOrder = (phone = freshPhone()) => ({
+    customer: { firstName: "Mahrem", lastName: "Müşteri", email: `${Date.now()}${Math.floor(Math.random() * 1e6)}.${mahremEmail}`, phone },
     address: { line1: "Deneme Mah. Pil Sok. No:5", district: "Çankaya", city: "Ankara" },
     payment: "cod",
     consent: true,
     lines: [{ sku: "MXC-CR2032-6", quantity: 1 }],
-  };
+  });
   // The rate limiter keys on the first x-forwarded-for entry; a private address per test keeps the shared bucket free.
-  const place = (request: import("@playwright/test").APIRequestContext, ip: string) =>
+  const place = (request: import("@playwright/test").APIRequestContext, ip: string, order = makeOrder()) =>
     request.post("/api/orders", { data: order, headers: { "x-forwarded-for": ip } });
 
   test("only the buyer's browser can open the confirmation page", async ({ request, playwright, baseURL }, info) => {
@@ -238,13 +243,14 @@ test.describe("order confirmation privacy", () => {
   });
 
   test("the receipt cookie carries no phone number and is httpOnly", async ({ request }, info) => {
-    const res = await place(request, `10.20.${info.project.name === "mobile" ? 2 : 1}.3`);
+    const order = makeOrder("05551112233");
+    const res = await place(request, `10.20.${info.project.name === "mobile" ? 2 : 1}.3`, order);
     const header = res.headersArray().find((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("mxc_order_"))!.value;
     expect(header.toLowerCase()).toContain("httponly");
     expect(header.toLowerCase()).toContain("path=/siparis");
     const body = header.split("=")[1].split(";")[0].split(".")[0];
     const payload = Buffer.from(body, "base64url").toString();
     expect(payload).not.toContain("05551112233");
-    expect(payload).toContain("mahrem@example.com"); // the confirmation page shows it back to the buyer
+    expect(payload).toContain(order.customer.email); // the confirmation page shows it back to the buyer
   });
 });

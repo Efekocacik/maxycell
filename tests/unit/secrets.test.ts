@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { safeEqual, signToken, verifyToken } from "@/lib/signed";
 import { checkEnv, hasErrors } from "@/lib/envRules";
 
-const SECRET = "unit-test-secret-unit-test-secret-1234";
+const SECRET = "9f3c1ab2e47d58606b7cf4d1a2e9830b5c46d7e18f0a2b3c4d5e6f708192a3b4";
 
 describe("signed tokens (order confirmation cookie)", () => {
   it("round-trips a payload for the id it was minted for", () => {
@@ -52,7 +52,7 @@ describe("environment rules", () => {
   const good = {
     NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr",
     ORDER_COOKIE_SECRET: SECRET,
-    HEALTH_TOKEN: "0123456789abcdef0123",
+    HEALTH_TOKEN: "7a1c9e03b5d24f68a0c3e5719b2d4f60a8c1e3b5d7f92046",
     MEMBERSHIP_WEBHOOK_URL: "https://hooks.example.com/abc",
     COMPANY_LEGAL_NAME: "x", COMPANY_TAX_OFFICE: "x", COMPANY_TAX_NO: "x", COMPANY_ADDRESS: "x", COMPANY_PHONE: "x",
   };

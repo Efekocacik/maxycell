@@ -42,6 +42,11 @@ export const env = {
   simulateCards: read("IYZICO_SIMULATE") === "1" && !liveDeployment,
   simulateDecline: read("IYZICO_SIMULATE_DECLINE") === "1" && !liveDeployment,
 
+  /** Proxies in front of the app that append to X-Forwarded-For (Caddy / Apache / Nginx = 1; Cloudflare + one more = 2). */
+  trustedProxyHops: Math.min(5, Math.max(1, Math.floor(Number(read("TRUSTED_PROXY_HOPS")) || 1))),
+  /** Fuse for the whole shop: orders accepted per hour across all visitors. */
+  orderHourlyCap: Math.max(10, Math.floor(Number(read("ORDER_HOURLY_CAP")) || 200)),
+
   orderCookieSecret: read("ORDER_COOKIE_SECRET"),
   healthToken: read("HEALTH_TOKEN"),
   membershipWebhook: read("MEMBERSHIP_WEBHOOK_URL"),

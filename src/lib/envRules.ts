@@ -18,6 +18,17 @@ const has = (v: string | undefined) => Boolean(v && v.trim());
 /** True for names that must never reach the browser bundle: NEXT_PUBLIC_* values are inlined into client JS. */
 const looksSecret = /(SECRET|TOKEN|PASSWORD|PRIVATE|API_?KEY|CONSUMER_KEY)/i;
 
+/**
+ * A secret that is long enough on paper but guessable in practice: few distinct characters ("aaaa…", "abababab…"),
+ * a keyboard run, or an obvious word. Real secrets come from `openssl rand -hex 32`.
+ */
+export function weakSecret(value: string): boolean {
+  const v = value.trim();
+  if (new Set(v).size < Math.min(10, Math.ceil(v.length / 4))) return true;
+  if (/^(.{1,6})\1+$/.test(v)) return true;
+  return /(password|parola|sifre|şifre|secret|changeme|degistir|example|ornek|test|admin|qwerty|123456|maxycell)/i.test(v);
+}
+
 export interface EnvContext {
   /** Treat the environment as the live site (stricter rules). */
   production: boolean;
@@ -53,11 +64,21 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
     if (live) add("error", "ORDER_COOKIE_SECRET", "Eksik: sipariş onay sayfası çerez imzası için gerekli. `openssl rand -base64 48` ile üretin.");
   } else if (cookieSecret.length < 32) {
     add(live ? "error" : "warn", "ORDER_COOKIE_SECRET", "En az 32 karakter olmalı.");
+  } else if (weakSecret(cookieSecret)) {
+    add(live ? "error" : "warn", "ORDER_COOKIE_SECRET", "Tahmin edilebilir görünüyor (az çeşit karakter, tekrar ya da bilinen sözcük). `openssl rand -hex 32` ile üretin.");
   }
   if (live && !has(e.HEALTH_TOKEN)) {
     add("warn", "HEALTH_TOKEN", "Tanımlı değil: /api/health canlıda yalnızca {ok:true} döner, ayrıntı görmek için bir jeton tanımlayın.");
-  } else if (has(e.HEALTH_TOKEN) && e.HEALTH_TOKEN!.trim().length < 16) {
-    add("warn", "HEALTH_TOKEN", "Çok kısa; en az 16 karakter kullanın.");
+  } else if (has(e.HEALTH_TOKEN) && e.HEALTH_TOKEN!.trim().length < 24) {
+    add("warn", "HEALTH_TOKEN", "Çok kısa; en az 24 karakter kullanın (`openssl rand -hex 24`).");
+  } else if (has(e.HEALTH_TOKEN) && weakSecret(e.HEALTH_TOKEN!)) {
+    add(live ? "error" : "warn", "HEALTH_TOKEN", "Tahmin edilebilir görünüyor; `openssl rand -hex 24` ile üretin.");
+  }
+  if (cookieSecret && has(e.HEALTH_TOKEN) && cookieSecret === e.HEALTH_TOKEN!.trim()) {
+    add("error", "HEALTH_TOKEN", "ORDER_COOKIE_SECRET ile aynı değer: birinin sızması ikisini birden açar. Farklı değerler kullanın.");
+  }
+  for (const [key, max] of [["TRUSTED_PROXY_HOPS", 5], ["ORDER_HOURLY_CAP", 100000]] as const) {
+    if (has(e[key]) && !(Number.isInteger(Number(e[key])) && Number(e[key]) >= 1 && Number(e[key]) <= max)) add("error", key, `1 ile ${max} arasında tam sayı olmalı.`);
   }
 
   // 4. WooCommerce

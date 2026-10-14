@@ -6,7 +6,7 @@ import { companyIsPlaceholder } from "@/data/company";
 import { env, envIssues } from "@/lib/env";
 import { safeEqual } from "@/lib/signed";
 import { SITE_URL } from "@/lib/site";
-import { guardRequest } from "@/lib/security";
+import { clientIpSource, guardRequest } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +57,8 @@ export async function GET(req: Request) {
       membershipStorage: env.membershipWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
       dealerStorage: env.dealerWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
       catalog,
+      // Which header carries the visitor address on this host (rate limits depend on it). "none" = see TRUSTED_PROXY_HOPS in docs/guvenlik.md.
+      network: { clientIpSource: clientIpSource(req), trustedProxyHops: env.trustedProxyHops },
       // Names and messages only, never values.
       warnings: issues.map((i) => `${i.level === "error" ? "HATA" : "Uyarı"} · ${i.key}: ${i.message}`),
     },

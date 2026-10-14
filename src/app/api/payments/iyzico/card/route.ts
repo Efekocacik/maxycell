@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getCatalogBySkus } from "@/lib/catalog";
 import { placeOrder, markOrderPaid, priceOrder, orderMode } from "@/lib/orders";
 import { attachOrderCookie } from "@/lib/orderCookie";
-import { guardRequest, isBot } from "@/lib/security";
+import { clientIp, guardRequest, isBot } from "@/lib/security";
+import { orderAbuse } from "@/lib/orderGuard";
 import { validateCheckout } from "@/lib/validate";
 import { cardMode, initializeThreeDS } from "@/lib/iyzico";
 import { maskPan, validateCard, type CardInput } from "@/lib/card";
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
   const v = validateCheckout(body);
   if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
   if (v.payload.payment !== "card") return NextResponse.json({ error: "Ödeme yöntemi kart olmalı" }, { status: 422 });
+  const abuse = orderAbuse(v.payload.customer);
+  if (abuse) return abuse;
 
   const raw = (body as { card?: Partial<CardInput> }).card ?? {};
   const card: CardInput = {
@@ -66,7 +69,8 @@ export async function POST(req: Request) {
     }
     const { shipping } = priceOrder(lines, v.payload.payment);
     const origin = returnOrigin(req);
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "85.34.78.112";
+    const seen = clientIp(req);
+    const ip = /^\d{1,3}(\.\d{1,3}){3}$|:/.test(seen) ? seen : "85.34.78.112";
     const result = await initializeThreeDS({ order, payload: v.payload, lines, shipping, card, callbackUrl: `${origin}/api/payments/iyzico/3ds-callback`, ip });
     if (result.status !== "success" || !result.threeDSHtmlContent) {
       console.error("[iyzico] 3ds init failed", result.errorMessage, maskPan(card.number));

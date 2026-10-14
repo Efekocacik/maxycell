@@ -6,7 +6,7 @@
 //   npm run env:check -- --file .env.vercel --prod
 //
 // Prints variable NAMES and fixes only, never values. Exit code 1 when something blocks going live.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 const args = process.argv.slice(2);
@@ -28,7 +28,7 @@ function parse(text) {
   return out;
 }
 
-const files = fileArgs.length ? fileArgs : [".env", ".env.local"];
+const files = fileArgs.length ? fileArgs : prod ? ["deploy/production.env", ".env.production.local"] : [".env", ".env.local"];
 const merged = {};
 const used = [];
 for (const f of files) {
@@ -40,6 +40,15 @@ for (const f of files) {
 }
 Object.assign(merged, process.env); // real environment wins, like at runtime
 
+// Files with secrets must be readable by their owner only (other accounts on a shared host could read them otherwise).
+const fileIssues = [];
+if (process.platform !== "win32") {
+  for (const f of used.filter((u) => /(^|\/)\.env(\.[a-z]+)?\.local$|(^|\/)\.env$/.test(u))) {
+    const mode = statSync(resolve(process.cwd(), f)).mode & 0o777;
+    if (mode & 0o077) fileIssues.push({ level: "warn", key: f, message: `Dosya izni ${mode.toString(8)}: diğer kullanıcılar okuyabilir. \`chmod 600 ${f}\` yapın.` });
+  }
+}
+
 let rules;
 try {
   rules = await import(new URL("../src/lib/envRules.ts", import.meta.url));
@@ -47,7 +56,7 @@ try {
   console.error("src/lib/envRules.ts yüklenemedi (Node 22.18+ gerekir):", err.message);
   process.exit(2);
 }
-const issues = rules.checkEnv(merged, { production: prod });
+const issues = [...rules.checkEnv(merged, { production: prod }), ...fileIssues];
 
 const set = (k) => Boolean(merged[k]?.trim());
 const woo = set("WOO_URL") ? (set("WOO_CONSUMER_KEY") && set("WOO_CONSUMER_SECRET") ? "woocommerce (REST anahtarlı)" : "store-api (anahtarsız)") : "local (paketli katalog)";

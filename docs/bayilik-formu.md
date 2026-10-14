@@ -3,7 +3,7 @@
 Başvurular `/api/bayilik` adresine düşer ve iki yere kaydedilir:
 
 1. **Webhook** (`DEALER_WEBHOOK_URL`, boşsa `MEMBERSHIP_WEBHOOK_URL`): başvuru JSON olarak oraya gönderilir. En kolayı Google E-Tablolar.
-2. **Sunucu dosyası** (`DATA_DIR/bayilik.json`): Veridyen Node.js hostingde, Docker/VPS'te kalıcıdır (başvurular kaybolmaz). Vercel'de disk geçicidir, orada webhook şart. Webhook, kalıcılık için değil, **e-posta bildirimi ve tablo** için.
+2. **Sunucu dosyası** (`DATA_DIR/bayilik.jsonl` (her satır bir başvuru)): Veridyen Node.js hostingde, Docker/VPS'te kalıcıdır (başvurular kaybolmaz). Vercel'de disk geçicidir, orada webhook şart. Webhook, kalıcılık için değil, **e-posta bildirimi ve tablo** için.
 
 Webhook ve kalıcı klasör yoksa başvuru platform günlüğüne (log) yazılır; kaybolmaz ama aramak zordur. Forma ek olarak sayfada her zaman
 **WhatsApp, telefon ve e-posta** düğmeleri durur, müşteri doğrudan size yazabilir.

@@ -1,3 +1,5 @@
+import { plain, plainMultiline } from "./text";
+
 /**
  * Dealer (bayilik) applications: the option lists and the validation, shared by the form and the API route.
  * Pure TypeScript, no server-only imports, so it is unit tested and runs on both sides.
@@ -33,7 +35,7 @@ export interface DealerRecord extends Omit<DealerInput, "consent"> {
   source: "bayilik";
 }
 
-const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const clean = plain;
 
 /** Turkish numbers in any common spelling (0532 123 45 67, +90 532…, 532…) → 05321234567. */
 export function normalizePhone(raw: string): string | null {
@@ -53,7 +55,7 @@ export function validateDealer(body: unknown): { ok: true; record: DealerRecord 
     city: clean(b.city, 60),
     business: clean(b.business, 60),
     volume: clean(b.volume, 40),
-    note: typeof b.note === "string" ? b.note.replace(/\r/g, "").trim().slice(0, 800) : "",
+    note: plainMultiline(b.note, 800),
   };
   const errors: DealerErrors = {};
   if (v.name.length < 3 || !v.name.includes(" ")) errors.name = "Ad ve soyadınızı yazın";

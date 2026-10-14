@@ -14,6 +14,7 @@ import { SectionHeading } from "@/components/SectionHeading";
 import { StickyBuyBar } from "@/components/StickyBuyBar";
 import { familyTint } from "@/lib/family";
 import { SITE_URL } from "@/lib/site";
+import { jsonLd as jsonLdString } from "@/lib/jsonld";
 
 export const generateStaticParams = () => products.map((p) => ({ slug: p.slug }));
 
@@ -79,8 +80,8 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
   return (
     <>
       <div className="container-x pb-24 pt-6 sm:pt-10">
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd) }} />
         <nav className="mb-6 flex items-center gap-1.5 text-sm text-muted" aria-label="breadcrumb">
           <Link href="/" className="hover:text-ink">Ana sayfa</Link><ChevronRight size={14} />
           <Link href={`/kategori/${category.slug}`} className="hover:text-ink">{category.shortName}</Link><ChevronRight size={14} />

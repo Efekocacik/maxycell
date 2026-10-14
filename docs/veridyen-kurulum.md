@@ -70,7 +70,7 @@ Sunucu, `runtime` klasöründeki **`.env.production.local`** dosyasını açıl�
 2. Dosyaya sağ tık > **Rename** ile adını `.env.production.local` yapın (başında nokta var, File Manager'da "Show Hidden Files" açık olmalı).
 3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri ve **bayilik başvuruları** burada kalıcı durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi. Kullanıcı adınız dosyadakinden farklıysa `DATA_DIR` satırını düzeltin.
 
-Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
+Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). File Manager'da dosyaya sağ tık > **Change Permissions** ile izni **600** yapın (yalnızca siz okuyup yazın). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
 
 Bayilik başvurularının e-postayla da size gelmesi için `docs/bayilik-formu.md` adımlarını yapıp çıkan adresi bu dosyaya `DEALER_WEBHOOK_URL=...` satırı olarak ekleyin (File Manager'da dosyayı düzenleyin) ve uygulamayı Restart edin.
 
@@ -91,7 +91,7 @@ npm run domain:check          # DNS, HTTPS, kök → www yönlendirmesi, sağlı
 npm run health -- https://www.maxycell.com.tr
 ```
 
-Beklenen: sipariş modu `store-api`, katalogda canlı bağlı ürünler, `orderCookieSecret` tanımlı, simülasyon kapalı.
+Beklenen: `network.clientIpSource` değeri `x-forwarded-for` ya da `x-real-ip` olmalı (hız sınırı ziyaretçi adresine göre çalışır; "none" yazıyorsa `docs/guvenlik.md` "Ziyaretçi adresi" bölümüne bakın). Sipariş modu `store-api`, katalogda canlı bağlı ürünler, `orderCookieSecret` tanımlı, simülasyon kapalı.
 Son olarak sitede bir **kapıda ödeme** test siparişi verin; mağazanın WooCommerce panelinde görünmeli (sonra iptal edin).
 
 ## 8. Güncelleme

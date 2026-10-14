@@ -173,6 +173,24 @@ export const storePayUrl = (orderId: number, orderKey: string) =>
  * server-side, so the customer arrives with an empty store cart and the form fails. Opening the pay page with
  * `add-to-cart` fills it. One URL can add one product; several products need the store snippet (STORE_CART_RESTORE).
  */
+/**
+ * Where a customer may be sent to pay: the shop itself or the payment provider, over https (plain http only for a
+ * local test shop). Anything else the backend answers with is ignored, so a tampered response can't turn the
+ * checkout into an open redirect to a look-alike payment page.
+ */
+export function isTrustedPayUrl(raw: string | undefined, shop = base): raw is string {
+  if (!raw || !shop) return false;
+  try {
+    const url = new URL(raw);
+    const shopHost = new URL(shop);
+    const local = /^(localhost|127\.0\.0\.1)$/.test(shopHost.hostname);
+    if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return false;
+    return url.hostname === shopHost.hostname || /(^|\.)(iyzipay|iyzico)\.com$/.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export const cardNeedsSingleLine = !env.storeCartRestore;
 
 export function withStoreCart(payUrl: string, lines: { product: Product; quantity: number }[]) {
@@ -243,7 +261,7 @@ export async function storeCheckout(payload: CheckoutPayload, lines: { product: 
   }
   // A card order is paid on the store itself: use the gateway's own page, else WooCommerce's pay-for-order page
   // (the order already exists and waits there), so a missing redirect never strands a created order.
-  const payUrl = pr?.redirect_url || (payload.payment === "card" && pr?.payment_status !== "success" ? storePayUrl(result.order_id, result.order_key) : undefined);
+  const payUrl = (isTrustedPayUrl(pr?.redirect_url) ? pr.redirect_url : undefined) || (payload.payment === "card" && pr?.payment_status !== "success" ? storePayUrl(result.order_id, result.order_key) : undefined);
   const redirectUrl = payUrl && payload.payment === "card" ? withStoreCart(payUrl, lines) : payUrl;
   return {
     id: String(result.order_id),

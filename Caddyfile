@@ -1,12 +1,33 @@
 # Caddy: Let's Encrypt sertifikasını kendisi alır ve yeniler. Alan adının A kaydı bu sunucuya
 # işaret ettikten sonra ilk istekte sertifika çıkar (80 ve 443 portları açık olmalı).
 
+{
+	# Yavaş istemci (slowloris) ve büyük başlık saldırılarına karşı sınırlar.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
 maxycell.com.tr {
 	redir https://www.maxycell.com.tr{uri} permanent
 }
 
 www.maxycell.com.tr {
 	encode zstd gzip
-	# Ziyaretçinin gerçek IP'si X-Forwarded-For ile uygulamaya iletilir (hız sınırı için gerekli).
-	reverse_proxy app:3000
+	header -Server
+	# En büyük istek (sipariş formu) birkaç KB; 256 KB üstü reddedilir.
+	request_body {
+		max_size 256KB
+	}
+	# Ziyaretçinin gerçek IP'si X-Forwarded-For ile uygulamaya iletilir (hız sınırı için gerekli). Gelen zinciri
+	# ezip yalnızca Caddy'nin gördüğü adresi yazarız: istemci başlığı taklit edemez.
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Reveal } from "@/components/Reveal";
 import { formatPrice } from "@/lib/format";
 import { COD_FEE, FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from "@/lib/shipping";
+import { jsonLd as jsonLdString } from "@/lib/jsonld";
 
 export const metadata: Metadata = { title: "Sık Sorulan Sorular" };
 
@@ -28,7 +29,7 @@ export default function FaqPage() {
   };
   return (
     <div className="container-x py-14">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
       <p className="label-mono">Destek</p>
       <h1 className="mt-2 text-4xl font-medium tracking-tight sm:text-5xl">Sık sorulan sorular</h1>
       <Reveal stagger={0.06} className="mt-10 max-w-3xl space-y-3">

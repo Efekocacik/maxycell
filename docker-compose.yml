@@ -19,6 +19,12 @@ services:
       - appdata:/data # Privé davet kayıtları; imaj yenilense de silinmez
     expose:
       - "3000"
+    # Uygulama root olmayan kullanıcıyla çalışır; ek olarak yetki yükseltme ve tüm Linux yetenekleri kapatılır.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
 
   caddy:
     image: caddy:2

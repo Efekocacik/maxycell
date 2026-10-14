@@ -5,6 +5,7 @@ import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
 import { orderMode } from "@/lib/orders";
 import { guardRequest, isBot } from "@/lib/security";
+import { orderAbuse } from "@/lib/orderGuard";
 
 export async function POST(req: Request) {
   const blocked = guardRequest(req, { scope: "orders", limit: 12, maxBytes: 24_000 });
@@ -18,6 +19,8 @@ export async function POST(req: Request) {
   if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);
   if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
+  const abuse = orderAbuse(v.payload.customer);
+  if (abuse) return abuse;
   // Card payments go through our own iyzico account when configured; otherwise the remote store's gateway (store-api mode).
   if (v.payload.payment === "card" && orderMode() !== "store-api") {
     return NextResponse.json({ error: "Kart ödemesi /api/payments/iyzico/init üzerinden başlatılır" }, { status: 422 });

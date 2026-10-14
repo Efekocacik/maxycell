@@ -14,6 +14,7 @@ const csp = [
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://*.iyzipay.com https://*.iyzico.com",
+  "manifest-src 'self'",
   "object-src 'none'",
   ...(isProd ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
@@ -26,6 +27,9 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
   { key: "X-DNS-Prefetch-Control", value: "on" },
+  // The site never needs to share a window with, or be read by, another origin.
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
 ];
 
 const nextConfig: NextConfig = {
@@ -52,10 +56,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["iyzipay"],
   images: {
     formats: ["image/avif", "image/webp"],
-    remotePatterns: [
-      { protocol: "https", hostname: "**.maxycell.com.tr" },
-      { protocol: "https", hostname: "**.wp.com" },
-    ],
+    // All product pictures ship with the site; the image optimizer is not allowed to fetch anything from other hosts.
+    remotePatterns: [],
   },
   turbopack: {
     // Pin the workspace root: a stray package-lock.json one level up otherwise confuses root detection.

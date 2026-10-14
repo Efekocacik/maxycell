@@ -14,6 +14,7 @@ import { MainShell } from "@/components/MainShell";
 import { SITE_URL } from "@/lib/site";
 import { INTRO_BOOT } from "@/lib/intro";
 import { company } from "@/data/company";
+import { jsonLd } from "@/lib/jsonld";
 
 const siteUrl = SITE_URL;
 
@@ -78,7 +79,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <MotionProvider>
-          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(orgJsonLd) }} />
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black">
             İçeriğe geç
           </a>
