@@ -68,9 +68,11 @@ Sunucu, `runtime` klasöründeki **`.env.production.local`** dosyasını açıl�
 
 1. `dist/maxycell-ayarlar.env` dosyasını File Manager ile `maxycell/runtime/` klasörüne yükleyin.
 2. Dosyaya sağ tık > **Rename** ile adını `.env.production.local` yapın (başında nokta var, File Manager'da "Show Hidden Files" açık olmalı).
-3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davet kayıtları burada durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi.
+3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri ve **bayilik başvuruları** burada kalıcı durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi. Kullanıcı adınız dosyadakinden farklıysa `DATA_DIR` satırını düzeltin.
 
 Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
+
+Bayilik başvurularının e-postayla da size gelmesi için `docs/bayilik-formu.md` adımlarını yapıp çıkan adresi bu dosyaya `DEALER_WEBHOOK_URL=...` satırı olarak ekleyin (File Manager'da dosyayı düzenleyin) ve uygulamayı Restart edin.
 
 İsterseniz aynı değerleri Node.js uygulaması ekranındaki **Environment variables** bölümüne tek tek de girebilirsiniz (`dist/RUNTIME-ENV.txt`).
 

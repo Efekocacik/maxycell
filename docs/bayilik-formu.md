@@ -3,7 +3,7 @@
 Başvurular `/api/bayilik` adresine düşer ve iki yere kaydedilir:
 
 1. **Webhook** (`DEALER_WEBHOOK_URL`, boşsa `MEMBERSHIP_WEBHOOK_URL`): başvuru JSON olarak oraya gönderilir. En kolayı Google E-Tablolar.
-2. **Sunucu dosyası** (`DATA_DIR/bayilik.json`): kendi sunucunuzda (Docker/VPS) kalıcıdır. Vercel'de disk geçicidir, orada webhook şart.
+2. **Sunucu dosyası** (`DATA_DIR/bayilik.json`): Veridyen Node.js hostingde, Docker/VPS'te kalıcıdır (başvurular kaybolmaz). Vercel'de disk geçicidir, orada webhook şart. Webhook, kalıcılık için değil, **e-posta bildirimi ve tablo** için.
 
 Webhook ve kalıcı klasör yoksa başvuru platform günlüğüne (log) yazılır; kaybolmaz ama aramak zordur. Forma ek olarak sayfada her zaman
 **WhatsApp, telefon ve e-posta** düğmeleri durur, müşteri doğrudan size yazabilir.
@@ -32,7 +32,10 @@ function doPost(e) {
 
 3. **Dağıt > Yeni dağıtım > Web uygulaması**: "Şu kullanıcı olarak çalıştır: Ben", "Erişimi olan: Herkes". Dağıt'a basıp izinleri onaylayın, çıkan
    **Web uygulaması URL'sini** kopyalayın.
-4. Bu adresi `DEALER_WEBHOOK_URL` olarak girin (Vercel ortam değişkeni ya da sunucudaki `.env.production.local`), uygulamayı yeniden başlatın.
+4. Bu adresi `DEALER_WEBHOOK_URL` olarak girin ve uygulamayı yeniden başlatın:
+   - **Veridyen Node.js hosting (cPanel):** File Manager > `maxycell/runtime/.env.production.local` dosyasını düzenleyip `DEALER_WEBHOOK_URL=https://script.google.com/macros/s/.../exec` satırını ekleyin, Node.js ekranında **Restart**. (Bilgisayarınızdaki `.env.production.local` dosyasına da ekleyin ki sonraki paketlerde kaybolmasın.)
+   - Sunucu/Docker: aynı satır `~/maxycell/.env.production.local` içine, sonra `docker compose up -d`.
+   - Vercel: Settings > Environment Variables, ardından Redeploy.
 5. Denemek için sitede formu doldurun: tabloya satır eklenir, e-posta gelir. `npm run health` raporunda `dealerStorage: webhook` görünür.
 
 Adres gizli bir değer gibi saklanır (herkes bu adrese yazabilir). Forma yalnızca site üzerinden gelen istekler kabul edilir ve istek sayısı sınırlıdır.
