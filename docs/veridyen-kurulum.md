@@ -14,13 +14,16 @@ bu sürümü ben deneyemedim; aşağıdaki "Sorun giderme" bölümü olası tak�
 
 Paket önerisi: **Junior.js** (2 GB RAM) yeter, çünkü derleme sunucuda yapılmaz, hazır paket yüklenir.
 
-## 1. Alan adını hostinge bağlayın
+## 1. Alan adını hostinge bağlayın (sertifikadan ÖNCE)
 
-Alan adı Veridyen'de ve nameserver'lar `ns1/ns2.veridyen.com`, yani DNS kayıtlarını hosting kendisi ayarlar.
-Müşteri panelinde `maxycell.com.tr` alan adını hosting paketinin **ana alan adı** olarak tanımlayın. Alan adında Veridyen'in **yapım aşaması sayfası**
-açıksa önce onu kapatın; açıkken `@` ve `www` A kayıtları düzenlenmemelidir.
+Sertifika (AutoSSL) yalnızca alan adı bu hostinge çözümleniyorsa çıkar. Alan adı yeni alındığında Veridyen'in **park** isim sunucularındadır
+(`park1/park2.veridyen.com`) ve park sayfasının IP'sini gösterir; tarayıcıda "sertifika hatası" (`ERR_TLS_CERT_ALTNAME_INVALID`) bu yüzden çıkar.
 
-Kontrol (kayıtlar yayılınca): `npm run domain:check`
+1. cPanel > ana ekranda **Shared IP Address** (Genel Bilgiler) değerini not edin. Karşılama e-postasındaki isim sunucularına da bakın (genelde `ns1/ns2.veridyen.com`).
+2. cPanel > **Domains**: `maxycell.com.tr` ve `www.maxycell.com.tr` bu hostingde tanımlı olmalı (ana alan adı ya da eklenmiş alan adı).
+3. Veridyen müşteri paneli > Alan Adları > `maxycell.com.tr` > **Nameserver**: park yerine hosting isim sunucularını yazın, kaydedin.
+   Alan adında **yapım aşaması (park) sayfası** açıksa kapatın. Yayılma birkaç dakika ile birkaç saat sürer.
+4. Kontrol: `npm run domain:check`. `NS` satırı `ns1/ns2`, `A` satırı hosting IP'si olmalı.
 
 ## 2. Paketi hazırlayın
 
@@ -80,7 +83,7 @@ Sonra uygulamayı **Restart** edin ve https://www.maxycell.com.tr adresini açı
 
 ## 6. SSL ve yönlendirmeler
 
-- cPanel > **SSL/TLS Status** > **Run AutoSSL** (ücretsiz Let's Encrypt). Sertifika çıkınca **Domains** ekranında **Force HTTPS Redirect** açın.
+- cPanel > **SSL/TLS Status**: `maxycell.com.tr` ve `www.maxycell.com.tr` satırlarını işaretleyip **Run AutoSSL** (ücretsiz). Adım 1'deki DNS yayılmadan çalışmaz; "DCV failed" hatası DNS'in henüz yayılmadığı anlamına gelir, birkaç saat sonra tekrar deneyin (AutoSSL günde bir de kendiliğinden dener). Sertifika çıkınca **Domains** ekranında **Force HTTPS Redirect** açın.
 - Kök alan (`maxycell.com.tr`) için cPanel > **Redirects**: `https://www.maxycell.com.tr/` adresine **301** yönlendirme. (Uygulama da kök alan
   isteklerini www'ye yönlendirir, ama istek uygulamaya ulaşırsa.)
 
