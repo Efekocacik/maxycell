@@ -10,8 +10,18 @@ import type { CheckoutPayload, OrderSummary, PaymentMethod, Product, Quote } fro
 import { defaultPostcode, provinceCode } from "@/data/provinces";
 
 const base = env.wooUrl;
-/** Gateway id used on the remote store for "Kredi / Banka Kartı" (the store runs iyzico). */
-export const STORE_CARD_GATEWAY = env.storeCardGateway;
+
+/** Offline gateways; anything else the store lists is its online (card) payment method. */
+const OFFLINE_GATEWAYS = new Set(["cod", "bacs", "cheque"]);
+
+/**
+ * The store's own card gateway, whatever it is called (iyzico, PayTR, Stripe…): the WOO_STORE_CARD_GATEWAY pin when set,
+ * else the first online gateway the store lists. An empty list (store unreachable) means "unknown", not "none".
+ */
+export function storeCardGateway(methods: string[]): string | undefined {
+  if (env.storeCardGateway) return methods.length === 0 || methods.includes(env.storeCardGateway) ? env.storeCardGateway : undefined;
+  return methods.find((m) => !OFFLINE_GATEWAYS.has(m));
+}
 
 export interface StoreCart {
   items: { id: number; quantity: number; name: string }[];
@@ -149,9 +159,13 @@ async function buildCart(lines: { product: Product; quantity: number }[], payloa
   return { session: s, cart };
 }
 
-export function paymentGatewayFor(payment: PaymentMethod) {
-  return payment === "card" ? STORE_CARD_GATEWAY : payment === "bacs" ? "bacs" : "cod";
+export function paymentGatewayFor(payment: PaymentMethod, methods: string[]) {
+  return payment === "card" ? storeCardGateway(methods) : payment === "bacs" ? "bacs" : "cod";
 }
+
+/** WooCommerce's own "pay for this order" page: the fallback when a gateway hands no redirect back through the Store API. */
+export const storePayUrl = (orderId: number, orderKey: string) =>
+  `${base}/checkout/order-pay/${orderId}/?pay_for_order=true&key=${encodeURIComponent(orderKey)}`;
 
 export function quoteFromCart(cart: StoreCart): Quote {
   const unit = cart.totals.currency_minor_unit;
@@ -191,9 +205,9 @@ export async function storePaymentMethods(): Promise<string[]> {
 /** Places the order on the remote store with the customer's address and chosen gateway. */
 export async function storeCheckout(payload: CheckoutPayload, lines: { product: Product; quantity: number }[]): Promise<OrderSummary> {
   const { session, cart } = await buildCart(lines, payload);
-  const gateway = paymentGatewayFor(payload.payment);
-  if (!cart.payment_methods.includes(gateway)) {
-    throw new Error(`Mağaza bu ödeme yöntemini sunmuyor: ${gateway} (mevcut: ${cart.payment_methods.join(", ") || "yok"})`);
+  const gateway = paymentGatewayFor(payload.payment, cart.payment_methods);
+  if (!gateway || !cart.payment_methods.includes(gateway)) {
+    throw new Error(`Mağaza bu ödeme yöntemini sunmuyor: ${payload.payment} (mevcut: ${cart.payment_methods.join(", ") || "yok"})`);
   }
   const quote = quoteFromCart(cart);
   const result = await session.checkout({
@@ -207,10 +221,9 @@ export async function storeCheckout(payload: CheckoutPayload, lines: { product: 
   if (pr?.payment_status === "failure" || pr?.payment_status === "error") {
     throw new Error(`Ödeme başlatılamadı (${pr.payment_status})`);
   }
-  // A card order must hand us the gateway's payment page; without it nothing was collected.
-  if (payload.payment === "card" && !pr?.redirect_url && pr?.payment_status !== "success") {
-    throw new Error("Mağaza kart ödeme sayfası vermedi; sipariş tahsil edilmedi.");
-  }
+  // A card order is paid on the store itself: use the gateway's own page, else WooCommerce's pay-for-order page
+  // (the order already exists and waits there), so a missing redirect never strands a created order.
+  const redirectUrl = pr?.redirect_url || (payload.payment === "card" && pr?.payment_status !== "success" ? storePayUrl(result.order_id, result.order_key) : undefined);
   return {
     id: String(result.order_id),
     number: String(result.order_id),
@@ -222,7 +235,7 @@ export async function storeCheckout(payload: CheckoutPayload, lines: { product: 
     createdAt: new Date().toISOString(),
     source: "store-api",
     orderKey: result.order_key,
-    redirectUrl: pr?.redirect_url || undefined,
+    redirectUrl,
     lines: lines.map((l) => ({ sku: l.product.sku, name: l.product.name, quantity: l.quantity, unitPrice: l.product.price })),
     customer: payload.customer,
     address: payload.address,

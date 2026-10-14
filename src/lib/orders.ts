@@ -113,7 +113,7 @@ export async function getOrder(id: string): Promise<OrderSummary | undefined> {
         number: o.number,
         status: o.status,
         total: Number(o.total),
-        payment: o.payment_method === "bacs" ? "bacs" : o.payment_method === "iyzico" ? "card" : "cod",
+        payment: o.payment_method === "bacs" ? "bacs" : o.payment_method === "cod" ? "cod" : "card",
         createdAt: o.date_created,
         source: "woocommerce",
         lines: o.line_items.map((l) => ({ sku: l.sku, name: l.name, quantity: l.quantity, unitPrice: Number(l.price) })),

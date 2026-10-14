@@ -28,7 +28,8 @@ export const env = {
   wooUrl: read("WOO_URL")?.replace(/\/$/, ""),
   wooKey: read("WOO_CONSUMER_KEY"),
   wooSecret: read("WOO_CONSUMER_SECRET"),
-  storeCardGateway: read("WOO_STORE_CARD_GATEWAY") ?? "iyzico",
+  /** Optional: pin the store's card gateway id. Left empty, the storefront uses whichever online gateway the store lists. */
+  storeCardGateway: read("WOO_STORE_CARD_GATEWAY"),
 
   iyzicoKey: read("IYZICO_API_KEY"),
   iyzicoSecret: read("IYZICO_SECRET_KEY"),
@@ -40,6 +41,8 @@ export const env = {
   orderCookieSecret: read("ORDER_COOKIE_SECRET"),
   healthToken: read("HEALTH_TOKEN"),
   membershipWebhook: read("MEMBERSHIP_WEBHOOK_URL"),
+  /** Dealer applications go here; falls back to the membership webhook so one Google Sheet can serve both. */
+  dealerWebhook: read("DEALER_WEBHOOK_URL") ?? read("MEMBERSHIP_WEBHOOK_URL"),
 
   /**
    * Where local files (Privé requests, local-mode orders) are kept. Point DATA_DIR at a folder OUTSIDE the app

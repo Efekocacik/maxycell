@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CheckoutForm } from "@/components/CheckoutForm";
 import { cardMode } from "@/lib/iyzico";
 import { orderMode } from "@/lib/orders";
-import { storePaymentMethods, STORE_CARD_GATEWAY } from "@/lib/woostore";
+import { storeCardGateway, storePaymentMethods } from "@/lib/woostore";
 
 export const metadata: Metadata = { title: "Ödeme" };
 
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: PageProps<"/odeme">) {
   const own = cardMode(); // onsite | simulate | off
   // When the store's gateway list can't be read (timeout, hiccup) the card option stays open: the order itself is
   // checked against the store's real gateways and answers with a clear message if card isn't offered.
-  const storeCard = mode === "store-api" && (storeMethods.length === 0 || storeMethods.includes(STORE_CARD_GATEWAY));
+  const storeCard = mode === "store-api" && (storeMethods.length === 0 || storeCardGateway(storeMethods) !== undefined);
   const card: "onsite" | "simulate" | "redirect" | "off" = own !== "off" ? own : storeCard ? "redirect" : "off";
   const available = mode === "store-api" && storeMethods.length
     ? { cod: storeMethods.includes("cod"), cod_card: storeMethods.includes("cod"), bacs: storeMethods.includes("bacs"), card: card !== "off" }
