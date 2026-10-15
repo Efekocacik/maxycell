@@ -99,11 +99,13 @@ Son olarak sitede bir **kapıda ödeme** test siparişi verin; mağazanın WooCo
 
 ## 8. Güncelleme
 
-1. Kodu değiştirin, `npm run package:cpanel`.
-2. File Manager'da yalnızca `maxycell/runtime` klasörünü ve `maxycell/app.js`'i silin (ortam değişkenleri ve `DATA_DIR` etkilenmez).
-3. Yeni zip'i yükleyip Extract edin, uygulamayı **Restart** edin.
+Ayar dosyası (`runtime/.env.production.local`) `runtime` klasörünün içinde durur; klasörü silerseniz ayarlar da gider. Bu yüzden:
 
-Geri dönüş: bir önceki zip'i saklayın; aynı adımlarla geri yükleyin.
+1. Bilgisayarda `npm run package:cpanel`.
+2. File Manager → `maxycell/` içinde `runtime` klasörünün adını `runtime-eski` yapın.
+3. Yeni `maxycell-cpanel.zip`'i `maxycell/` içine yükleyin → **Extract** (yeni `runtime` ve `app.js` gelir) → zip'i silin.
+4. `runtime-eski/.env.production.local` dosyasını yeni `runtime/` klasörüne taşıyın (**Move**), izni 600 olsun.
+5. Node.js ekranında **Restart**. Site düzgün açılınca `runtime-eski` klasörünü silin (sorun olursa adını geri `runtime` yapıp Restart edersiniz).
 
 ## Sorun giderme
 
