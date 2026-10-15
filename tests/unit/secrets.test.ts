@@ -50,6 +50,7 @@ describe("signed tokens (order confirmation cookie)", () => {
 
 describe("environment rules", () => {
   const good = {
+    WOO_URL: "https://shop.example",
     NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr",
     ORDER_COOKIE_SECRET: SECRET,
     HEALTH_TOKEN: "7a1c9e03b5d24f68a0c3e5719b2d4f60a8c1e3b5d7f92046",
@@ -110,5 +111,12 @@ describe("environment rules", () => {
   it("never echoes values in its messages", () => {
     const issues = checkEnv({ ...good, ORDER_COOKIE_SECRET: "super-secret-value-that-is-too-short", IYZICO_API_KEY: "TOP-SECRET-KEY" }, { production: true });
     expect(JSON.stringify(issues)).not.toMatch(/super-secret-value|TOP-SECRET-KEY/);
+  });
+});
+
+describe("live site without its store", () => {
+  it("is an error, so a missing settings file is caught by env:check and /api/health", () => {
+    const issues = checkEnv({ NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr" }, { production: true });
+    expect(issues.some((i) => i.level === "error" && i.key === "WOO_URL")).toBe(true);
   });
 });

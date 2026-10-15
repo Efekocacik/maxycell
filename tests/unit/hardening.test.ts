@@ -116,7 +116,7 @@ describe("secret strength", () => {
   });
   it("blocks live configs with weak or shared secrets", () => {
     const strong = "9f3c1ab2e47d58606b7cf4d1a2e9830b5c46d7e18f0a2b3c4d5e6f708192a3b4";
-    const keys = (e: Record<string, string>) => checkEnv({ NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr", ...e }, { production: true }).filter((i) => i.level === "error").map((i) => i.key);
+    const keys = (e: Record<string, string>) => checkEnv({ NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr", WOO_URL: "https://shop.example", ...e }, { production: true }).filter((i) => i.level === "error").map((i) => i.key);
     expect(keys({ ORDER_COOKIE_SECRET: "a".repeat(40) })).toContain("ORDER_COOKIE_SECRET");
     expect(keys({ ORDER_COOKIE_SECRET: strong, HEALTH_TOKEN: strong })).toContain("HEALTH_TOKEN");
     expect(keys({ ORDER_COOKIE_SECRET: strong, HEALTH_TOKEN: "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071" })).toEqual([]);

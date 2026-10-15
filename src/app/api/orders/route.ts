@@ -6,10 +6,16 @@ import { attachOrderCookie } from "@/lib/orderCookie";
 import { orderMode } from "@/lib/orders";
 import { guardRequest, isBot } from "@/lib/security";
 import { orderAbuse } from "@/lib/orderGuard";
+import { env } from "@/lib/env";
 
 export async function POST(req: Request) {
   const blocked = guardRequest(req, { scope: "orders", limit: 12, maxBytes: 24_000 });
   if (blocked) return blocked;
+  // A live site without its store settings would keep orders in a file nobody looks at. Refuse instead, loudly.
+  if (orderMode() === "local" && env.liveDeployment) {
+    console.error("[orders] live site has no store connection (WOO_URL missing): order refused");
+    return NextResponse.json({ error: "Siparişler şu an alınamıyor. Lütfen bizi telefon ya da WhatsApp ile arayın." }, { status: 503 });
+  }
   let body: unknown;
   try {
     body = await req.json();

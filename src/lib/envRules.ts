@@ -94,6 +94,7 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
   if (wooKey && !wooKey.startsWith("ck_")) add("warn", "WOO_CONSUMER_KEY", "ck_ ile başlamalı.");
   if (wooSecret && !wooSecret.startsWith("cs_")) add("warn", "WOO_CONSUMER_SECRET", "cs_ ile başlamalı.");
   if ((wooKey || wooSecret) && !wooUrl) add("error", "WOO_URL", "REST anahtarı var ama WOO_URL yok.");
+  if (live && !wooUrl) add("error", "WOO_URL", "Canlı sitede mağaza adresi yok: fiyat/stok canlı gelmez ve sipariş alınmaz. Ayar dosyası (runtime/.env.production.local) yüklenmemiş olabilir.");
 
   // 5. iyzico
   const izKey = e.IYZICO_API_KEY?.trim();
