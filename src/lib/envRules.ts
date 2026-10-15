@@ -112,6 +112,9 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
       add("error", "WOO_CONSUMER_KEY", "iyzico anahtarı var ama WooCommerce REST anahtarı yok: ödenen siparişler mağazada 'ödendi' olarak işaretlenemez.");
     }
   }
+  if (e.IYZICO_CHECKOUT?.trim() === "onsite") {
+    add("warn", "IYZICO_CHECKOUT", "Kart formu sitede: kart verisi sunucudan geçer (PCI SAQ D). Boş bırakırsanız iyzico'nun güvenli sayfası kullanılır.");
+  }
   if (has(e.IYZICO_SIMULATE) && e.IYZICO_SIMULATE !== "0") {
     add(live ? "error" : "warn", "IYZICO_SIMULATE", "Sahte kart ödemesi açık. Canlıda uygulama bunu yok sayar; yine de değişkeni silin.");
   }

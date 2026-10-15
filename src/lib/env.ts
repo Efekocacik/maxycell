@@ -40,6 +40,8 @@ export const env = {
   iyzicoBaseUrl: read("IYZICO_BASE_URL") ?? "https://sandbox-api.iyzipay.com",
   /** Fake card payments exist for local development and CI only; the live Vercel deployment can never enable them. */
   simulateCards: read("IYZICO_SIMULATE") === "1" && !liveDeployment,
+  /** "onsite" = card form on this site (card data passes through our server). Default: iyzico's hosted payment page. */
+  iyzicoOnsite: read("IYZICO_CHECKOUT") === "onsite",
   simulateDecline: read("IYZICO_SIMULATE_DECLINE") === "1" && !liveDeployment,
 
   /** Proxies in front of the app that append to X-Forwarded-For (Caddy / Apache / Nginx = 1; Cloudflare + one more = 2). */

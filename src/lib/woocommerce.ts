@@ -87,8 +87,9 @@ async function woo<T>(path: string, init: RequestInit = {}, revalidate = 300): P
   return res.json() as Promise<T>;
 }
 
+/** Only the Maxycell range: the shop sells other brands too, and a plain list stops at 100 products. */
 export const fetchWooProducts = () =>
-  woo<WooProduct[]>("/products?per_page=100&status=publish");
+  woo<WooProduct[]>("/products?per_page=100&status=publish&search=maxycell");
 
 interface StoreProduct {
   id: number;

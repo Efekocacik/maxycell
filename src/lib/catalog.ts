@@ -14,8 +14,8 @@ export async function getCatalog(): Promise<Product[]> {
   try {
     const remote = wooConfigured ? await fetchWooProducts() : await fetchStoreProducts();
     const merged = mergeWooIntoCatalog(localProducts, remote);
-    // Store API mode can only order products that exist on the remote store.
-    return wooConfigured ? merged : merged.map((p) => (p.wooId ? p : { ...p, inStock: false }));
+    // Only products that exist on the store can be ordered (an order line must point at a real store product).
+    return merged.map((p) => (p.wooId ? p : { ...p, inStock: false }));
   } catch (err) {
     console.error("[catalog] WooCommerce unavailable, using local data:", (err as Error).message);
     return localProducts;

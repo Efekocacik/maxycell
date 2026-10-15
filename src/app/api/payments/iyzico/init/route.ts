@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCatalogBySkus } from "@/lib/catalog";
-import { placeOrder, priceOrder } from "@/lib/orders";
+import { orderMode, placeOrder, priceOrder } from "@/lib/orders";
 import { initializeCheckoutForm, iyzicoConfigured } from "@/lib/iyzico";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
@@ -11,6 +11,11 @@ import { returnOrigin } from "@/lib/site";
 /** Creates a pending order and returns the iyzico hosted payment page URL. */
 export async function POST(req: Request) {
   if (!iyzicoConfigured) return NextResponse.json({ error: "Kart ile ödeme şu an kapalı." }, { status: 503 });
+  // A paid card order must be marked paid in the store, which needs the REST keys (Store API orders can't be updated).
+  if (orderMode() !== "woocommerce") {
+    console.error("[iyzico] keys are set but WOO_CONSUMER_KEY/SECRET are missing: card payments disabled");
+    return NextResponse.json({ error: "Kart ile ödeme şu an kapalı. Kapıda ödemeyi seçebilirsiniz." }, { status: 503 });
+  }
   const blocked = guardRequest(req, { scope: "iyzico", limit: 12, maxBytes: 24_000 });
   if (blocked) return blocked;
   let body: unknown;
@@ -28,7 +33,10 @@ export async function POST(req: Request) {
 
   const catalog = await getCatalogBySkus(v.payload.lines.map((l) => l.sku));
   const lines = v.payload.lines
-    .map((l) => ({ product: catalog.find((p) => p.sku === l.sku)!, quantity: l.quantity }))
+    .map((l) => {
+      const product = catalog.find((p) => p.sku === l.sku)!;
+      return { product, quantity: product?.maxQuantity ? Math.min(product.maxQuantity, l.quantity) : l.quantity };
+    })
     .filter((l) => l.product && l.product.inStock);
   if (!lines.length) return NextResponse.json({ error: "Sepetteki ürünler bulunamadı" }, { status: 422 });
 

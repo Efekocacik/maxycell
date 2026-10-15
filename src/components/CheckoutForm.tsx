@@ -27,7 +27,7 @@ type Availability = Record<PaymentMethod, boolean>;
 
 type Field = "firstName" | "lastName" | "email" | "phone" | "line1" | "district" | "city" | "postcode" | "note" | "website";
 
-type CardMode = "onsite" | "simulate" | "redirect" | "off";
+type CardMode = "hosted" | "onsite" | "simulate" | "redirect" | "off";
 
 export function CheckoutForm({ available, cardMode = "off", cardSingleLine = false, initialError }: { available: Availability; cardMode?: CardMode; /** Card payment on the store page works for one product line only. */ cardSingleLine?: boolean; initialError?: string }) {
   const router = useRouter();
@@ -120,7 +120,7 @@ export function CheckoutForm({ available, cardMode = "off", cardSingleLine = fal
     }
     setBusy(true);
     try {
-      const endpoint = onsiteCard ? "/api/payments/iyzico/card" : payment === "card" && cardMode === "onsite" ? "/api/payments/iyzico/init" : "/api/orders";
+      const endpoint = onsiteCard ? "/api/payments/iyzico/card" : payment === "card" && cardMode === "hosted" ? "/api/payments/iyzico/init" : "/api/orders";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -240,13 +240,13 @@ export function CheckoutForm({ available, cardMode = "off", cardSingleLine = fal
                 <b className="text-ink">Kartlı ödeme şu an tek çeşit ürünle yapılabiliyor.</b> Sepetinizde {items.length} farklı ürün var. Kapıda ödemeyi seçebilir ya da ürünleri ayrı sipariş verebilirsiniz.
               </p>
             )}
-            {payment === "card" && cardMode === "redirect" && !cardBlocked && (
+            {payment === "card" && (cardMode === "redirect" || cardMode === "hosted") && !cardBlocked && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-6 rounded-2xl bg-surface-2 p-5 sm:p-6" data-testid="card-redirect-note">
                 <CardSecureVisual amount={formatPrice(total)} />
                 <p className="mt-6 flex items-start gap-3 text-sm text-ink-2">
                   <ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue" />
                   <span>
-                    <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür. Ödeme sayfası iş ortağımızın mağazasında açılır; ödeme sonrası sipariş onayınız orada görünür.
+                    <b className="text-ink">iyzico güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. &quot;Güvenli Ödemeye Geç&quot; dediğinizde iyzico&apos;nun ödeme sayfasına yönlendirilirsiniz. Ödeme bankanızda 3D Secure ile onaylanır, taksit seçenekleri orada görünür. {cardMode === "hosted" ? "Ödeme bitince sipariş onayınızla birlikte sitemize dönersiniz." : "Ödeme sayfası iş ortağımızın mağazasında açılır; ödeme sonrası sipariş onayınız orada görünür."}
                   </span>
                 </p>
               </motion.div>

@@ -18,7 +18,7 @@ import { returnOrigin } from "@/lib/site";
  */
 export async function POST(req: Request) {
   const mode = cardMode();
-  if (mode === "off") return NextResponse.json({ error: "Kart ile ödeme bu kanalda kapalı." }, { status: 503 });
+  if (mode !== "onsite" && mode !== "simulate") return NextResponse.json({ error: "Kart ile ödeme bu kanalda kapalı." }, { status: 503 });
   const blocked = guardRequest(req, { scope: "card", limit: 10, maxBytes: 24_000 });
   if (blocked) return blocked;
 

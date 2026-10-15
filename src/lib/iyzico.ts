@@ -41,16 +41,26 @@ export interface ThreeDSPaymentResult {
 
 /**
  * How "Kredi / Banka Kartı" is handled:
- *  - onsite: our iyzico keys → card form on the site, 3D Secure through iyzico
- *  - simulate: no keys but IYZICO_SIMULATE=1 (or non-production) → card form, local validation, order marked paid
+ *  - hosted: our iyzico keys → the customer pays on iyzico's own payment page and comes back to /siparis.
+ *            Card data never reaches this site (default whenever keys are set).
+ *  - onsite: keys + IYZICO_CHECKOUT=onsite → card form on the site, 3D Secure through iyzico (card data passes our server)
+ *  - simulate: no keys but IYZICO_SIMULATE=1 outside the live site → card form, local validation, order marked paid
  *  - redirect: no keys, remote store offers a card gateway → hosted page of the store (decided by the checkout page)
  *  - off: nothing available
  */
-export function cardMode(): "onsite" | "simulate" | "off" {
-  if (iyzicoConfigured) return "onsite";
+export function cardMode(): "hosted" | "onsite" | "simulate" | "off" {
+  if (iyzicoConfigured) return env.iyzicoOnsite ? "onsite" : "hosted";
   // Simulation only when explicitly switched on in a test environment; env.ts refuses it on the live deployment.
   if (env.simulateCards) return "simulate";
   return "off";
+}
+
+/** iyzico wants +90XXXXXXXXXX; the form accepts any common Turkish spelling. Anything else is left out (the field is optional). */
+export function toGsm(phone: string): string | undefined {
+  let d = phone.replace(/\D/g, "");
+  if (d.startsWith("90") && d.length === 12) d = d.slice(2);
+  if (d.startsWith("0") && d.length === 11) d = d.slice(1);
+  return /^[2-5]\d{9}$/.test(d) ? `+90${d}` : undefined;
 }
 
 export interface IyzicoInitResult {
@@ -121,7 +131,7 @@ export function initializeCheckoutForm(opts: {
       id: payload.customer.email,
       name: payload.customer.firstName,
       surname: payload.customer.lastName,
-      gsmNumber: payload.customer.phone,
+      ...(toGsm(payload.customer.phone) ? { gsmNumber: toGsm(payload.customer.phone) } : {}),
       email: payload.customer.email,
       identityNumber: "11111111111",
       registrationAddress: address,
@@ -184,7 +194,7 @@ export function initializeThreeDS(opts: {
       id: payload.customer.email,
       name: payload.customer.firstName,
       surname: payload.customer.lastName,
-      gsmNumber: payload.customer.phone,
+      ...(toGsm(payload.customer.phone) ? { gsmNumber: toGsm(payload.customer.phone) } : {}),
       email: payload.customer.email,
       identityNumber: "11111111111",
       registrationAddress: address,
