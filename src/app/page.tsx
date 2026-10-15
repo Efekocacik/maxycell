@@ -43,7 +43,7 @@ export default async function HomePage() {
       <IntroLoader />
       <ScrollHero />
       <FamilyChapters families={families} />
-      <FeaturedRail products={featured} />
+      <FeaturedRail products={featured} total={products.length} />
       <Manifesto />
       <Stats />
       <TrustPromise sampleAmount={sample ? formatPrice(sample.price) : undefined} sampleCaption={sample ? `${sample.model} · ${sample.packSize}'LI` : undefined} />

@@ -228,6 +228,15 @@ body {
   .reveal-stagger[data-armed="true"][data-visible="true"] > *:nth-child(n+7) { transition-delay: 300ms; }
 }
 
+/* Edge-to-edge rail whose first card lines up with .container-x content (and snaps there). */
+.rail-pad {
+  --pad: 1rem;
+  padding-inline: max(var(--pad), calc((100% - 80rem) / 2 + var(--pad)));
+  scroll-padding-inline: max(var(--pad), calc((100% - 80rem) / 2 + var(--pad)));
+}
+@media (min-width: 640px) { .rail-pad { --pad: 1.5rem; } }
+@media (min-width: 1024px) { .rail-pad { --pad: 2rem; } }
+
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 

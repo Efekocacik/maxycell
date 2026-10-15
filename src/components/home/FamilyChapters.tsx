@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
 import { ArrowRight } from "lucide-react";
 import { formatPrice } from "@/lib/format";
 
@@ -23,7 +23,8 @@ export interface FamilyChapter {
 function useSlice(p: MotionValue<number>, i: number, n: number) {
   const a = i / n;
   const b = (i + 1) / n;
-  const w = 0.06;
+  // A wide cross-fade: the next chapter is already arriving while the current one leaves, so no step feels abrupt.
+  const w = 0.1;
   const inputs = [a, a + w, b - w, b];
   const opacity = useTransform(p, inputs, [i === 0 ? 1 : 0, 1, 1, i === n - 1 ? 1 : 0]);
   const y = useTransform(p, inputs, [i === 0 ? 0 : 36, 0, 0, i === n - 1 ? 0 : -36]);
@@ -36,7 +37,7 @@ function useSlice(p: MotionValue<number>, i: number, n: number) {
 function ChapterText({ f, i, n, p }: { f: FamilyChapter; i: number; n: number; p: MotionValue<number> }) {
   const s = useSlice(p, i, n);
   return (
-    <motion.div style={{ opacity: s.opacity, y: s.y, pointerEvents: s.pointerEvents }} className="col-start-1 row-start-1">
+    <motion.div style={{ opacity: s.opacity, y: s.y, pointerEvents: s.pointerEvents }} className="col-start-1 row-start-1 will-change-[opacity,transform]">
       <p className="label-mono">{String(i + 1).padStart(2, "0")} — {String(n).padStart(2, "0")} · {f.voltage}</p>
       <h2 className="display mt-3 text-[clamp(2.2rem,7vw,6rem)] text-ink sm:mt-4">{f.name}</h2>
       <p className="mt-4 line-clamp-3 max-w-md text-base leading-relaxed text-ink-2 sm:mt-5 sm:line-clamp-none sm:text-lg">{f.description}</p>
@@ -58,7 +59,7 @@ function ChapterText({ f, i, n, p }: { f: FamilyChapter; i: number; n: number; p
 function ChapterImage({ f, i, n, p }: { f: FamilyChapter; i: number; n: number; p: MotionValue<number> }) {
   const s = useSlice(p, i, n);
   return (
-    <motion.div style={{ opacity: s.opacity, y: s.y, rotate: s.rotate, scale: s.scale, pointerEvents: s.pointerEvents }} className="col-start-1 row-start-1 flex items-center justify-center">
+    <motion.div style={{ opacity: s.opacity, y: s.y, rotate: s.rotate, scale: s.scale, pointerEvents: s.pointerEvents }} className="col-start-1 row-start-1 flex items-center justify-center will-change-[opacity,transform]">
       <div className="relative aspect-[4/5] w-[min(21rem,62vw,34svh)] drop-shadow-[0_30px_34px_rgba(12,16,24,0.2)] md:w-[min(21rem,62vw)]">
         <Image src={f.image} alt={`${f.name} ambalajı`} fill sizes="(max-width: 1024px) 62vw, 21rem" className="object-contain" />
       </div>
@@ -74,7 +75,10 @@ export function FamilyChapters({ families }: { families: FamilyChapter[] }) {
   const ref = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const n = families.length;
-  const { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
+  // Mouse wheels move the page in ~100px jumps; following the scroll through a spring turns those jumps into one
+  // continuous glide (trackpads and touch were smooth already and stay just as responsive).
+  const p = useSpring(scrollYProgress, { stiffness: 200, damping: 28, mass: 0.3, restDelta: 0.0005 });
   // Three solid tint layers; the 2nd and 3rd fade in over the previous one (opacity only, compositor-friendly).
   const secondOpacity = useTransform(p, [0.28, 0.4], [0, 1]);
   const thirdOpacity = useTransform(p, [0.62, 0.74], [0, 1]);
@@ -105,10 +109,10 @@ export function FamilyChapters({ families }: { families: FamilyChapter[] }) {
   }
 
   return (
-    <section ref={ref} id="aileler" className="relative h-[420vh] scroll-mt-0" aria-label="Pil aileleri">
+    <section ref={ref} id="aileler" className="relative h-[330vh] scroll-mt-0" aria-label="Pil aileleri">
       <div className="sticky top-0 flex h-svh items-center overflow-hidden pt-[72px]" style={{ backgroundColor: families[0].tint }}>
-        <motion.div aria-hidden style={{ opacity: secondOpacity, backgroundColor: families[1].tint }} className="absolute inset-0" />
-        <motion.div aria-hidden style={{ opacity: thirdOpacity, backgroundColor: families[2].tint }} className="absolute inset-0" />
+        <motion.div aria-hidden style={{ opacity: secondOpacity, backgroundColor: families[1].tint }} className="absolute inset-0 will-change-[opacity]" />
+        <motion.div aria-hidden style={{ opacity: thirdOpacity, backgroundColor: families[2].tint }} className="absolute inset-0 will-change-[opacity]" />
         <div className="container-x relative grid items-center gap-6 md:grid-cols-[1.1fr_0.9fr] md:gap-12">
           <div className="order-2 grid md:order-1">
             {families.map((f, i) => <ChapterText key={f.slug} f={f} i={i} n={n} p={p} />)}

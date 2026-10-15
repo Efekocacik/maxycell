@@ -79,33 +79,67 @@ test.describe("home scenes", () => {
 
     await scrollScene(page, "Pil aileleri", 0.1);
     await expect(heading("Lityum Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
-    expect(await opacity(0)).toBeLessThan(0.1);
+    await expect.poll(() => opacity(0)).toBeLessThan(0.1);
 
+    // the scene follows the scroll through a spring, so values settle a moment after the jump
     await scrollScene(page, "Pil aileleri", 0.5);
     await expect(heading("Alkalin Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
     await expect(heading("Lityum Düğme Piller").locator("xpath=..")).toHaveCSS("opacity", "0");
-    expect(await opacity(0)).toBeGreaterThan(0.9);
-    expect(await opacity(1)).toBeLessThan(0.1);
+    await expect.poll(() => opacity(0)).toBeGreaterThan(0.9);
+    await expect.poll(() => opacity(1)).toBeLessThan(0.1);
 
     await scrollScene(page, "Pil aileleri", 0.92);
     await expect(heading("Özel Boy Alkalin Piller").locator("xpath=..")).toHaveCSS("opacity", "1");
-    expect(await opacity(1)).toBeGreaterThan(0.9);
+    await expect.poll(() => opacity(1)).toBeGreaterThan(0.9);
     await expect(page.getByRole("link", { name: /4 modeli gör/ })).toBeVisible();
   });
 
-  test("featured rail moves sideways with the page scroll (desktop) and links to the products", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === "mobile", "phones use a native snap scroller");
+  test("featured rail: the visitor slides it with the arrows and reaches every product", async ({ page }) => {
     await page.goto("/");
-    const section = page.locator("section[aria-label='Seçilmiş modeller']").filter({ has: page.locator("article") }).and(page.locator(":visible"));
-    const firstCard = section.locator("article").first();
-    await section.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + 40, behavior: "instant" }));
-    await page.waitForTimeout(400);
-    const x0 = (await firstCard.boundingBox())!.x;
-    await section.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + ((el as HTMLElement).offsetHeight - window.innerHeight) * 0.6, behavior: "instant" }));
-    await page.waitForTimeout(500);
-    const x1 = (await firstCard.boundingBox())!.x;
-    expect(x1).toBeLessThan(x0 - 150);
+    const section = page.locator("section[aria-label='Seçilmiş modeller']");
+    const rail = page.getByTestId("featured-rail");
+    await rail.scrollIntoViewIfNeeded();
+    const scrollLeft = () => rail.evaluate((el) => el.scrollLeft);
+    // the page scroll no longer drives it: scrolling the page past it leaves it where it was
+    expect(await scrollLeft()).toBe(0);
+    const next = section.getByRole("button", { name: "Sonraki ürünler" });
+    const prev = section.getByRole("button", { name: "Önceki ürünler" });
+    await expect(prev).toBeDisabled();
+    await next.click();
+    await expect.poll(scrollLeft).toBeGreaterThan(150);
+    await expect(prev).toBeEnabled();
+    for (let i = 0; i < 12 && (await next.isEnabled()); i++) {
+      await next.click();
+      await page.waitForTimeout(350);
+    }
+    await expect(next).toBeDisabled();
+    // the last card ("all models") sits fully inside the rail's visible width: every product has been passed
+    const lastInside = () =>
+      rail.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const last = el.lastElementChild!.getBoundingClientRect();
+        return last.left >= r.left - 1 && last.right <= r.right + 1;
+      });
+    await expect.poll(lastInside).toBe(true);
+    await prev.click();
+    await expect(next).toBeEnabled();
     await expect(section.getByRole("link", { name: "CR2032" }).first()).toHaveAttribute("href", "/urunler/cr2032");
+  });
+
+  test("featured rail can be dragged with the mouse without opening a product", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "touch scrolls natively");
+    await page.goto("/");
+    const rail = page.getByTestId("featured-rail");
+    await rail.scrollIntoViewIfNeeded();
+    const box = (await rail.boundingBox())!;
+    const y = box.y + 120;
+    await page.mouse.move(box.x + box.width * 0.7, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.45, y, { steps: 8 });
+    await page.mouse.move(box.x + box.width * 0.2, y, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
+    await expect(page).toHaveURL(/\/$|\/\?/); // still on the home page
   });
 
   test("manifesto words light up as the paragraph crosses the screen", async ({ page }) => {
