@@ -26,7 +26,17 @@ test.describe("bayilik page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Maxycell");
     await expect(page.getByTestId("dealer-form")).toBeVisible();
     await expect(page.getByText("Ertesi gün kargoda").first()).toBeVisible();
+    // The headline always comes with its condition (stock, weekday, 15:00), the same sentence as everywhere else.
+    await expect(page.getByText("Stoktaki siparişler, hafta içi 15:00'e kadar onaylanınca aynı gün, sonrasında ertesi iş günü kargoya verilir.").first()).toBeVisible();
     expect(await (await request.get("/sitemap.xml")).text()).toContain("/bayilik");
+  });
+
+  test("makes no conformity claim and no unconditional dispatch promise", async ({ page }) => {
+    await page.goto("/bayilik");
+    const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    // CE / RoHS / mercury-free claims stay out until the owner supplies the declarations and test reports (same rule as /hakkimizda).
+    for (const claim of ["RoHS", "CE /", "CE ·", "cıvasız", "en geç ertesi gün"]) expect(text.toLowerCase(), claim).not.toContain(claim.toLowerCase());
+    await expect(page.getByText("Çocuk güvenlikli blister ambalaj.")).toBeVisible();
   });
 
   test("shows what is missing, then accepts a complete application", async ({ page }) => {

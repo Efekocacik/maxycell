@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clientIp, globalLimited, rateLimited } from "@/lib/security";
 import { plain, plainMultiline, sheetSafe, sheetSafeRecord } from "@/lib/text";
-import { mergeLines, safeOrderId, validateCheckout } from "@/lib/validate";
+import { mergeLines, safeOrderId, toGsm, validateCheckout } from "@/lib/validate";
 import { validateDealer, DEALER_BUSINESS, DEALER_VOLUME } from "@/lib/dealer";
 import { jsonLd } from "@/lib/jsonld";
 import { checkEnv, weakSecret } from "@/lib/envRules";
@@ -60,6 +60,23 @@ describe("checkout input", () => {
   it("accepts a normal order", () => {
     expect(validateCheckout(base).ok).toBe(true);
   });
+  it("requires a Turkish mobile number for card payments only", () => {
+    const landline = { ...base.customer, phone: "0264 123 45 67" };
+    expect(validateCheckout({ ...base, customer: landline }).ok).toBe(true); // cash on delivery: any phone will do
+    const card = validateCheckout({ ...base, payment: "card", customer: landline });
+    expect(card.ok).toBe(false);
+    if (!card.ok) expect(card.errors.phone).toMatch(/cep telefonu/);
+    expect(validateCheckout({ ...base, payment: "card" }).ok).toBe(true);
+    expect(toGsm("+90 532 123 45 67")).toBe("+905321234567");
+    expect(toGsm("0264 123 45 67")).toBeUndefined();
+  });
+  it("rejects e-mail addresses iyzico would refuse (over 100 characters) instead of cutting them", () => {
+    const long = `${"a".repeat(95)}@example.com`;
+    const r = validateCheckout({ ...base, customer: { ...base.customer, email: long } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.email).toMatch(/100/);
+    expect(validateCheckout({ ...base, customer: { ...base.customer, email: `${"a".repeat(80)}@example.com` } }).ok).toBe(true);
+  });
   it("requires a real province and a 5-digit postcode", () => {
     const bad = validateCheckout({ ...base, address: { ...base.address, city: "Atlantis", postcode: "12" } });
     expect(bad.ok).toBe(false);
@@ -116,7 +133,8 @@ describe("secret strength", () => {
   });
   it("blocks live configs with weak or shared secrets", () => {
     const strong = "9f3c1ab2e47d58606b7cf4d1a2e9830b5c46d7e18f0a2b3c4d5e6f708192a3b4";
-    const keys = (e: Record<string, string>) => checkEnv({ NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr", WOO_URL: "https://shop.example", ...e }, { production: true }).filter((i) => i.level === "error").map((i) => i.key);
+    const company = { COMPANY_LEGAL_NAME: "x", COMPANY_TAX_OFFICE: "x", COMPANY_TAX_NO: "x", COMPANY_MERSIS: "x", COMPANY_ADDRESS: "x", COMPANY_EMAIL: "info@example.com", COMPANY_PHONE: "x" };
+    const keys = (e: Record<string, string>) => checkEnv({ NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr", WOO_URL: "https://shop.example", ...company, ...e }, { production: true }).filter((i) => i.level === "error").map((i) => i.key);
     expect(keys({ ORDER_COOKIE_SECRET: "a".repeat(40) })).toContain("ORDER_COOKIE_SECRET");
     expect(keys({ ORDER_COOKIE_SECRET: strong, HEALTH_TOKEN: strong })).toContain("HEALTH_TOKEN");
     expect(keys({ ORDER_COOKIE_SECRET: strong, HEALTH_TOKEN: "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071" })).toEqual([]);

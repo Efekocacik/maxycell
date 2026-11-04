@@ -11,12 +11,15 @@ import { QuantityStepper } from "./QuantityStepper";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { useHydrated } from "@/lib/useHydrated";
 import { DeliveryNote } from "@/components/DeliveryTruck";
+import { UnavailableNotice } from "@/components/UnavailableNotice";
+import { lineNote } from "@/lib/availability";
 
 export function CartPage() {
-  const { items, setQuantity, remove, clear } = useCart();
+  const { items, setQuantity, remove, clear, unavailable } = useCart();
   const subtotal = useCart(selectSubtotal);
   const hydrated = useHydrated();
   const shipping = shippingFor(subtotal);
+  const flag = new Map(unavailable.map((u) => [u.sku, u]));
 
   if (!hydrated) {
     return (
@@ -40,6 +43,8 @@ export function CartPage() {
           <Link href="/urunler" className="btn btn-primary mt-6">Ürünlere git <ArrowRight size={18} /></Link>
         </motion.div>
       ) : (
+        <>
+        <UnavailableNotice className="mt-8" />
         <div className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
           <div className="card divide-y divide-line">
             <AnimatePresence initial={false} mode="popLayout">
@@ -60,6 +65,7 @@ export function CartPage() {
                       <div>
                         <Link href={`/urunler/${i.product.slug}`} className="font-bold hover:text-blue-glow">{i.product.model} · {i.product.packSize}&apos;li</Link>
                         <p className="text-sm text-muted">{i.product.chemistry} {i.product.voltage} · {formatPrice(i.product.price)} / paket</p>
+                        {flag.get(i.product.sku) && <p className="mt-1 text-sm font-semibold text-red">{lineNote(flag.get(i.product.sku)!)}</p>}
                       </div>
                       <button type="button" onClick={() => remove(i.product.sku)} className="-mr-2 -mt-2 grid h-11 w-11 place-items-center text-muted transition-colors hover:text-red" aria-label={`${i.product.model} kaldır`}><Trash2 size={18} /></button>
                     </div>
@@ -85,11 +91,18 @@ export function CartPage() {
               {shipping > 0 && FREE_SHIPPING_THRESHOLD > 0 && <p className="text-xs text-muted">{formatPrice(FREE_SHIPPING_THRESHOLD - subtotal)} daha ekleyin, kargo ücretsiz olsun.</p>}
               <div className="flex justify-between border-t border-line pt-3 text-base"><dt className="font-semibold">Toplam</dt><dd className="text-xl font-bold tabular-nums"><AnimatedNumber value={subtotal + shipping} /></dd></div>
             </dl>
+            <p className="mt-2 text-right text-xs text-muted">Ürün fiyatlarına KDV dahildir.</p>
             <DeliveryNote className="mt-5" />
-            <Link href="/odeme" className="btn btn-primary btn-pulse mt-4 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></Link>
+            {unavailable.length > 0 ? (
+              <button type="button" disabled className="btn btn-primary mt-4 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></button>
+            ) : (
+              <Link href="/odeme" className="btn btn-primary btn-pulse mt-4 w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></Link>
+            )}
+            {unavailable.length > 0 && <p className="mt-2 text-center text-xs text-muted">Önce sepeti güncelleyin.</p>}
             <p className="mt-3 text-center text-xs text-muted">Kargo ve ek ücretler ödeme adımında kesinleşir.</p>
           </aside>
         </div>
+        </>
       )}
     </div>
   );

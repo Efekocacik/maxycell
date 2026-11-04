@@ -63,7 +63,7 @@ export function AddToCartButton({ product, quantity = 1, size = "lg", className 
           transition={{ duration: duration.micro }}
           className="inline-flex items-center gap-2"
         >
-          {!product.inStock ? "Stokta yok" : done ? <><Check size={18} /> Eklendi</> : <><ShoppingBag size={size === "sm" ? 16 : 18} /> Sepete Ekle</>}
+          {!product.inStock ? (product.comingSoon ? "Yakında" : "Stokta yok") : done ? <><Check size={18} /> Eklendi</> : <><ShoppingBag size={size === "sm" ? 16 : 18} /> Sepete Ekle</>}
         </motion.span>
       </AnimatePresence>
     </motion.button>

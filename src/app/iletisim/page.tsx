@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Mail, MessageCircle, Phone } from "lucide-react";
 import { Reveal } from "@/components/Reveal";
 import { company } from "@/data/company";
+import { SellerIdentity } from "@/components/SellerIdentity";
 
 export const metadata: Metadata = { title: "İletişim", description: "Maxycell satış, bayilik ve destek iletişim kanalları." };
 
@@ -18,7 +19,7 @@ export default function ContactPage() {
     <div className="container-x py-14 sm:py-20">
       <p className="label-mono">İletişim</p>
       <h1 className="mt-3 text-4xl font-medium tracking-tight sm:text-5xl">Bize ulaşın</h1>
-      <p className="mt-3 max-w-xl text-muted">Sipariş, toptan fiyat listesi ve bayilik için aşağıdaki kanallardan yazın; iş günlerinde 2 saat içinde dönüş yapıyoruz.</p>
+      <p className="mt-3 max-w-xl text-muted">Sipariş, toptan fiyat listesi ve bayilik için aşağıdaki kanallardan yazın; iş günlerinde en kısa sürede dönüş yapıyoruz.</p>
       <Reveal stagger className="mt-10 grid gap-4 md:grid-cols-3">
         {channels.map(({ Icon, t, d, v, href }) => (
           <a key={t} href={href} className="card group p-6 transition-colors hover:border-ink">
@@ -29,9 +30,7 @@ export default function ContactPage() {
           </a>
         ))}
       </Reveal>
-      <address className="mt-10 max-w-xl text-sm not-italic leading-relaxed text-muted">
-        {company.legalName}<br />{company.address}
-      </address>
+      <SellerIdentity title="Satıcı bilgileri" className="mt-10 max-w-xl" />
     </div>
   );
 }

@@ -170,6 +170,10 @@ test.describe("home scenes", () => {
     await page.goto("/#prive");
     await page.getByLabel("Ad Soyad").fill("Test Üye");
     await page.getByLabel("E-posta").fill("prive-test@example.com");
+    // The commercial-message consent is its own tick-box: without it nothing is sent.
+    await page.getByRole("button", { name: "Davet İste" }).click();
+    await expect(page.locator("#prive").getByRole("alert")).toContainText("ticari elektronik ileti onayını");
+    await page.getByLabel(/ticari elektronik iletiler/).check();
     await page.getByRole("button", { name: "Davet İste" }).click();
     await expect(page.getByText("Davetiniz alındı.")).toBeVisible();
   });
@@ -227,9 +231,14 @@ test.describe("security baseline", () => {
     const ip = (n: number) => `203.0.113.${testInfo.project.name === "mobile" ? 100 + n : n}`;
     const bad = await request.post("/api/membership", { data: { email: "nope" }, headers: { "x-forwarded-for": ip(1) } });
     expect(bad.status()).toBe(422);
+    // A valid e-mail without the explicit consent is refused too (consent must be exactly true).
+    for (const consent of [undefined, false, "true", 1]) {
+      const noConsent = await request.post("/api/membership", { data: { email: "ok@example.com", consent }, headers: { "x-forwarded-for": ip(3) } });
+      expect(noConsent.status()).toBe(422);
+    }
     let last = 0;
     for (let i = 0; i < 7; i++) {
-      const r = await request.post("/api/membership", { data: { email: `rl${i}@example.com` }, headers: { "x-forwarded-for": ip(2) } });
+      const r = await request.post("/api/membership", { data: { email: `rl${i}@example.com`, consent: true }, headers: { "x-forwarded-for": ip(2) } });
       last = r.status();
     }
     expect(last).toBe(429);
@@ -320,7 +329,7 @@ test.describe("closing panels", () => {
       .toBeGreaterThan(800);
 
     const footer = page.getByRole("contentinfo");
-    for (const name of ["Mesafeli Satış Sözleşmesi", "Gizlilik ve KVKK", "İade ve İptal", "Teslimat", "Hakkımızda", "İletişim", "Sık Sorulan Sorular", "Tüm ürünler"]) {
+    for (const name of ["Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi", "Gizlilik ve KVKK", "İade ve İptal", "Teslimat", "Hakkımızda", "İletişim", "Sık Sorulan Sorular", "Tüm ürünler"]) {
       await expect(footer.getByRole("link", { name, exact: true })).toBeVisible();
     }
     await footer.getByRole("button", { name: /Başa dön/ }).click();

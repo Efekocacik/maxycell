@@ -12,6 +12,11 @@ import { formatPrice } from "@/lib/format";
 import { ShopCta } from "@/components/home/ShopCta";
 import { Membership } from "@/components/home/Membership";
 import { DealerBand } from "@/components/home/DealerBand";
+import { company, isRealValue } from "@/data/company";
+
+// Prices, stock and the model count come from the store. Without this the page was a one-year static copy: it kept
+// selling models that had sold out. Rebuilt at most every 5 minutes (also when the build had no store connection).
+export const revalidate = 300;
 
 /** Hero image of each family chapter. */
 const FAMILY_IMAGE = { "lityum-dugme": "cr2450", "alkalin-dugme": "ag10", "ozel-alkalin": "4lr44" } as const;
@@ -30,12 +35,14 @@ export default async function HomePage() {
       image: `/products/${FAMILY_IMAGE[c.slug]}/front-cut-lg.webp`,
       tint: familyTint[c.slug].hex,
       count: inFamily.length,
-      from: Math.min(...inFamily.map((p) => p.price)),
+      // Models without a store product carry placeholder prices: they must not set the "from" price.
+      from: Math.min(...(inFamily.some((p) => !p.comingSoon) ? inFamily.filter((p) => !p.comingSoon) : inFamily).map((p) => p.price)),
       models: inFamily.map((p) => ({ slug: p.slug, model: p.model })),
     };
   });
 
-  const featured = products.filter((p) => p.featured).slice(0, 8);
+  // The rail shows models that exist in the store; FeaturedRail puts the ones in stock first.
+  const featured = products.filter((p) => p.featured && !p.comingSoon).slice(0, 8);
   const sample = products.find((p) => p.slug === "cr2032");
 
   return (
@@ -49,7 +56,7 @@ export default async function HomePage() {
       <TrustPromise sampleAmount={sample ? formatPrice(sample.price) : undefined} sampleCaption={sample ? `${sample.model} · ${sample.packSize}'LI` : undefined} />
       <ShopCta />
       <DealerBand />
-      <Membership />
+      <Membership optOutEmail={isRealValue(company.email) ? company.email : undefined} />
     </>
   );
 }

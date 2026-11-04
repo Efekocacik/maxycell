@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   description: "Maxycell lityum CR, alkalin AG ve özel boy pillerin tamamı. Pil koduna göre arayın, kapıda ödeyin.",
 };
 
+// Stock and prices come from the store: rebuild at most every 5 minutes (also when the build had no store connection).
+export const revalidate = 300;
+
 export default async function ProductsPage() {
   const products = await getCatalog();
   return (

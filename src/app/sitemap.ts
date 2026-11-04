@@ -1,12 +1,17 @@
 import type { MetadataRoute } from "next";
-import { products } from "@/data/products";
 import { categories } from "@/data/categories";
+import { getCatalog } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/site";
 
 const base = SITE_URL;
 
-export default function sitemap(): MetadataRoute.Sitemap {
+// Follows the store: a model drops out of (or joins) the list within 5 minutes, also when the build had no store connection.
+export const revalidate = 300;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
+  // Models the store does not sell yet have a page (so old links work) but no place in the sitemap.
+  const products = (await getCatalog()).filter((p) => !p.comingSoon);
   const pages: MetadataRoute.Sitemap = [
     { url: base, priority: 1 },
     { url: `${base}/urunler`, priority: 0.9 },

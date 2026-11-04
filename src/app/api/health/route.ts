@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cardMode, iyzicoConfigured } from "@/lib/iyzico";
 import { orderMode } from "@/lib/orders";
-import { getCatalog } from "@/lib/catalog";
+import { getCatalogReport } from "@/lib/catalog";
 import { companyIsPlaceholder } from "@/data/company";
 import { env, envIssues } from "@/lib/env";
 import { safeEqual } from "@/lib/signed";
@@ -34,10 +34,12 @@ export async function GET(req: Request) {
   const authorized = env.healthToken ? safeEqual(presentedToken(req), env.healthToken) : !env.production;
   if (!authorized) return NextResponse.json({ ok: true }, { headers: noStore });
 
-  let catalog: { count: number; live: number } | { error: string };
+  let catalog: { count: number; live: number; inStock: number; source: string; unboundSkus: string[]; unmatchedStoreProducts: { id: number; name: string; inStock: boolean }[] } | { error: string };
   try {
-    const products = await getCatalog();
-    catalog = { count: products.length, live: products.filter((p) => p.wooId).length };
+    // `live` = models bound to a store product (sold out or not), `inStock` = what a customer can buy right now,
+    // `unboundSkus` = models shown as "Yakında", `unmatchedStoreProducts` = store products no model claimed.
+    const r = await getCatalogReport();
+    catalog = { count: r.total, live: r.bound, inStock: r.inStock, source: r.source, unboundSkus: r.unboundSkus, unmatchedStoreProducts: r.unmatchedStoreProducts.slice(0, 20) };
   } catch (err) {
     catalog = { error: (err as Error).message.slice(0, 120) };
   }
@@ -50,7 +52,16 @@ export async function GET(req: Request) {
       siteUrl: SITE_URL,
       orders: orderMode(),
       card: cardMode(),
-      iyzico: { configured: iyzicoConfigured, environment: iyzicoConfigured ? (prodHost ? "production" : "sandbox") : null },
+      iyzico: {
+        configured: iyzicoConfigured,
+        environment: iyzicoConfigured ? (prodHost ? "production" : "sandbox") : null,
+        // Test keys were supplied on the live site and are being ignored (card stays off); the reason is also in `warnings`.
+        sandboxBlocked: env.iyzicoSandboxBlocked,
+        // Test keys are active on the live site by explicit opt-in: every card order is held, nothing may ship.
+        sandboxOnLive: env.iyzicoSandboxOnLive,
+      },
+      // Whether the cron endpoint exists (404 without a token); a yes/no only, never the token.
+      reconcile: { tokenConfigured: Boolean(env.reconcileToken) },
       simulation: env.simulateCards,
       legalInfoComplete: !companyIsPlaceholder,
       orderCookieSecret: Boolean(env.orderCookieSecret),

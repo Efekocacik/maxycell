@@ -22,6 +22,8 @@ RUN cp deploy/production.env .env.production
 # Gizli derleme değerleri (mağaza adresi, şirket bilgileri): .env.production.local dosyası, imaja kalıcı girmez.
 RUN --mount=type=secret,id=prodenv,target=/app/.env.production.local \
     npm run build
+# Next's file tracer copies only part of the iyzico SDK into the standalone output; add the complete tree and prove it loads.
+RUN node --input-type=module -e "import('./scripts/iyzipay-bundle.mjs').then(async (m) => { m.installIyzipayTree('.next/standalone/node_modules'); console.log(m.smokeIyzipay('.next/standalone')); })"
 
 FROM node:24-bookworm-slim AS run
 WORKDIR /app

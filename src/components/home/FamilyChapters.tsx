@@ -2,7 +2,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
+import { motion, useMotionValueEvent, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { ArrowRight } from "lucide-react";
 import { formatPrice } from "@/lib/format";
 
@@ -73,7 +74,7 @@ function ChapterImage({ f, i, n, p }: { f: FamilyChapter; i: number; n: number; 
  */
 export function FamilyChapters({ families }: { families: FamilyChapter[] }) {
   const ref = useRef<HTMLElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   const n = families.length;
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   // Mouse wheels move the page in ~100px jumps; following the scroll through a spring turns those jumps into one

@@ -46,6 +46,11 @@ export interface Product {
   maxQuantity?: number;
   /** WooCommerce product id, filled when the storefront is bound to a store. */
   wooId?: number;
+  /**
+   * Set by getCatalog() only when the store answered and has no product for this model: shown as "Yakında",
+   * without price, offer or search indexing. Never set when the catalog fell back to the bundled data.
+   */
+  comingSoon?: boolean;
 }
 
 export interface CartLine {

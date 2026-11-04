@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
-import { retrieveCheckoutForm } from "@/lib/iyzico";
-import { markOrderPaid, markOrderFailed, paymentCoversOrder } from "@/lib/orders";
+import { settleFromToken, settlementRedirect } from "@/lib/settle";
 import { returnOrigin } from "@/lib/site";
 import { guardRequest } from "@/lib/security";
-import { safeOrderId } from "@/lib/validate";
 
 /** iyzico redirects the customer here with a form POST containing `token`. */
 export async function POST(req: Request) {
@@ -11,26 +9,21 @@ export async function POST(req: Request) {
   // The provider posts from its own origin, so only size and rate are checked here.
   const blocked = guardRequest(req, { scope: "iyzico-callback", limit: 60, maxBytes: 20_000, crossSite: true });
   if (blocked) return blocked;
-  const form = await req.formData();
-  const token = String(form.get("token") ?? "");
-  if (!token) return NextResponse.redirect(`${origin}/odeme?hata=token`, 303);
+
+  let token = "";
+  try {
+    token = String((await req.formData()).get("token") ?? "");
+  } catch {
+    // A body that isn't a form (probes, broken clients) is just "no token".
+  }
+  if (!token || token.length > 200) return NextResponse.redirect(`${origin}/odeme?hata=token`, 303);
 
   try {
-    const result = await retrieveCheckoutForm(token);
-    const orderId = safeOrderId(result.basketId ?? result.conversationId);
-    if (result.status === "success" && result.paymentStatus === "SUCCESS" && orderId) {
-      if (!(await paymentCoversOrder(orderId, result))) {
-        console.error("[iyzico] payment does not match order", orderId);
-        return NextResponse.redirect(`${origin}/odeme?hata=odeme`, 303);
-      }
-      await markOrderPaid(orderId, result.paymentId ?? token);
-      return NextResponse.redirect(`${origin}/siparis/${encodeURIComponent(orderId)}?odeme=basarili`, 303);
-    }
-    if (orderId) await markOrderFailed(orderId, result.errorMessage ?? "payment failed");
-    return NextResponse.redirect(`${origin}/odeme?hata=odeme&siparis=${encodeURIComponent(orderId)}`, 303);
+    return await settlementRedirect(origin, await settleFromToken(token));
   } catch (err) {
+    // Not an iyzico verdict: whether the customer was charged is unknown, so don't say the card failed.
     console.error("[iyzico] callback failed", err);
-    return NextResponse.redirect(`${origin}/odeme?hata=odeme`, 303);
+    return NextResponse.redirect(`${origin}/odeme?hata=dogrulanamadi`, 303);
   }
 }
 

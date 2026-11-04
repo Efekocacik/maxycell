@@ -1,7 +1,9 @@
 # Kartlı ödeme (mağaza ödeme sayfası) ve fiyat
 
-Kartlı ödeme, ödeme altyapısı ortağımızın mağazasında (WooCommerce + iyzico eklentisi) alınır. Müşteri siteden sipariş verir,
-ardından mağazanın ödeme sayfasına yönlenir, 3D Secure ile öder. Kapıda ödeme ve havale doğrudan bu sitede tamamlanır.
+Bu belge **mağaza yönlendirmesi** modunu anlatır: kendi iyzico anahtarlarınız sitede tanımlı değilken kartlı ödeme, WooCommerce mağazasının
+(iyzico eklentili) ödeme sayfasında alınır. Müşteri siteden sipariş verir, ardından mağazanın ödeme sayfasına yönlenir, 3D Secure ile öder.
+Kapıda ödeme ve havale doğrudan bu sitede tamamlanır. Anahtarlar girilince site `hosted` moda geçer ve bu belgedeki sınırlar kalkar:
+[kart-odeme.md](kart-odeme.md). Hangi modda olduğunuzu `npm run health` raporundaki `card` alanı söyler.
 
 ## Bilinmesi gereken iki şey
 
@@ -44,10 +46,11 @@ add_action( 'template_redirect', function () {
 } );
 ```
 
-Sonra sitenin ayar dosyasına `STORE_CART_RESTORE=1` ekleyip yeniden derleyin. **Bu kodu ben mağazada çalıştıramadım**; ekledikten sonra sepette iki çeşit ürünle kartlı bir test siparişi verip ödeme formunun
+Sonra hostingdeki `maxycell/runtime/.env.production.local` dosyasına (ve bilgisayarınızdaki `.env.production.local` dosyasına, yeni paketlerde kaybolmasın) `STORE_CART_RESTORE=1` satırını ekleyip uygulamayı **Restart** edin; yeniden derleme gerekmez, değişken çalışırken okunur. **Bu kodu ben mağazada çalıştıramadım**; ekledikten sonra sepette iki çeşit ürünle kartlı bir test siparişi verip ödeme formunun
 açıldığını ve tutarın doğru olduğunu kontrol edin, olmuyorsa `STORE_CART_RESTORE` değerini boş bırakın (site tek çeşit sınırına döner).
 
 ## Test siparişleri
 
 Kartlı ödeme akışı denenirken mağazada "Ödeme bekliyor" durumunda siparişler kalır (adlarında `TEST SIPARISI-IPTAL` yazar). WooCommerce → Siparişler'den
-bunları **İptal edildi** yapın. Ödeme alınmadığı için iade gerekmez.
+bunları **İptal edildi** yapın. Ödeme alınmadığı için iade gerekmez. Test sırasında kartınızdan gerçekten çekim yaptıysanız iadeyi önce
+iyzico panelinden yapın, ardından mağazada siparişi **İade edildi** / **İptal edildi** yapın (WooCommerce'in "İade" düğmesini kullanmayın); ayrıntı: [kart-odeme.md](kart-odeme.md).

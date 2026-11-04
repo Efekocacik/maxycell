@@ -13,8 +13,9 @@ import { ViewTransitions } from "@/components/ViewTransitions";
 import { MainShell } from "@/components/MainShell";
 import { SITE_URL } from "@/lib/site";
 import { INTRO_BOOT } from "@/lib/intro";
-import { company } from "@/data/company";
+import { company, isRealValue } from "@/data/company";
 import { jsonLd } from "@/lib/jsonld";
+import { DISPATCH_SHORT } from "@/lib/shipping";
 
 const siteUrl = SITE_URL;
 
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
     template: "%s · Maxycell",
   },
   description:
-    "Maxycell New York; CR lityum düğme piller, AG alkalin düğme piller ve 23A, 27A, 4LR44, LR1 özel boy alkalin piller. Kapıda ödeme, ertesi gün kargo.",
+    `Maxycell New York; CR lityum düğme piller, AG alkalin düğme piller ve 23A, 27A, 4LR44, LR1 özel boy alkalin piller. Kapıda ödeme. ${DISPATCH_SHORT}.`,
   keywords: ["düğme pil", "CR2032", "AG13", "LR44", "23A pil", "lityum pil", "alkalin pil", "maxycell"],
   applicationName: "Maxycell",
   // Every page names itself as its canonical address (resolved against metadataBase), so www and any tracking
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
     locale: "tr_TR",
     siteName: "Maxycell",
     title: "Maxycell · Uzun Ömürlü Düğme Piller",
-    description: "Lityum ve alkalin düğme pillerde New York tasarımı, Türkiye'de kapıda ödeme, ertesi gün kargo.",
+    description: `Lityum ve alkalin düğme pillerde New York tasarımı, Türkiye'de kapıda ödeme. ${DISPATCH_SHORT}.`,
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Maxycell lityum ve alkalin düğme piller" }],
   },
   twitter: { card: "summary_large_image", title: "Maxycell · Uzun Ömürlü Düğme Piller", images: ["/og-image.png"] },
@@ -45,7 +46,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
 };
 
-/** Who the site is, for search engines: the organisation and the website. Real contact details only. */
+/** Who the site is, for search engines: the organisation and the website. Real company details only: placeholders are skipped. */
 const orgJsonLd = {
   "@context": "https://schema.org",
   "@graph": [
@@ -55,10 +56,13 @@ const orgJsonLd = {
       name: "Maxycell",
       url: siteUrl,
       logo: `${siteUrl}/og-image.png`,
-      description: "Lityum CR, alkalin AG ve özel boy düğme piller. Kapıda ödeme, ertesi gün kargo.",
-      email: company.email,
+      description: `Lityum CR, alkalin AG ve özel boy düğme piller. Kapıda ödeme. ${DISPATCH_SHORT}.`,
       areaServed: "TR",
-      ...(company.phone && !company.phone.startsWith("[") ? { telephone: company.phone } : {}),
+      ...(isRealValue(company.legalName) ? { legalName: company.legalName } : {}),
+      ...(isRealValue(company.email) ? { email: company.email } : {}),
+      ...(isRealValue(company.phone) ? { telephone: company.phone } : {}),
+      ...(isRealValue(company.address) ? { address: { "@type": "PostalAddress", streetAddress: company.address, addressCountry: "TR" } } : {}),
+      ...(isRealValue(company.taxNo) ? { taxID: company.taxNo } : {}),
     },
     { "@type": "WebSite", "@id": `${siteUrl}/#website`, url: siteUrl, name: "Maxycell", inLanguage: "tr-TR", publisher: { "@id": `${siteUrl}/#organization` } },
   ],

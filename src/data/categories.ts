@@ -7,7 +7,7 @@ export const categories: Category[] = [
     shortName: "Lityum CR",
     tagline: "3V · Uzun raf ömrü · Geniş sıcaklık aralığı",
     description:
-      "CR serisi 3V lityum düğme piller; araç anahtarları, anakartlar, tartılar, akıllı saatler ve tıbbi cihazlar için yüksek enerji yoğunluğu ve 10 yıla varan raf ömrü sunar.",
+      "CR serisi 3V lityum düğme piller; araç anahtarları, anakartlar, tartılar, akıllı saatler, termometre ve ölçüm cihazları için yüksek enerji yoğunluğu ve 10 yıla varan raf ömrü sunar.",
     accent: "blue",
     voltage: "3V",
   },
@@ -15,7 +15,7 @@ export const categories: Category[] = [
     slug: "alkalin-dugme",
     name: "Alkalin Düğme Piller",
     shortName: "Alkalin AG",
-    tagline: "1.5V · Cıva içermez · 12'li ekonomik paket",
+    tagline: "1.5V · 12'li ekonomik paket",
     description:
       "AG serisi 1.5V alkalin düğme piller; kol saatleri, hesap makineleri, lazer işaretçiler, oyuncaklar ve küçük elektronikler için güvenilir ve ekonomik güç kaynağıdır.",
     accent: "red",

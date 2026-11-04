@@ -42,6 +42,9 @@ const nextConfig: NextConfig = {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
   // Canonical host is www.maxycell.com.tr; send the bare domain there.
+  // Deliberately NO http -> https rule here: behind LiteSpeed/Passenger we cannot prove which x-forwarded-proto the app sees
+  // (a proxy that always says "http" would redirect forever and take the site down). That redirect is a host setting:
+  // cPanel > Domains > Force HTTPS Redirect (docs/veridyen-kurulum.md, bölüm 6).
   async redirects() {
     return [
       {

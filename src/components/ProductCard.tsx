@@ -27,7 +27,7 @@ export function ProductCard({ product, priority = false }: { product: Product; p
           />
         </div>
         <span className="chip absolute bottom-3 left-3">{product.voltage}</span>
-        {!product.inStock && <span className="chip absolute right-3 top-3 !text-red">Stokta yok</span>}
+        {!product.inStock && <span className={cn("chip absolute right-3 top-3", !product.comingSoon && "!text-red")}>{product.comingSoon ? "Yakında" : "Stokta yok"}</span>}
       </Link>
       <div className="mt-4 flex flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
@@ -35,10 +35,13 @@ export function ProductCard({ product, priority = false }: { product: Product; p
             <h3 className="text-xl font-semibold leading-tight tracking-tight">{product.model}</h3>
             <p className="mt-0.5 truncate text-sm text-muted">{product.chemistry} · {product.packSize}&apos;li{product.equivalents[0] ? ` · ${product.equivalents[0]}` : ""}</p>
           </Link>
-          <div className="text-right">
-            <p className="font-semibold tabular-nums">{formatPrice(product.price)}</p>
-            <p className="font-mono text-[10px] text-muted">{formatPrice(unitPrice(product.price, product.packSize))}/adet</p>
-          </div>
+          {/* No price while the store has no product for it: the figure would be a placeholder. */}
+          {!product.comingSoon && (
+            <div className="text-right">
+              <p className="font-semibold tabular-nums">{formatPrice(product.price)}</p>
+              <p className="font-mono text-[10px] text-muted">{formatPrice(unitPrice(product.price, product.packSize))}/adet</p>
+            </div>
+          )}
         </div>
         <AddToCartButton product={product} size="sm" className="mt-4 w-full" openDrawer={false} />
       </div>

@@ -1,8 +1,9 @@
 "use client";
 import { useRef } from "react";
-import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { motion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 
-const TEXT = "Her hücre bir söz verir: cıvasız, çocuk güvenlikli ve on yıl boyunca aynı gerilimde. Küçük olan, güvenilir olmak zorundadır.";
+const TEXT = "Her hücre bir söz verir: çocuk güvenlikli ambalajda, uzun raf ömrü boyunca aynı gerilimde. Küçük olan, güvenilir olmak zorundadır.";
 
 function Word({ word, i, n, p }: { word: string; i: number; n: number; p: MotionValue<number> }) {
   const start = (i / n) * 0.75;
@@ -14,7 +15,7 @@ function Word({ word, i, n, p }: { word: string; i: number; n: number; p: Motion
 /** Scene 4. A single statement whose words light up one by one as the paragraph crosses the screen. */
 export function Manifesto() {
   const ref = useRef<HTMLParagraphElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   const { scrollYProgress: p } = useScroll({ target: ref, offset: ["start 0.85", "end 0.45"] });
   const words = TEXT.split(" ");
   return (

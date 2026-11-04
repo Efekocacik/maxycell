@@ -11,8 +11,12 @@
  * and redirect to /siparis/[id].
  */
 import "server-only";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
+import { isIP } from "node:net";
 import { env } from "./env";
+import { toGsm } from "./validate";
+import { defaultPostcode } from "@/data/provinces";
 import type { CheckoutPayload, OrderSummary, Product } from "./types";
 
 const require = createRequire(import.meta.url);
@@ -37,6 +41,10 @@ export interface ThreeDSPaymentResult {
   paymentId?: string;
   paidPrice?: string;
   basketId?: string;
+  currency?: string;
+  /** 1 = approved, 0 = under fraud review, -1 = refused. Missing is read as approved. */
+  fraudStatus?: number | string;
+  installment?: number;
 }
 
 /**
@@ -55,13 +63,7 @@ export function cardMode(): "hosted" | "onsite" | "simulate" | "off" {
   return "off";
 }
 
-/** iyzico wants +90XXXXXXXXXX; the form accepts any common Turkish spelling. Anything else is left out (the field is optional). */
-export function toGsm(phone: string): string | undefined {
-  let d = phone.replace(/\D/g, "");
-  if (d.startsWith("90") && d.length === 12) d = d.slice(2);
-  if (d.startsWith("0") && d.length === 11) d = d.slice(1);
-  return /^[2-5]\d{9}$/.test(d) ? `+90${d}` : undefined;
-}
+export { toGsm };
 
 export interface IyzicoInitResult {
   status: "success" | "failure";
@@ -76,14 +78,24 @@ export interface IyzicoRetrieveResult {
   paymentId?: string;
   basketId?: string;
   paidPrice?: string;
+  price?: string;
+  currency?: string;
+  /** 1 = approved, 0 = under fraud review, -1 = refused. Missing is read as approved. */
+  fraudStatus?: number | string;
+  installment?: number;
   errorMessage?: string;
+  errorCode?: string;
   conversationId?: string;
+  token?: string;
+  /** HMAC from iyzico; not verified yet (the exact format has to be proven in the sandbox first). */
+  signature?: string;
 }
 
 const apiKey = env.iyzicoKey;
 const secretKey = env.iyzicoSecret;
 const uri = env.iyzicoBaseUrl;
 
+/** Keys present AND allowed for this deployment (sandbox keys on the live site count as not configured, see env.ts). */
 export const iyzicoConfigured = Boolean(apiKey && secretKey);
 
 function client() {
@@ -94,17 +106,16 @@ function client() {
 
 const money = (n: number) => n.toFixed(2);
 
-export function initializeCheckoutForm(opts: {
-  order: OrderSummary;
-  payload: CheckoutPayload;
-  lines: { product: Product; quantity: number }[];
-  shipping: number;
-  callbackUrl: string;
-  ip: string;
-}): Promise<IyzicoInitResult> {
-  const { order, payload, lines, shipping, callbackUrl, ip } = opts;
-  const address = `${payload.address.line1}, ${payload.address.district}`;
-  const basketItems: { id: string; name: string; category1: string; category2: string; itemType: string; price: string }[] = lines.map((l) => ({
+/** What customers see when iyzico refuses to start a payment. The provider's own wording stays in the server log. */
+export const PAYMENT_START_ERROR = "Ödeme başlatılamadı. Bilgilerinizi kontrol edip tekrar deneyin ya da kapıda ödemeyi seçin.";
+
+/** A usable buyer address for iyzico, or undefined: it must parse as IPv4/IPv6 and fit the field. Never invented. */
+export const validBuyerIp = (ip: string | undefined) => (ip && ip.length < 50 && isIP(ip) ? ip : undefined);
+
+type Lines = { product: Product; quantity: number }[];
+
+function basketOf(lines: Lines, shipping: number) {
+  const items: { id: string; name: string; category1: string; category2: string; itemType: string; price: string }[] = lines.map((l) => ({
     id: l.product.sku,
     name: l.product.name,
     category1: l.product.chemistry,
@@ -112,39 +123,65 @@ export function initializeCheckoutForm(opts: {
     itemType: "PHYSICAL",
     price: money(l.product.price * l.quantity),
   }));
-  if (shipping > 0) {
-    basketItems.push({ id: "SHIPPING", name: "Kargo", category1: "Hizmet", category2: "kargo", itemType: "VIRTUAL", price: money(shipping) });
-  }
-  const total = basketItems.reduce((s, b) => s + Number(b.price), 0);
+  if (shipping > 0) items.push({ id: "SHIPPING", name: "Kargo", category1: "Hizmet", category2: "kargo", itemType: "VIRTUAL", price: money(shipping) });
+  return { items, total: items.reduce((s, b) => s + Number(b.price), 0) };
+}
 
-  const request = {
+/** What iyzico will charge for these lines; the order's own total must agree before a payment page is requested. */
+export const basketTotal = (lines: Lines, shipping: number) => basketOf(lines, shipping).total;
+
+/** Same buyer, same id on every attempt (iyzico links repeat payments to it), without putting the e-mail address into the id. */
+const buyerId = (email: string) => `BY${createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 20)}`;
+
+/** The parts of an iyzico payment request that both flows share. */
+function paymentRequest(opts: { order: OrderSummary; payload: CheckoutPayload; lines: Lines; shipping: number; callbackUrl: string; ip?: string }) {
+  const { order, payload, lines, shipping, callbackUrl } = opts;
+  const { customer, address: a } = payload;
+  // iyzico limits the field lengths; a long street line must not make the whole payment fail.
+  const address = `${a.line1}, ${a.district}`.slice(0, 250);
+  const zipCode = a.postcode || defaultPostcode(a.city) || "00000";
+  const contactName = `${customer.firstName} ${customer.lastName}`.slice(0, 100);
+  const gsm = toGsm(customer.phone);
+  const ip = validBuyerIp(opts.ip);
+  const basket = basketOf(lines, shipping);
+  return {
     locale: "tr",
     conversationId: order.id,
-    price: money(total),
-    paidPrice: money(total),
+    price: money(basket.total),
+    paidPrice: money(basket.total),
     currency: "TRY",
     basketId: order.id,
     paymentGroup: "PRODUCT",
     callbackUrl,
-    enabledInstallments: [1, 2, 3, 6],
     buyer: {
-      id: payload.customer.email,
-      name: payload.customer.firstName,
-      surname: payload.customer.lastName,
-      ...(toGsm(payload.customer.phone) ? { gsmNumber: toGsm(payload.customer.phone) } : {}),
-      email: payload.customer.email,
+      id: buyerId(customer.email),
+      name: customer.firstName,
+      surname: customer.lastName,
+      ...(gsm ? { gsmNumber: gsm } : {}),
+      email: customer.email,
+      // iyzico requires an identity number; we never collect one. Whether a constant is acceptable is an open question for iyzico.
       identityNumber: "11111111111",
       registrationAddress: address,
-      ip,
-      city: payload.address.city,
+      ...(ip ? { ip } : {}),
+      city: a.city,
       country: "Turkey",
-      zipCode: payload.address.postcode || "00000",
+      zipCode,
     },
-    shippingAddress: { contactName: `${payload.customer.firstName} ${payload.customer.lastName}`, city: payload.address.city, country: "Turkey", address, zipCode: payload.address.postcode || "00000" },
-    billingAddress: { contactName: `${payload.customer.firstName} ${payload.customer.lastName}`, city: payload.address.city, country: "Turkey", address, zipCode: payload.address.postcode || "00000" },
-    basketItems,
+    shippingAddress: { contactName, city: a.city, country: "Turkey", address, zipCode },
+    billingAddress: { contactName, city: a.city, country: "Turkey", address, zipCode },
+    basketItems: basket.items,
   };
+}
 
+export function initializeCheckoutForm(opts: {
+  order: OrderSummary;
+  payload: CheckoutPayload;
+  lines: Lines;
+  shipping: number;
+  callbackUrl: string;
+  ip?: string;
+}): Promise<IyzicoInitResult> {
+  const request = { ...paymentRequest(opts), enabledInstallments: [1, 2, 3, 6] };
   return new Promise((resolve, reject) => {
     client().checkoutFormInitialize.create(request, (err, res) => (err ? reject(err) : resolve(res)));
   });
@@ -153,35 +190,17 @@ export function initializeCheckoutForm(opts: {
 export function initializeThreeDS(opts: {
   order: OrderSummary;
   payload: CheckoutPayload;
-  lines: { product: Product; quantity: number }[];
+  lines: Lines;
   shipping: number;
   card: { number: string; holder: string; month: string; year: string; cvv: string };
   callbackUrl: string;
-  ip: string;
+  ip?: string;
 }): Promise<ThreeDSInitResult> {
-  const { order, payload, lines, shipping, card, callbackUrl, ip } = opts;
-  const address = `${payload.address.line1}, ${payload.address.district}`;
-  const basketItems: { id: string; name: string; category1: string; category2: string; itemType: string; price: string }[] = lines.map((l) => ({
-    id: l.product.sku,
-    name: l.product.name,
-    category1: l.product.chemistry,
-    category2: l.product.category,
-    itemType: "PHYSICAL",
-    price: money(l.product.price * l.quantity),
-  }));
-  if (shipping > 0) basketItems.push({ id: "SHIPPING", name: "Kargo", category1: "Hizmet", category2: "kargo", itemType: "VIRTUAL", price: money(shipping) });
-  const total = basketItems.reduce((s, b) => s + Number(b.price), 0);
+  const { card } = opts;
   const request = {
-    locale: "tr",
-    conversationId: order.id,
-    price: money(total),
-    paidPrice: money(total),
-    currency: "TRY",
+    ...paymentRequest(opts),
     installment: 1,
-    basketId: order.id,
     paymentChannel: "WEB",
-    paymentGroup: "PRODUCT",
-    callbackUrl,
     paymentCard: {
       cardHolderName: card.holder,
       cardNumber: card.number,
@@ -190,22 +209,6 @@ export function initializeThreeDS(opts: {
       cvc: card.cvv,
       registerCard: "0",
     },
-    buyer: {
-      id: payload.customer.email,
-      name: payload.customer.firstName,
-      surname: payload.customer.lastName,
-      ...(toGsm(payload.customer.phone) ? { gsmNumber: toGsm(payload.customer.phone) } : {}),
-      email: payload.customer.email,
-      identityNumber: "11111111111",
-      registrationAddress: address,
-      ip,
-      city: payload.address.city,
-      country: "Turkey",
-      zipCode: payload.address.postcode || "00000",
-    },
-    shippingAddress: { contactName: `${payload.customer.firstName} ${payload.customer.lastName}`, city: payload.address.city, country: "Turkey", address, zipCode: payload.address.postcode || "00000" },
-    billingAddress: { contactName: `${payload.customer.firstName} ${payload.customer.lastName}`, city: payload.address.city, country: "Turkey", address, zipCode: payload.address.postcode || "00000" },
-    basketItems,
   };
   return new Promise((resolve, reject) => {
     client().threedsInitialize.create(request, (err, res) => (err ? reject(err) : resolve(res)));

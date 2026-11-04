@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Boxes } from "lucide-react";
 import { Reveal } from "@/components/Reveal";
+import { DISPATCH_SHORT } from "@/lib/shipping";
 
 /** A slim call-out for shop owners, between the shop hand-off and the membership form. */
 export function DealerBand() {
@@ -13,7 +14,7 @@ export function DealerBand() {
             <div>
               <p className="label-mono">Bayilik ve toptan</p>
               <h2 id="bayilik-baslik" className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Dükkânınız için toptan fiyat teklifi alın.</h2>
-              <p className="mt-2 max-w-xl text-ink-2">Saatçi, anahtarcı, elektronik ve market işletmeleri için koli bazlı sipariş ve ertesi gün kargo.</p>
+              <p className="mt-2 max-w-xl text-ink-2">Saatçi, anahtarcı, elektronik ve market işletmeleri için koli bazlı sipariş. {DISPATCH_SHORT}.</p>
             </div>
           </div>
           <Link href="/bayilik" className="btn btn-night shrink-0 !px-7">Bayilik başvurusu <ArrowRight size={18} /></Link>

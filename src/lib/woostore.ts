@@ -236,8 +236,16 @@ export async function storePaymentMethods(): Promise<string[]> {
   }
 }
 
+/** One fixed, greppable line: which text the buyer accepted, when, and from where. */
+export const consentLine = (c?: { at: string; version: string; ip?: string }) =>
+  c ? `[Onay: sözleşme ${c.version} · ${c.at}${c.ip ? ` · IP ${c.ip}` : ""}]` : "";
+
 /** Places the order on the remote store with the customer's address and chosen gateway. */
-export async function storeCheckout(payload: CheckoutPayload, lines: { product: Product; quantity: number }[]): Promise<OrderSummary> {
+export async function storeCheckout(
+  payload: CheckoutPayload,
+  lines: { product: Product; quantity: number }[],
+  consent?: { at: string; version: string; ip?: string },
+): Promise<OrderSummary> {
   // Checked before anything is created: a card order for several products would open an unusable pay page.
   if (payload.payment === "card" && cardNeedsSingleLine && lines.length > 1) {
     throw new Error("Mağaza kartlı ödemeyi şu an tek çeşit ürünle alıyor. Kapıda ödemeyi seçin ya da ürünleri ayrı sipariş verin.");
@@ -250,7 +258,8 @@ export async function storeCheckout(payload: CheckoutPayload, lines: { product: 
   const quote = quoteFromCart(cart);
   const result = await session.checkout({
     ...toAddresses(payload),
-    customer_note: [payload.address.note, payload.payment === "cod_card" ? "Kapıda kartla ödeme talep edildi." : ""].filter(Boolean).join(" "),
+    // The Store API takes no custom fields, so the consent record travels as a fixed line of the order note.
+    customer_note: [payload.address.note, payload.payment === "cod_card" ? "Kapıda kartla ödeme talep edildi." : "", consentLine(consent)].filter(Boolean).join(" "),
     payment_method: gateway,
     create_account: false,
     extensions: {},

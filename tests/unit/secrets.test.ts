@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { safeEqual, signToken, verifyToken } from "@/lib/signed";
-import { checkEnv, hasErrors } from "@/lib/envRules";
+import { COMPANY_REQUIRED, checkEnv, hasErrors } from "@/lib/envRules";
+import { missingCompanyVars } from "@/data/company";
 
 const SECRET = "9f3c1ab2e47d58606b7cf4d1a2e9830b5c46d7e18f0a2b3c4d5e6f708192a3b4";
 
@@ -55,7 +56,7 @@ describe("environment rules", () => {
     ORDER_COOKIE_SECRET: SECRET,
     HEALTH_TOKEN: "7a1c9e03b5d24f68a0c3e5719b2d4f60a8c1e3b5d7f92046",
     MEMBERSHIP_WEBHOOK_URL: "https://hooks.example.com/abc",
-    COMPANY_LEGAL_NAME: "x", COMPANY_TAX_OFFICE: "x", COMPANY_TAX_NO: "x", COMPANY_ADDRESS: "x", COMPANY_PHONE: "x",
+    COMPANY_LEGAL_NAME: "x", COMPANY_TAX_OFFICE: "x", COMPANY_TAX_NO: "x", COMPANY_MERSIS: "x", COMPANY_ADDRESS: "x", COMPANY_EMAIL: "info@example.com", COMPANY_PHONE: "x",
   };
   const keysOf = (issues: ReturnType<typeof checkEnv>, level?: "error" | "warn") => issues.filter((i) => !level || i.level === level).map((i) => i.key);
 
@@ -95,6 +96,34 @@ describe("environment rules", () => {
     expect(keysOf(liveOnSandbox, "error")).toContain("IYZICO_BASE_URL");
   });
 
+  it("makes a sandbox key on the live site an error unless the owner opts in knowingly", () => {
+    const sandboxOnLive = { ...good, IYZICO_API_KEY: "sandbox-a", IYZICO_SECRET_KEY: "sandbox-b" };
+    expect(keysOf(checkEnv(sandboxOnLive, { production: true }), "error")).toContain("IYZICO_BASE_URL");
+    const optedIn = checkEnv({ ...sandboxOnLive, IYZICO_ALLOW_SANDBOX_ON_LIVE: "1" }, { production: true });
+    expect(keysOf(optedIn, "error")).not.toContain("IYZICO_BASE_URL");
+    expect(keysOf(optedIn, "warn")).toContain("IYZICO_ALLOW_SANDBOX_ON_LIVE");
+    // locally a sandbox key is simply normal
+    expect(keysOf(checkEnv({ ...sandboxOnLive, WOO_CONSUMER_KEY: "ck_a", WOO_CONSUMER_SECRET: "cs_b" }, { production: false }), "error")).not.toContain("IYZICO_BASE_URL");
+    expect(keysOf(checkEnv({ ...good, IYZICO_ALLOW_SANDBOX_ON_LIVE: "yes" }, { production: false }), "error")).toContain("IYZICO_ALLOW_SANDBOX_ON_LIVE");
+  });
+
+  it("closes the on-site card form on the live site", () => {
+    expect(keysOf(checkEnv({ ...good, IYZICO_CHECKOUT: "onsite" }, { production: true }), "error")).toContain("IYZICO_CHECKOUT");
+    expect(keysOf(checkEnv({ ...good, IYZICO_CHECKOUT: "onsite" }, { production: false }), "warn")).toContain("IYZICO_CHECKOUT");
+  });
+
+  it("checks the reconcile token and reminds live card shops to set one", () => {
+    const keys = { ...good, WOO_CONSUMER_KEY: "ck_a", WOO_CONSUMER_SECRET: "cs_b", IYZICO_API_KEY: "live-a", IYZICO_SECRET_KEY: "live-b", IYZICO_BASE_URL: "https://api.iyzipay.com" };
+    const { HEALTH_TOKEN: _omit, ...noHealth } = keys;
+    void _omit;
+    expect(keysOf(checkEnv(noHealth, { production: true }), "warn")).toContain("RECONCILE_TOKEN");
+    expect(keysOf(checkEnv(keys, { production: true }), "warn")).not.toContain("RECONCILE_TOKEN"); // HEALTH_TOKEN covers it
+    expect(keysOf(checkEnv({ ...keys, RECONCILE_TOKEN: "short" }, { production: true }), "warn")).toContain("RECONCILE_TOKEN");
+    expect(keysOf(checkEnv({ ...keys, RECONCILE_TOKEN: "a".repeat(40) }, { production: true }), "error")).toContain("RECONCILE_TOKEN");
+    expect(keysOf(checkEnv({ ...keys, RECONCILE_TOKEN: SECRET }, { production: true }), "error")).toContain("RECONCILE_TOKEN");
+    expect(keysOf(checkEnv({ ...keys, RECONCILE_TOKEN: "4d1e8b7c0a9f3256e7d1c4b8a0f93e62d5c7b1a4" }, { production: true }))).not.toContain("RECONCILE_TOKEN");
+  });
+
   it("treats the card simulation switch as an error on the live site", () => {
     expect(keysOf(checkEnv({ ...good, IYZICO_SIMULATE: "1" }, { production: true }), "error")).toContain("IYZICO_SIMULATE");
     expect(keysOf(checkEnv({ ...good, IYZICO_SIMULATE: "1" }, { production: false }), "error")).not.toContain("IYZICO_SIMULATE");
@@ -106,6 +135,30 @@ describe("environment rules", () => {
     expect(keysOf(checkEnv({ ...noHook, DATA_DIR: "relative/dir" }, { production: true }), "error")).toContain("DATA_DIR");
     expect(keysOf(checkEnv(noHook, { production: true }), "warn")).toContain("MEMBERSHIP_WEBHOOK_URL");
     expect(keysOf(checkEnv({ ...noHook, DATA_DIR: "/home/user/maxycell-data" }, { production: true }))).not.toContain("MEMBERSHIP_WEBHOOK_URL");
+  });
+
+  it("asks for exactly the company details a live build cannot do without", () => {
+    // company.ts stops `next build` for a live address when any of these is empty; env:check and package:cpanel must name the same set first.
+    expect([...COMPANY_REQUIRED].sort()).toEqual([...missingCompanyVars({})].sort());
+    const { COMPANY_MERSIS: _m, COMPANY_EMAIL: _e, ...rest } = good;
+    void _m;
+    void _e;
+    const live = checkEnv(rest, { production: true }).filter((i) => i.level === "error");
+    expect(live.map((i) => i.key)).toEqual(["COMPANY_MERSIS"]);
+    expect(live[0].message).toMatch(/COMPANY_MERSIS, COMPANY_EMAIL/);
+    // locally the pages simply show placeholders
+    expect(checkEnv(rest, { production: false }).filter((i) => i.key === "COMPANY_MERSIS").map((i) => i.level)).toEqual(["warn"]);
+    expect(keysOf(checkEnv({ ...good, COMPANY_EMAIL: "not-an-address" }, { production: true }), "error")).toContain("COMPANY_EMAIL");
+  });
+
+  it("checks the optional bank details without ever blocking", () => {
+    const iban = "TR33 0006 1005 1978 6457 8413 26"; // the well-known example IBAN with a valid check digit
+    expect(checkEnv({ ...good, COMPANY_IBAN: iban, COMPANY_IBAN_HOLDER: "KALİEF Ltd. Şti." }, { production: true })).toEqual([]);
+    expect(keysOf(checkEnv({ ...good, COMPANY_IBAN: "TR33 0006 1005 1978 6457 8413 27", COMPANY_IBAN_HOLDER: "x" }, { production: true }), "warn")).toContain("COMPANY_IBAN"); // check digit off
+    expect(keysOf(checkEnv({ ...good, COMPANY_IBAN: "DE89370400440532013000" }, { production: true }), "warn")).toContain("COMPANY_IBAN");
+    expect(keysOf(checkEnv({ ...good, COMPANY_IBAN: iban }, { production: true }), "warn")).toContain("COMPANY_IBAN_HOLDER");
+    expect(keysOf(checkEnv({ ...good, COMPANY_BANK_NAME: "Banka" }, { production: true }), "warn")).toContain("COMPANY_IBAN");
+    expect(hasErrors(checkEnv({ ...good, COMPANY_IBAN: "nonsense" }, { production: true }))).toBe(false);
   });
 
   it("never echoes values in its messages", () => {

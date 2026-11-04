@@ -1,18 +1,12 @@
 "use client";
 import { motion, useReducedMotion } from "motion/react";
-import { detectBrand, previewNumber, type CardBrand } from "@/lib/card";
+import { CreditCard } from "lucide-react";
+import { previewNumber } from "@/lib/card";
 import { cn } from "@/lib/utils";
 
-export function BrandMark({ brand }: { brand: CardBrand }) {
-  if (brand === "visa") return <span className="text-xl font-black italic tracking-tight text-white">VISA</span>;
-  if (brand === "troy") return <span className="text-lg font-black tracking-tight text-white">troy</span>;
-  if (brand === "amex") return <span className="text-sm font-black tracking-wide text-white">AMEX</span>;
-  return (
-    <span className="relative block h-7 w-11" aria-label={brand === "mastercard" ? "Mastercard" : "Kart"}>
-      <span className={cn("absolute left-0 top-0 h-7 w-7 rounded-full", brand === "mastercard" ? "bg-[#eb001b]" : "bg-white/30")} />
-      <span className={cn("absolute right-0 top-0 h-7 w-7 rounded-full", brand === "mastercard" ? "bg-[#f79e1b] mix-blend-screen" : "bg-white/15")} />
-    </span>
-  );
+/** Neutral card glyph. Card-scheme marks (Visa, Mastercard, Troy …) are trademarks: only the official artwork may be shown, never a drawn imitation. */
+export function CardGlyph({ className }: { className?: string }) {
+  return <CreditCard size={26} strokeWidth={1.5} className={cn("text-white/80", className)} aria-hidden="true" />;
 }
 
 interface Props {
@@ -29,7 +23,6 @@ interface Props {
 /** Live credit-card preview: every keystroke updates the embossed number, holder and expiry. */
 export function CardPreview({ number, holder, month, year, cvv, flipped = false, className }: Props) {
   const reduced = useReducedMotion();
-  const brand = detectBrand(number);
   const shown = previewNumber(number);
   const name = holder.trim() ? holder.toLocaleUpperCase("tr-TR") : "NAME ON CARD";
   const exp = month || year ? `${(month || "MM").padStart(2, "0")}/${year ? year.slice(-2) : "YY"}` : "MM/YY";
@@ -47,7 +40,7 @@ export function CardPreview({ number, holder, month, year, cvv, flipped = false,
           <div className="pointer-events-none absolute -right-10 -top-14 h-44 w-44 rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.35),transparent)]" />
           <div className="relative flex items-start justify-between">
             <span className="text-sm font-semibold">CreditCard</span>
-            <BrandMark brand={brand} />
+            <CardGlyph />
           </div>
           <div className="relative mt-5 rounded-lg border border-white/25 px-3 py-2 font-mono text-[1.05rem] tracking-[0.12em]">
             {shown.split("").map((ch, i) => (

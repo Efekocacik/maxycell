@@ -16,16 +16,21 @@ import { familyTint } from "@/lib/family";
 import { SITE_URL } from "@/lib/site";
 import { jsonLd as jsonLdString } from "@/lib/jsonld";
 
+// Stock and prices come from the store: rebuild the page at most every 5 minutes (also when the build had no store connection).
+export const revalidate = 300;
+
 export const generateStaticParams = () => products.map((p) => ({ slug: p.slug }));
 
 export async function generateMetadata({ params }: PageProps<"/urunler/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const p = products.find((x) => x.slug === slug);
+  const p = (await getCatalog()).find((x) => x.slug === slug);
   if (!p) return {};
   return {
     title: `${p.model} ${p.voltage} ${p.chemistry} Pil ${p.packSize}'li`,
     description: p.description,
     openGraph: { images: [{ url: `/products/${p.slug}/front-lg.webp` }] },
+    // A model the store does not sell yet stays reachable (old links, "Yakında" page) but is kept out of search.
+    ...(p.comingSoon ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
@@ -46,13 +51,18 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
     image: `${SITE_URL}/products/${product.slug}/front-lg.webp`,
     url: `${SITE_URL}/urunler/${product.slug}`,
     description: product.description,
-    offers: {
-      "@type": "Offer",
-      url: `${SITE_URL}/urunler/${product.slug}`,
-      priceCurrency: "TRY",
-      price: product.price.toFixed(2),
-      availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-    },
+    // No offer for a model that is not sold yet: its price is only a placeholder.
+    ...(product.comingSoon
+      ? {}
+      : {
+          offers: {
+            "@type": "Offer",
+            url: `${SITE_URL}/urunler/${product.slug}`,
+            priceCurrency: "TRY",
+            price: product.price.toFixed(2),
+            availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          },
+        }),
   };
 
   const breadcrumbLd = {

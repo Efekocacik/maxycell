@@ -5,6 +5,9 @@ import { legalLinks } from "./LegalPage";
 import { HalftoneSlot } from "./HalftoneSlot";
 import { FooterPacks } from "./FooterPacks";
 import { BackToTop } from "./BackToTop";
+import { PaymentLogos } from "./PaymentLogos";
+import { SellerIdentity } from "./SellerIdentity";
+import { DISPATCH_NOTE } from "@/lib/shipping";
 
 const col = "space-y-2.5 text-sm";
 const link = "text-white/75 transition-colors hover:text-white";
@@ -18,9 +21,9 @@ export function Footer() {
         <div>
           <Logo light />
           <p className="mt-5 max-w-sm text-sm leading-relaxed text-white/65">
-            New York tasarımı, Türkiye&apos;de güvenilir tedarik. Lityum ve alkalin düğme pillerde uzun raf ömrü, cıvasız formül ve çocuk güvenlikli ambalaj.
+            New York tasarımı, Türkiye&apos;de güvenilir tedarik. Lityum ve alkalin düğme piller, çocuk güvenlikli ambalajda.
           </p>
-          <p className="mt-6 flex items-center gap-2 text-xs text-white/65"><span className="status-dot" /> Siparişler en geç ertesi gün kargoda</p>
+          <p className="mt-6 flex max-w-sm items-start gap-2 text-xs text-white/65"><span className="status-dot mt-1 shrink-0" /> {DISPATCH_NOTE}</p>
         </div>
         <nav aria-label="Kategoriler">
           <h4 className={head}>Kategoriler</h4>
@@ -50,6 +53,12 @@ export function Footer() {
         </nav>
       </div>
 
+      {/* Seller identity and the payment logos: on every page, above the halftone wordmark. */}
+      <div className="container-x relative z-20 flex flex-col gap-6 border-t border-white/15 pb-10 pt-8 md:flex-row md:items-start md:justify-between">
+        <SellerIdentity variant="footer" className="max-w-xl" />
+        <PaymentLogos variant="footer" className="md:ml-auto" />
+      </div>
+
       <HalftoneSlot>
         <FooterPacks />
       </HalftoneSlot>
@@ -57,7 +66,7 @@ export function Footer() {
       <div className="relative z-20 border-t border-white/15">
         <div className="container-x flex flex-col items-center justify-between gap-3 py-5 text-xs text-white/65 sm:flex-row">
           <span>© {new Date().getFullYear()} Maxycell. Tüm hakları saklıdır.</span>
-          <span className="font-mono">Kapıda ödeme · 3D Secure · CE · RoHS</span>
+          <span className="font-mono">Kapıda ödeme · Kart · Havale / EFT</span>
           <BackToTop />
         </div>
       </div>

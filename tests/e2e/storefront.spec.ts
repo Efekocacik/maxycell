@@ -82,7 +82,7 @@ test.describe("storefront", () => {
 
   test("legal pages exist for the payment provider review", async ({ page }) => {
     for (const [path, title] of [
-      ["/mesafeli-satis-sozlesmesi", "Mesafeli Satış Sözleşmesi"],
+      ["/mesafeli-satis-sozlesmesi", "Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi"],
       ["/gizlilik-ve-kvkk", "Gizlilik ve KVKK Aydınlatma Metni"],
       ["/iade-ve-iptal", "İade ve İptal Koşulları"],
       ["/teslimat", "Teslimat Bilgileri"],

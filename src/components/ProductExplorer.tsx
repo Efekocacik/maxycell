@@ -40,8 +40,9 @@ export function ProductExplorer({ products, initialCategory = "all", hideCategor
     let r = products.filter((p) => (family === "all" || p.category === family) && (volt === "all" || p.voltage === volt));
     if (dq) r = r.filter((p) => [p.model, p.name, p.chemistry, ...p.equivalents, ...p.uses].some((s) => s.toLowerCase().includes(dq)));
     switch (sort) {
-      case "price-asc": return [...r].sort((a, b) => a.price - b.price);
-      case "price-desc": return [...r].sort((a, b) => b.price - a.price);
+      // models that are not sold yet have no published price: they stay at the end whichever way prices run
+      case "price-asc": return [...r].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)) || a.price - b.price);
+      case "price-desc": return [...r].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)) || b.price - a.price);
       case "model": return [...r].sort((a, b) => a.model.localeCompare(b.model));
       default: return [...r].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
     }

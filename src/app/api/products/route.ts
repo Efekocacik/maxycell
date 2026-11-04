@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   return NextResponse.json(
     {
       count: products.length,
-      products: products.map((p) => ({ sku: p.sku, slug: p.slug, name: p.name, price: p.price, inStock: p.inStock, maxQuantity: p.maxQuantity ?? null })),
+      products: products.map((p) => ({ sku: p.sku, slug: p.slug, name: p.name, price: p.price, inStock: p.inStock, maxQuantity: p.maxQuantity ?? null, comingSoon: p.comingSoon ?? false })),
     },
     { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900" } },
   );

@@ -19,6 +19,8 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx tsc --noEmit -p tests/tsconfig.json
       - run: npm run test:unit
+      # The packaged iyzico SDK must be complete (Next's tracer drops part of it); installs it fresh and sends one signed request to a local server. No build needed.
+      - run: npm run package:smoke
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:

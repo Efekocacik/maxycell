@@ -1,18 +1,22 @@
 "use client";
 import { useRef } from "react";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
-import { BadgeCheck, Banknote, ShieldCheck, Truck } from "lucide-react";
+import { motion, useScroll, useTransform } from "motion/react";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
+import { Baby, Banknote, ShieldCheck, Truck } from "lucide-react";
 import { CardSecureVisual } from "@/components/checkout/CardSecureVisual";
+import { PaymentLogos } from "@/components/PaymentLogos";
 import { duration, ease } from "@/lib/motion";
+import { DISPATCH_NOTE } from "@/lib/shipping";
 
 const PROMISES = [
   { icon: ShieldCheck, title: "3D Secure ile ödeme", text: "Her kart ödemesi bankanızın doğrulamasından geçer." },
   { icon: Banknote, title: "Kapıda ödeme", text: "Ürünü teslim alırken nakit ya da kartla ödeyin." },
-  { icon: Truck, title: "Ertesi gün kargo", text: "15:00'e kadar verilen siparişler aynı gün, sonrası ertesi iş günü kargoda." },
-  { icon: BadgeCheck, title: "Cıvasız, CE ve RoHS", text: "Çocuk güvenlikli ambalaj, cıvasız formül." },
+  { icon: Truck, title: "Hızlı kargo", text: DISPATCH_NOTE },
+  { icon: Baby, title: "Çocuk güvenlikli ambalaj", text: "Düğme pillerin yutulmasına karşı çocuk güvenlikli blister." },
 ];
 
-const CHIPS = ["3D Secure", "iyzico", "Kapıda ödeme", "Havale / EFT"];
+// iyzico is shown by its official logo band (PaymentLogos), not as a text chip.
+const CHIPS = ["3D Secure", "Kapıda ödeme", "Havale / EFT"];
 
 /**
  * Scene 5. A calm green panel (the colour of "safe") that answers the one question before a purchase:
@@ -21,7 +25,7 @@ const CHIPS = ["3D Secure", "iyzico", "Kapıda ödeme", "Havale / EFT"];
  */
 export function TrustPromise({ sampleAmount, sampleCaption }: { sampleAmount?: string; sampleCaption?: string }) {
   const ref = useRef<HTMLElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   const { scrollYProgress: p } = useScroll({ target: ref, offset: ["start end", "center center"] });
   const rotateX = useTransform(p, [0, 1], [24, 0]);
   const rotateZ = useTransform(p, [0, 1], [-5, 0]);
@@ -83,6 +87,9 @@ export function TrustPromise({ sampleAmount, sampleCaption }: { sampleAmount?: s
                 <li key={c} className="chip">{c}</li>
               ))}
             </ul>
+            <div className="mt-4 flex justify-center">
+              <PaymentLogos variant="checkout" />
+            </div>
           </div>
         </div>
       </div>

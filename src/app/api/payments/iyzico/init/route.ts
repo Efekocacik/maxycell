@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getCatalogBySkus } from "@/lib/catalog";
-import { orderMode, placeOrder, priceOrder } from "@/lib/orders";
-import { initializeCheckoutForm, iyzicoConfigured } from "@/lib/iyzico";
+import { resolveLines } from "@/lib/resolveLines";
+import { markOrderCancelled, markOrderFailed, orderMode, placeOrder, priceOrder, recordCheckoutToken } from "@/lib/orders";
+import { initializeCheckoutForm, iyzicoConfigured, PAYMENT_START_ERROR, validBuyerIp } from "@/lib/iyzico";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
-import { clientIp, guardRequest, isBot } from "@/lib/security";
-import { orderAbuse } from "@/lib/orderGuard";
+import { guardRequest, isBot, resolveClient } from "@/lib/security";
+import { basketKey, orderAbuse, rememberPendingOrder, reusablePendingOrder } from "@/lib/orderGuard";
 import { returnOrigin } from "@/lib/site";
 
 /** Creates a pending order and returns the iyzico hosted payment page URL. */
@@ -28,33 +28,59 @@ export async function POST(req: Request) {
   const v = validateCheckout(body);
   if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
   if (v.payload.payment !== "card") return NextResponse.json({ error: "Ödeme yöntemi kart olmalı" }, { status: 422 });
-  const abuse = orderAbuse(v.payload.customer);
+
+  // Every line must be buyable as asked (409 otherwise): iyzico must never charge for a basket other than the one shown.
+  const resolved = await resolveLines(v.payload.lines);
+  if ("conflict" in resolved) return resolved.conflict;
+  const { lines } = resolved;
+
+  const priced = priceOrder(lines, v.payload.payment);
+  const origin = returnOrigin(req);
+
+  // Same basket again within minutes (double click, back button from iyzico's page): reuse the open order and payment page.
+  const key = basketKey(v.payload, lines.map((l) => ({ sku: l.product.sku, quantity: l.quantity })), priced.total);
+  const again = await reusablePendingOrder(key);
+  if (again) {
+    const out = NextResponse.json({ order: again.order, orderId: again.order.id, paymentPageUrl: again.paymentPageUrl });
+    attachOrderCookie(out, again.order);
+    return out;
+  }
+
+  const abuse = orderAbuse(v.payload.customer, "card");
   if (abuse) return abuse;
 
-  const catalog = await getCatalogBySkus(v.payload.lines.map((l) => l.sku));
-  const lines = v.payload.lines
-    .map((l) => {
-      const product = catalog.find((p) => p.sku === l.sku)!;
-      return { product, quantity: product?.maxQuantity ? Math.min(product.maxQuantity, l.quantity) : l.quantity };
-    })
-    .filter((l) => l.product && l.product.inStock);
-  if (!lines.length) return NextResponse.json({ error: "Sepetteki ürünler bulunamadı" }, { status: 422 });
+  // iyzico needs a buyer address; a made-up one would defeat its fraud checks, so without a real one the field is left out.
+  const client = resolveClient(req);
+  const ip = validBuyerIp(client.ip);
+  if (!ip) console.warn("[iyzico] no usable buyer ip (source:", client.source, ") — check TRUSTED_PROXY_HOPS / proxy headers");
 
+  let orderId: string | undefined;
   try {
-    const order = await placeOrder(v.payload, lines, { status: "pending" });
-    const { shipping } = priceOrder(lines, v.payload.payment);
-    const origin = returnOrigin(req);
-    const seen = clientIp(req);
-    const ip = /^\d{1,3}(\.\d{1,3}){3}$|:/.test(seen) ? seen : "85.34.78.112";
-    const res = await initializeCheckoutForm({ order, payload: v.payload, lines, shipping, callbackUrl: `${origin}/api/payments/iyzico/callback`, ip });
-    if (res.status !== "success" || !res.paymentPageUrl) {
-      return NextResponse.json({ error: res.errorMessage ?? "iyzico başlatılamadı" }, { status: 502 });
+    const order = await placeOrder(v.payload, lines, { status: "pending", ip });
+    orderId = order.id;
+    // Prices can change inside the catalog cache window, and the store may round or tax differently: never open a
+    // payment page for an amount other than what the customer was shown.
+    if (Math.abs(order.total - priced.total) > 0.01) {
+      console.error("[iyzico] store total differs from quoted total", order.id, order.total, priced.total);
+      await markOrderFailed(order.id, `Fiyat uyuşmazlığı: mağaza ${order.total}, gösterilen ${priced.total}`);
+      return NextResponse.json({ error: "Fiyatlar güncellendi, lütfen sepeti yenileyip tekrar deneyin." }, { status: 409 });
     }
-    const out = NextResponse.json({ order, orderId: order.id, paymentPageUrl: res.paymentPageUrl, token: res.token });
+    const res = await initializeCheckoutForm({ order, payload: v.payload, lines, shipping: priced.shipping, callbackUrl: `${origin}/api/payments/iyzico/callback`, ip });
+    if (res.status !== "success" || !res.paymentPageUrl || !res.token) {
+      console.error("[iyzico] init refused:", res.errorMessage);
+      await markOrderCancelled(order.id, "iyzico ödeme sayfasını açmadı").catch((e) => console.error("[iyzico] could not cancel order", order.id, e?.message));
+      return NextResponse.json({ error: PAYMENT_START_ERROR }, { status: 502 });
+    }
+    // Lets the reconcile run finish this order if the customer pays and never returns. Without it the payment still works.
+    await recordCheckoutToken(order.id, res.token).catch((e) => console.error("[iyzico] could not store token on order", order.id, e?.message));
+    rememberPendingOrder(key, order, res.paymentPageUrl);
+    const out = NextResponse.json({ order, orderId: order.id, paymentPageUrl: res.paymentPageUrl });
     attachOrderCookie(out, order);
     return out;
   } catch (err) {
     console.error("[iyzico] init failed", err);
+    // An order was opened but no payment page exists for it: release it instead of leaving it pending forever.
+    if (orderId) await markOrderCancelled(orderId, "Ödeme başlatılamadı").catch((e) => console.error("[iyzico] could not cancel order", orderId, e?.message));
     return NextResponse.json({ error: "Ödeme başlatılamadı, lütfen tekrar deneyin." }, { status: 502 });
   }
 }

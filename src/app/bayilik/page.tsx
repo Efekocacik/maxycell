@@ -4,23 +4,27 @@ import { Reveal } from "@/components/Reveal";
 import { DealerForm } from "@/components/DealerForm";
 import { company } from "@/data/company";
 import { DeliveryTruck } from "@/components/DeliveryTruck";
+import { products } from "@/data/products";
+import { DISPATCH_NOTE, DISPATCH_SHORT } from "@/lib/shipping";
 
 export const metadata: Metadata = {
   title: "Bayilik ve Toptan Satış",
-  description: "Maxycell bayilik başvurusu: saatçi, anahtarcı, elektronik ve market işletmeleri için toptan fiyat teklifi, koli bazlı sipariş ve ertesi gün kargo.",
+  description: `Maxycell bayilik başvurusu: saatçi, anahtarcı, elektronik ve market işletmeleri için toptan fiyat teklifi ve koli bazlı sipariş; ${DISPATCH_SHORT}.`,
 };
 
 const benefits = [
   { icon: Percent, title: "Toptan fiyat teklifi", text: "Aylık alım miktarınıza göre size özel fiyat teklifi hazırlıyoruz." },
-  { icon: Boxes, title: "18 model, tek tedarikçi", text: "Lityum CR, alkalin AG ve özel boy piller: ihtiyacınız olan her kodu tek yerden alın." },
-  { icon: Truck, title: "Ertesi gün kargo", text: "Stoktaki siparişler en geç ertesi gün kargoya verilir; rafınız boş kalmaz." },
-  { icon: PackageCheck, title: "Güvenli ambalaj", text: "Çocuk güvenlikli blister, cıvasız formül ve CE / RoHS uyumu." },
+  { icon: Boxes, title: `${products.length} model, tek tedarikçi`, text: "Lityum CR, alkalin AG ve özel boy piller tek katalogda; güncel stok her ürün sayfasında görünür." },
+  // The full conditional sentence sits right above in the delivery card; this card and the steps use the short form.
+  { icon: Truck, title: "Hızlı sevkiyat", text: `${DISPATCH_SHORT}.` },
+  // No CE / RoHS or mercury-free claim until the owner supplies the declarations and test reports (same rule as /hakkimizda).
+  { icon: PackageCheck, title: "Güvenli ambalaj", text: "Çocuk güvenlikli blister ambalaj." },
 ];
 
 const steps = [
   ["1", "Formu doldurun", "İşletmenizi ve tahmini alımınızı bize bildirin."],
   ["2", "Size dönelim", "Telefon ya da e-posta ile fiyat teklifini iletiriz."],
-  ["3", "İlk siparişi verin", "Siparişiniz ertesi gün kargoya verilir."],
+  ["3", "İlk siparişi verin", `${DISPATCH_SHORT}.`],
 ];
 
 export default function DealerPage() {
@@ -39,7 +43,7 @@ export default function DealerPage() {
             </p>
             <div className="mt-6 inline-flex items-center gap-3 rounded-2xl bg-white p-3 pr-5 shadow-[0_18px_40px_-24px_rgba(12,16,24,0.5)] ring-1 ring-line">
               <DeliveryTruck className="h-10 w-[4.5rem]" />
-              <span className="text-sm leading-snug"><b className="block font-semibold">Ertesi gün kargoda</b><span className="text-xs text-ink-2">15:00&apos;e kadar verilen siparişler aynı gün çıkar.</span></span>
+              <span className="text-sm leading-snug"><b className="block font-semibold">Ertesi gün kargoda</b><span className="text-xs text-ink-2">{DISPATCH_NOTE}</span></span>
             </div>
           </Reveal>
 

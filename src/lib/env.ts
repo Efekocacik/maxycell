@@ -21,6 +21,19 @@ const localSite = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(new UR
  */
 const liveDeployment = process.env.VERCEL_ENV === "production" || (production && !localSite);
 
+const iyzicoKey = read("IYZICO_API_KEY");
+const iyzicoSecret = read("IYZICO_SECRET_KEY");
+const iyzicoBaseUrl = read("IYZICO_BASE_URL") ?? "https://sandbox-api.iyzipay.com";
+/** Payments would go through iyzico's test environment (test host or test keys). */
+const iyzicoSandbox = Boolean(iyzicoKey && iyzicoSecret) && (iyzicoKey!.startsWith("sandbox-") || iyzicoSecret!.startsWith("sandbox-") || !iyzicoBaseUrl.includes("://api.iyzipay.com"));
+/**
+ * Test keys on the live site would write "paid" orders into the real store for fake money. They are ignored (card payment
+ * stays off, /api/health reports an error) unless IYZICO_ALLOW_SANDBOX_ON_LIVE=1, e.g. for iyzico's own review. Even then
+ * every such order is held (on-hold, marked TEST) instead of being released for shipping.
+ */
+const iyzicoAllowSandboxOnLive = read("IYZICO_ALLOW_SANDBOX_ON_LIVE") === "1";
+const iyzicoSandboxBlocked = liveDeployment && iyzicoSandbox && !iyzicoAllowSandboxOnLive;
+
 export const env = {
   production,
   liveDeployment,
@@ -35,13 +48,21 @@ export const env = {
   /** "1" once docs/magaza-kart.md snippet runs on the store: its pay page then rebuilds the cart itself, so several products can be paid by card. */
   storeCartRestore: read("STORE_CART_RESTORE") === "1",
 
-  iyzicoKey: read("IYZICO_API_KEY"),
-  iyzicoSecret: read("IYZICO_SECRET_KEY"),
-  iyzicoBaseUrl: read("IYZICO_BASE_URL") ?? "https://sandbox-api.iyzipay.com",
+  iyzicoKey: iyzicoSandboxBlocked ? undefined : iyzicoKey,
+  iyzicoSecret: iyzicoSandboxBlocked ? undefined : iyzicoSecret,
+  iyzicoBaseUrl,
+  iyzicoSandbox,
+  /** Sandbox keys were supplied on the live site and are being ignored. */
+  iyzicoSandboxBlocked,
+  /** Live site running on test keys by explicit opt-in: orders stay on hold, nothing ships. */
+  iyzicoSandboxOnLive: liveDeployment && iyzicoSandbox && iyzicoAllowSandboxOnLive,
   /** Fake card payments exist for local development and CI only; the live Vercel deployment can never enable them. */
   simulateCards: read("IYZICO_SIMULATE") === "1" && !liveDeployment,
-  /** "onsite" = card form on this site (card data passes through our server). Default: iyzico's hosted payment page. */
-  iyzicoOnsite: read("IYZICO_CHECKOUT") === "onsite",
+  /**
+   * "onsite" = card form on this site (card data passes through our server: PCI scope, and the site's CSP form-action
+   * blocks the bank page). Development only; the live site always uses iyzico's hosted payment page.
+   */
+  iyzicoOnsite: read("IYZICO_CHECKOUT") === "onsite" && !liveDeployment,
   simulateDecline: read("IYZICO_SIMULATE_DECLINE") === "1" && !liveDeployment,
 
   /** Proxies in front of the app that append to X-Forwarded-For (Caddy / Apache / Nginx = 1; Cloudflare + one more = 2). */
@@ -51,6 +72,8 @@ export const env = {
 
   orderCookieSecret: read("ORDER_COOKIE_SECRET"),
   healthToken: read("HEALTH_TOKEN"),
+  /** Bearer token for the payment reconciliation endpoint (cron). Falls back to HEALTH_TOKEN so one secret is enough. */
+  reconcileToken: read("RECONCILE_TOKEN") ?? read("HEALTH_TOKEN"),
   membershipWebhook: read("MEMBERSHIP_WEBHOOK_URL"),
   /** Dealer applications go here; falls back to the membership webhook so one Google Sheet can serve both. */
   dealerWebhook: read("DEALER_WEBHOOK_URL") ?? read("MEMBERSHIP_WEBHOOK_URL"),

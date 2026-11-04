@@ -5,6 +5,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, Loader2, MessageCircle } from "lucide-react";
 import { DEALER_BUSINESS, DEALER_VOLUME, dealerWhatsAppText, validateDealer, type DealerErrors, type DealerInput } from "@/lib/dealer";
 import { duration, ease } from "@/lib/motion";
+import { PRIVACY_PATH } from "@/lib/legalCopy";
+
+/** Same caps the server applies in validateDealer: what is typed is what is stored. */
+const LIMIT = { name: 80, company: 100, phone: 30, email: 120, city: 60 } as const;
 
 const empty: DealerInput & { website: string } = { name: "", company: "", phone: "", email: "", city: "", business: "", volume: "", note: "", consent: false, website: "" };
 
@@ -52,7 +56,7 @@ export function DealerForm({ whatsapp }: { whatsapp: string }) {
   const field = (id: keyof DealerInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div>
       <label htmlFor={`dealer-${id}`} className="mb-1.5 block text-sm font-medium">{label}</label>
-      <input id={`dealer-${id}`} className="input" value={v[id] as string} onChange={set(id)} aria-invalid={Boolean(errors[id])} aria-describedby={errors[id] ? `dealer-${id}-err` : undefined} {...props} />
+      <input id={`dealer-${id}`} className="input" value={v[id] as string} onChange={set(id)} aria-invalid={Boolean(errors[id])} aria-describedby={errors[id] ? `dealer-${id}-err` : undefined} maxLength={id in LIMIT ? LIMIT[id as keyof typeof LIMIT] : undefined} {...props} />
       {errors[id] && <p id={`dealer-${id}-err`} role="alert" className="mt-1 text-xs text-red">{errors[id]}</p>}
     </div>
   );
@@ -99,7 +103,7 @@ export function DealerForm({ whatsapp }: { whatsapp: string }) {
             <div>
               <label className="flex items-start gap-3 text-sm text-ink-2">
                 <input type="checkbox" checked={v.consent} onChange={set("consent")} className="mt-0.5 h-5 w-5 shrink-0 accent-blue" aria-invalid={Boolean(errors.consent)} id="dealer-consent" />
-                <span><Link href="/gizlilik-ve-kvkk" className="underline underline-offset-2">KVKK Aydınlatma Metni</Link>&apos;ni okudum; bilgilerimin başvurum için işlenmesini kabul ediyorum.</span>
+                <span><Link href={PRIVACY_PATH} className="underline underline-offset-2">KVKK Aydınlatma Metni</Link>&apos;ni okudum; bilgilerimin başvurum için işlenmesini kabul ediyorum.</span>
               </label>
               {errors.consent && <p role="alert" className="mt-1 text-xs text-red">{errors.consent}</p>}
             </div>

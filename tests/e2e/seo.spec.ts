@@ -70,6 +70,7 @@ test.describe("delivery promise", () => {
     await expect(page.getByTestId("delivery-note")).toContainText("Ertesi gün kargoda");
     await page.goto("/odeme");
     await expect(page.getByTestId("delivery-note")).toContainText("Ertesi gün kargoda");
-    await expect(page.getByRole("contentinfo")).toContainText("en geç ertesi gün kargoda");
+    // The footer states the conditional dispatch sentence (stock, weekday, 15:00), never an unconditional "ertesi gün".
+    await expect(page.getByRole("contentinfo")).toContainText("Stoktaki siparişler, hafta içi 15:00'e kadar onaylanınca aynı gün, sonrasında ertesi iş günü kargoya verilir.");
   });
 });

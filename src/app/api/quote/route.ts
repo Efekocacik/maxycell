@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCatalogBySkus } from "@/lib/catalog";
+import { resolveLines } from "@/lib/resolveLines";
 import { quoteOrder } from "@/lib/orders";
 import type { CheckoutPayload, Quote } from "@/lib/types";
 import { globalLimited, guardRequest } from "@/lib/security";
@@ -21,14 +21,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   }
   const wanted = mergeLines(body.lines);
-  const catalog = await getCatalogBySkus(wanted.map((l) => l.sku));
-  const lines = wanted
-    .map((l) => {
-      const product = catalog.find((p) => p.sku === l.sku)!;
-      return { product, quantity: product?.maxQuantity ? Math.min(product.maxQuantity, l.quantity) : l.quantity };
-    })
-    .filter((l) => l.product && l.product.inStock);
-  if (!lines.length) return NextResponse.json({ error: "Sepet boş" }, { status: 422 });
+  if (!wanted.length) return NextResponse.json({ error: "Sepet boş" }, { status: 422 });
+  // Lines that can't be bought as asked are reported (409), never dropped: a quote must describe the cart the customer sees.
+  const resolved = await resolveLines(wanted);
+  if ("conflict" in resolved) return resolved.conflict;
+  const { lines } = resolved;
   // Only known values reach the cache key and the shop backend: free text here would let one visitor
   // make endless "different" quotes and keep the store busy.
   const payment = PAYMENT_IDS.includes(body.payment as CheckoutPayload["payment"]) ? (body.payment as CheckoutPayload["payment"]) : "cod";

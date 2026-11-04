@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { DISPATCH_NOTE } from "@/lib/shipping";
 
 /**
  * Flat delivery truck in the brand colours: blue cargo box, dark cab, wheels that turn and speed lines that
@@ -31,14 +32,14 @@ export function DeliveryTruck({ className }: { className?: string }) {
   );
 }
 
-/** One-line delivery promise with the little truck, for cart and checkout summaries. */
+/** Delivery promise with the little truck, for cart and checkout summaries: the short headline plus the one conditional dispatch sentence. */
 export function DeliveryNote({ className }: { className?: string }) {
   return (
     <p className={cn("flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-sm", className)} data-testid="delivery-note">
       <DeliveryTruck className="h-8 w-14 shrink-0" />
       <span className="leading-snug">
         <b className="block font-semibold text-ink">Ertesi gün kargoda</b>
-        <span className="text-xs text-ink-2">15:00&apos;e kadar verilen siparişler aynı gün çıkar.</span>
+        <span className="text-xs text-ink-2">{DISPATCH_NOTE}</span>
       </span>
     </p>
   );

@@ -34,6 +34,8 @@ export function StickyBuyBar({ product, targetId = "buy-box" }: { product: Produ
     };
   }, [targetId]);
 
+  if (product.comingSoon) return null; // nothing to buy, and the price would be a placeholder
+
   return (
     <AnimatePresence>
       {show && (

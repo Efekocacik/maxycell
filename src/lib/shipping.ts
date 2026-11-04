@@ -4,6 +4,8 @@
  *   NEXT_PUBLIC_SHIPPING_FEE=120  NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD=0  NEXT_PUBLIC_COD_FEE=0
  * (threshold 0 disables free shipping). The checkout step always re-quotes server-side.
  */
+import { formatPrice } from "./format";
+
 const num = (v: string | undefined, fallback: number) => {
   const n = Number(v);
   return v !== undefined && v !== "" && Number.isFinite(n) ? n : fallback;
@@ -19,6 +21,23 @@ export const shippingFor = (subtotal: number) => {
   if (FREE_SHIPPING_THRESHOLD > 0 && subtotal >= FREE_SHIPPING_THRESHOLD) return 0;
   return SHIPPING_FEE;
 };
+
+/**
+ * Dispatch promise, one wording for every page (footer, hero, trust panel, contract, delivery page, FAQ).
+ * It is conditional on purpose: out-of-stock models do not ship, and card / transfer orders wait for the payment.
+ * The 3 working days are the legal outer limit the contract promises.
+ */
+export const DISPATCH_NOTE = "Stoktaki siparişler, hafta içi 15:00'e kadar onaylanınca aynı gün, sonrasında ertesi iş günü kargoya verilir.";
+export const DISPATCH_LIMIT = "Kart ve havale ile ödemelerde sipariş, ödeme onayından sonra hazırlanır; her halde en geç 3 iş günü içinde kargoya verilir.";
+/** Meta descriptions have no room for the full sentence. */
+export const DISPATCH_SHORT = "Stoktaki ürünlerde aynı gün veya ertesi iş günü kargo";
+
+/** Shipping fee and cash-on-delivery fee as sentences, derived from the numbers above so the pages can never disagree. */
+export const SHIPPING_FEE_NOTE =
+  FREE_SHIPPING_THRESHOLD > 0
+    ? `${formatPrice(FREE_SHIPPING_THRESHOLD)} ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde ${formatPrice(SHIPPING_FEE)} kargo ücreti alınır.`
+    : `Kargo ücreti ödeme adımında adresinize göre hesaplanıp gösterilir (${formatPrice(SHIPPING_FEE)}'den başlar).`;
+export const COD_FEE_NOTE = COD_FEE > 0 ? `Kapıda ödemede ${formatPrice(COD_FEE)} kurye hizmet bedeli eklenir.` : "Kapıda ödemede ek hizmet bedeli alınmaz.";
 
 export const codFeeFor = (payment: string) => (payment === "cod" || payment === "cod_card" ? COD_FEE : 0);
 
@@ -40,7 +59,8 @@ export const PAYMENT_METHODS = [
   {
     id: "card" as const,
     title: "Kredi / Banka Kartı",
-    description: "Güvenli ödeme sayfasında 3D Secure ile ödeyin. Taksit seçenekleri mevcut.",
+    // No promise about installments: that depends on the payment account, not on this site.
+    description: "Kredi veya banka kartınızla güvenli ödeme sayfasında, 3D Secure doğrulamasıyla ödeyin.",
     fee: 0,
     wooId: "iyzico",
   },

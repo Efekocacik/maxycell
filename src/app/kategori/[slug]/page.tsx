@@ -7,6 +7,9 @@ import { Reveal } from "@/components/Reveal";
 import { getCatalog } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
+// Stock and prices come from the store: rebuild at most every 5 minutes (also when the build had no store connection).
+export const revalidate = 300;
+
 export const generateStaticParams = () => categories.map((c) => ({ slug: c.slug }));
 
 export async function generateMetadata({ params }: PageProps<"/kategori/[slug]">): Promise<Metadata> {

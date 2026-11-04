@@ -54,25 +54,26 @@ export function CardForm({ value, onChange, errors = {}, testMode }: Props) {
             value={value.holder}
             onChange={(e) => set("holder", e.target.value.replace(/[^a-zA-ZçğıöşüÇĞİÖŞÜ\s'.-]/g, "").slice(0, 40))}
             aria-invalid={Boolean(errors.holder)}
+            aria-describedby={errors.holder ? "card-holder-err" : undefined}
           />
-          {errors.holder && <span role="alert" className="mt-1 block text-xs text-red">{errors.holder}</span>}
+          {errors.holder && <span id="card-holder-err" role="alert" className="mt-1 block text-xs text-red">{errors.holder}</span>}
         </div>
-        <div className="grid grid-cols-[1fr_1fr_6rem] gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_6rem]">
           <div>
             <label htmlFor="card-month" className="mb-1.5 block text-sm font-medium">Expiration Date</label>
-            <select id="card-month" className="input" autoComplete="cc-exp-month" value={value.month} onChange={(e) => set("month", e.target.value)} aria-invalid={Boolean(errors.month)}>
+            <select id="card-month" className="input" autoComplete="cc-exp-month" value={value.month} onChange={(e) => set("month", e.target.value)} aria-invalid={Boolean(errors.month)} aria-describedby={errors.month ? "card-exp-err" : undefined}>
               <option value="">Month</option>
               {months.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="card-year" className="mb-1.5 block text-sm font-medium opacity-0">Yıl</label>
-            <select id="card-year" className="input" autoComplete="cc-exp-year" value={value.year} onChange={(e) => set("year", e.target.value)} aria-invalid={Boolean(errors.month)}>
+            <select id="card-year" className="input" autoComplete="cc-exp-year" value={value.year} onChange={(e) => set("year", e.target.value)} aria-invalid={Boolean(errors.month)} aria-describedby={errors.month ? "card-exp-err" : undefined}>
               <option value="">Year</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </div>
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <label htmlFor="card-cvv" className="mb-1.5 block text-sm font-medium">CVV</label>
             <input
               id="card-cvv"
@@ -85,10 +86,11 @@ export function CardForm({ value, onChange, errors = {}, testMode }: Props) {
               onBlur={() => setFlipped(false)}
               onChange={(e) => set("cvv", digitsOnly(e.target.value).slice(0, 4))}
               aria-invalid={Boolean(errors.cvv)}
+              aria-describedby={errors.cvv ? "card-exp-err" : undefined}
             />
           </div>
         </div>
-        {(errors.month || errors.cvv) && <span role="alert" className="text-xs text-red">{errors.month ?? errors.cvv}</span>}
+        {(errors.month || errors.cvv) && <span id="card-exp-err" role="alert" className="text-xs text-red">{errors.month ?? errors.cvv}</span>}
       </div>
     </div>
   );

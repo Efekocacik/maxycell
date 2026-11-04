@@ -30,12 +30,12 @@ test.describe("cart and checkout", () => {
     await expect(page.getByRole("heading", { name: "Siparişi tamamla" })).toBeVisible();
 
     // Validation first
-    await page.getByRole("button", { name: "Siparişi Onayla" }).click();
+    await page.getByRole("button", { name: "Ödeme Yükümlülüğü ile Siparişi Onayla" }).click();
     await expect(page.getByText("Adınızı girin", { exact: true })).toBeVisible();
 
     await fill(page);
     await page.getByRole("radio", { name: /Kapıda Kredi Kartı/ }).click();
-    await page.getByRole("button", { name: "Siparişi Onayla" }).click();
+    await page.getByRole("button", { name: "Ödeme Yükümlülüğü ile Siparişi Onayla" }).click();
 
     await expect(page).toHaveURL(/\/siparis\//);
     await expect(page.getByRole("heading", { name: "Siparişiniz alındı" })).toBeVisible();
@@ -96,7 +96,7 @@ test.describe("cart drawer", () => {
     await page.goto("/odeme");
     await fill(page);
     await page.getByRole("checkbox", { name: /Mesafeli Satış Sözleşmesi/ }).uncheck();
-    await page.getByRole("button", { name: "Siparişi Onayla" }).click();
+    await page.getByRole("button", { name: "Ödeme Yükümlülüğü ile Siparişi Onayla" }).click();
     await expect(page.getByText("Devam etmek için sözleşmeyi onaylayın.")).toBeVisible();
     await expect(page).toHaveURL(/\/odeme/);
   });
@@ -125,9 +125,10 @@ test.describe("card payment (simulated)", () => {
     await expect(page.getByText(`06/${String(new Date().getFullYear() + 2).slice(-2)}`)).toBeVisible();
     await page.getByLabel("CVV").fill("123");
 
-    await page.getByRole("button", { name: /TEST Öde/ }).click();
+    await page.getByRole("button", { name: /^TEST · Ödeme Yükümlülüğü ile Siparişi Ver/ }).click();
     await expect(page).toHaveURL(/\/siparis\//);
-    await expect(page.getByRole("heading", { name: "Siparişiniz alındı" })).toBeVisible();
+    // A simulated card payment is a test order: the confirmation page says so instead of "alındı" for a real order.
+    await expect(page.getByRole("heading", { name: "Test ödemesi alındı" })).toBeVisible();
     await expect(page.getByText(/TEST ÖDEMESİ/)).toBeVisible();
   });
 
@@ -143,7 +144,7 @@ test.describe("card payment (simulated)", () => {
     await page.getByLabel("Expiration Date").selectOption("06");
     await page.getByLabel("Yıl").selectOption(String(new Date().getFullYear() + 2));
     await page.getByLabel("CVV").fill("123");
-    await page.getByRole("button", { name: /TEST Öde/ }).click();
+    await page.getByRole("button", { name: /^TEST · Ödeme Yükümlülüğü ile Siparişi Ver/ }).click();
     await expect(page.getByText("Kart numarası geçersiz")).toBeVisible();
     await expect(page).toHaveURL(/\/odeme/);
   });
@@ -155,7 +156,7 @@ test.describe("API", () => {
     const body = await res.json();
     expect(body.count).toBe(18);
     expect(body.source).toBeUndefined();
-    expect(Object.keys(body.products[0]).sort()).toEqual(["inStock", "maxQuantity", "name", "price", "sku", "slug"]);
+    expect(Object.keys(body.products[0]).sort()).toEqual(["comingSoon", "inStock", "maxQuantity", "name", "price", "sku", "slug"]);
     expect(res.headers()["cache-control"]).toContain("s-maxage");
   });
 
@@ -173,6 +174,31 @@ test.describe("API", () => {
     expect(res.ok()).toBeTruthy();
     const { quote } = await res.json();
     expect(quote.total).toBeGreaterThan(quote.subtotal);
+  });
+
+  test("lines that can't be bought are named in a 409, never dropped from the basket", async ({ request }) => {
+    const lines = [{ sku: "MXC-CR2032-6", quantity: 1 }, { sku: "MXC-YOK-9", quantity: 2 }];
+    const quote = await request.post("/api/quote", { data: { lines, payment: "cod", city: "İstanbul" } });
+    expect(quote.status()).toBe(409);
+    const qBody = await quote.json();
+    expect(qBody.unavailable).toEqual([{ sku: "MXC-YOK-9", name: "MXC-YOK-9", reason: "not_sold" }]);
+    expect(qBody.error).toContain("MXC-YOK-9");
+    expect(qBody.error).not.toMatch(/Sepet boş/);
+
+    const order = {
+      customer: { firstName: "Eksik", lastName: "Ürün", email: freshEmail(), phone: freshPhone() },
+      address: { line1: "Deneme Mah. Pil Sok. No:5", district: "Çankaya", city: "Ankara" },
+      payment: "cod",
+      consent: true,
+      lines,
+    };
+    const placed = await request.post("/api/orders", { data: order, headers: { "x-forwarded-for": `10.30.${Math.floor(Math.random() * 200)}.1` } });
+    expect(placed.status()).toBe(409);
+    expect((await placed.json()).unavailable[0].sku).toBe("MXC-YOK-9");
+
+    // An empty basket is still just empty.
+    const empty = await request.post("/api/quote", { data: { lines: [], payment: "cod" } });
+    expect(empty.status()).toBe(422);
   });
 
   test("iyzico init is closed without keys", async ({ request }) => {

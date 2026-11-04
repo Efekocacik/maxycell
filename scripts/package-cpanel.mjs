@@ -13,6 +13,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { join, resolve } from "node:path";
+import { installIyzipayTree, smokeIyzipay } from "./iyzipay-bundle.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const args = new Set(process.argv.slice(2));
@@ -62,13 +63,19 @@ layered.ORDER_COOKIE_SECRET = cookieSecret;
 layered.HEALTH_TOKEN = healthToken;
 
 // ── validate with the same rules the live site applies
-const runtimeKeys = ["WOO_URL", "WOO_CONSUMER_KEY", "WOO_CONSUMER_SECRET", "WOO_STORE_CARD_GATEWAY", "TRUSTED_PROXY_HOPS", "ORDER_HOURLY_CAP", "WOO_CHECKOUT_PATH", "STORE_CART_RESTORE", "DEALER_WEBHOOK_URL", "IYZICO_API_KEY", "IYZICO_SECRET_KEY", "IYZICO_BASE_URL", "IYZICO_CHECKOUT", "MEMBERSHIP_WEBHOOK_URL", "DATA_DIR", "COMPANY_LEGAL_NAME", "COMPANY_TAX_OFFICE", "COMPANY_TAX_NO", "COMPANY_MERSIS", "COMPANY_ADDRESS", "COMPANY_EMAIL", "COMPANY_PHONE", "COMPANY_WHATSAPP", "COMPANY_KEP"];
+const runtimeKeys = ["WOO_URL", "WOO_CONSUMER_KEY", "WOO_CONSUMER_SECRET", "WOO_STORE_CARD_GATEWAY", "TRUSTED_PROXY_HOPS", "ORDER_HOURLY_CAP", "WOO_CHECKOUT_PATH", "STORE_CART_RESTORE", "DEALER_WEBHOOK_URL", "IYZICO_API_KEY", "IYZICO_SECRET_KEY", "IYZICO_BASE_URL", "IYZICO_CHECKOUT", "IYZICO_ALLOW_SANDBOX_ON_LIVE", "RECONCILE_TOKEN", "MEMBERSHIP_WEBHOOK_URL", "DATA_DIR", "COMPANY_LEGAL_NAME", "COMPANY_TAX_OFFICE", "COMPANY_TAX_NO", "COMPANY_MERSIS", "COMPANY_ADDRESS", "COMPANY_EMAIL", "COMPANY_PHONE", "COMPANY_WHATSAPP", "COMPANY_KEP", "COMPANY_IBAN", "COMPANY_IBAN_HOLDER", "COMPANY_BANK_NAME"];
 const buildKeys = ["NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_COD_FEE"];
 const effective = {};
 for (const k of [...buildKeys, ...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (get(k) !== undefined) effective[k] = get(k);
 
 const rules = await import(new URL("../src/lib/envRules.ts", import.meta.url));
-const issues = rules.checkEnv(effective, { production: !testBuild });
+// The same rules and the same values `npm run env:check -- --prod` sees, in live mode (everything except a --test-build):
+// beyond the keys that get packaged, also look at any NEXT_PUBLIC_* (a secret there would be baked into the bundle) and at the
+// dev-only card switch, so the two commands can never disagree. Sandbox keys, a sandbox host on live keys and missing company
+// details are errors here, so the build below is never started for a package the live site would refuse.
+const checked = { ...effective };
+for (const k of new Set([...Object.keys(layered), ...Object.keys(process.env)])) if ((k.startsWith("NEXT_PUBLIC_") || k === "IYZICO_SIMULATE") && get(k) !== undefined) checked[k] = get(k);
+const issues = rules.checkEnv(checked, { production: !testBuild });
 if (!testBuild) {
   if (!effective.WOO_URL) issues.push({ level: "error", key: "WOO_URL", message: "Mağaza adresi yok: fiyat ve stok canlı gelmez, siparişler mağazaya düşmez. .env.production.local içine WOO_URL=https://... ekleyin." });
   if (/localhost|127\.0\.0\.1/.test(effective.NEXT_PUBLIC_SITE_URL ?? "")) issues.push({ level: "error", key: "NEXT_PUBLIC_SITE_URL", message: "Canlı pakette localhost olamaz." });
@@ -134,6 +141,17 @@ function ensureLinuxSharp() {
   rmSync(tmp, { recursive: true, force: true });
 }
 ensureLinuxSharp();
+
+// ── iyzico SDK: Next's tracer copies only part of it (it is required dynamically) and the host never runs npm install.
+// Replace it with the complete production tree, then prove from the assembled folder that it loads and signs a request.
+say("\n▸ iyzico SDK tam olarak ekleniyor ve denetleniyor…");
+try {
+  const sdk = installIyzipayTree(join(out, "runtime/node_modules"));
+  say(`  iyzipay ${sdk.version} + ${sdk.dependencies} bağımlılık eklendi`);
+  say(`  ${smokeIyzipay(join(out, "runtime"))}`);
+} catch (e) {
+  fail(`Paketteki iyzico SDK çalışmıyor; kartla ödeme anahtarlar girilince 502 verirdi. Paket üretilmedi.\n${e.message}`);
+}
 
 // ── runtime settings to paste into cPanel (kept outside the zip on purpose)
 const lines = [

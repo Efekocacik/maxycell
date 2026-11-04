@@ -60,12 +60,27 @@ const issues = [...rules.checkEnv(merged, { production: prod }), ...fileIssues];
 
 const set = (k) => Boolean(merged[k]?.trim());
 const woo = set("WOO_URL") ? (set("WOO_CONSUMER_KEY") && set("WOO_CONSUMER_SECRET") ? "woocommerce (REST anahtarlı)" : "store-api (anahtarsız)") : "local (paketli katalog)";
-const card = set("IYZICO_API_KEY") && set("IYZICO_SECRET_KEY") ? "iyzico (sitede)" : merged.IYZICO_SIMULATE === "1" && !prod ? "simülasyon" : set("WOO_URL") ? "mağazanın ödeme sayfası" : "kapalı";
+// Mirrors src/lib/env.ts: sandbox keys on the live site are ignored (card stays off) unless IYZICO_ALLOW_SANDBOX_ON_LIVE=1.
+const hasKeys = set("IYZICO_API_KEY") && set("IYZICO_SECRET_KEY");
+const izBase = merged.IYZICO_BASE_URL?.trim() || "https://sandbox-api.iyzipay.com";
+const sandbox = hasKeys && (merged.IYZICO_API_KEY.trim().startsWith("sandbox-") || merged.IYZICO_SECRET_KEY.trim().startsWith("sandbox-") || !izBase.includes("://api.iyzipay.com"));
+const sandboxBlocked = prod && sandbox && merged.IYZICO_ALLOW_SANDBOX_ON_LIVE?.trim() !== "1";
+const card = sandboxBlocked
+  ? "iyzico KAPALI (canlıda sandbox anahtarı yok sayılır; anahtarsız gibi davranır)"
+  : hasKeys
+    ? `iyzico (sitede, ${sandbox ? (prod ? "TEST anahtarı, siparişler askıda" : "sandbox") : "canlı"})`
+    : merged.IYZICO_SIMULATE === "1" && !prod
+      ? "simülasyon"
+      : set("WOO_URL")
+        ? "mağazanın ödeme sayfası"
+        : "kapalı";
+const reconcile = !hasKeys ? "gerekmez (kart anahtarı yok)" : set("RECONCILE_TOKEN") ? "jeton tanımlı" : set("HEALTH_TOKEN") ? "HEALTH_TOKEN kullanılır" : "JETON YOK (cron çalışmaz)";
 
 console.log(`Dosyalar : ${used.join(", ") || "(yok, yalnızca kabuk değişkenleri)"}`);
 console.log(`Kurallar : ${prod ? "CANLI" : "geliştirme"}`);
 console.log(`Sipariş  : ${woo}`);
-console.log(`Kart     : ${card}\n`);
+console.log(`Kart     : ${card}`);
+console.log(`Uzlaştırma: ${reconcile}\n`);
 
 if (!issues.length) {
   console.log("✔ Sorun yok.");

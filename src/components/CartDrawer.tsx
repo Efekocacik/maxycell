@@ -6,21 +6,24 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ShoppingBag, Trash2, X } from "lucide-react";
 import { useCart, selectSubtotal, selectCount } from "@/store/cart";
 import { formatPrice } from "@/lib/format";
-import { FREE_SHIPPING_THRESHOLD, shippingFor } from "@/lib/shipping";
+import { DISPATCH_SHORT, FREE_SHIPPING_THRESHOLD, shippingFor } from "@/lib/shipping";
 import { duration, ease, spring } from "@/lib/motion";
 import { QuantityStepper } from "./QuantityStepper";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { DeliveryNote } from "@/components/DeliveryTruck";
+import { UnavailableNotice } from "@/components/UnavailableNotice";
+import { lineNote } from "@/lib/availability";
 
 /** Cart drawer: unmounted when closed, spring-in panel, shared line animations with the cart page. */
 export function CartDrawer() {
-  const { items, isOpen, close, setQuantity, remove } = useCart();
+  const { items, isOpen, close, setQuantity, remove, unavailable } = useCart();
   const subtotal = useCart(selectSubtotal);
   const count = useCart(selectCount);
   const closeRef = useRef<HTMLButtonElement>(null);
   const shipping = shippingFor(subtotal);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
   const progress = FREE_SHIPPING_THRESHOLD > 0 ? Math.min(1, subtotal / FREE_SHIPPING_THRESHOLD) : 0;
+  const flag = new Map(unavailable.map((u) => [u.sku, u]));
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,11 +87,12 @@ export function CartDrawer() {
             )}
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              <UnavailableNotice />
               {items.length === 0 && (
                 <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="py-16 text-center">
                   <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-blue-soft text-blue-glow"><ShoppingBag /></div>
                   <p className="font-semibold">Sepetiniz boş</p>
-                  <p className="mt-1 text-sm text-muted">Pillerinizi seçin, en geç ertesi gün kargolayalım.</p>
+                  <p className="mt-1 text-sm text-muted">Pillerinizi seçin. {DISPATCH_SHORT}.</p>
                   <Link href="/urunler" onClick={close} className="btn btn-night mt-6">Ürünlere git</Link>
                 </motion.div>
               )}
@@ -110,6 +114,7 @@ export function CartDrawer() {
                         <div className="min-w-0">
                           <p className="truncate font-semibold leading-tight">{i.product.model} <span className="font-normal text-muted">· {i.product.packSize}&apos;li</span></p>
                           <p className="text-xs text-muted">{i.product.chemistry} {i.product.voltage}</p>
+                          {flag.get(i.product.sku) && <p className="text-xs font-semibold text-red">{lineNote(flag.get(i.product.sku)!)}</p>}
                         </div>
                         <button type="button" onClick={() => remove(i.product.sku)} className="-mr-2 -mt-2 grid h-10 w-10 place-items-center text-muted transition-colors hover:text-red" aria-label={`${i.product.model} kaldır`}><Trash2 size={16} /></button>
                       </div>
@@ -128,10 +133,15 @@ export function CartDrawer() {
                 <div className="flex justify-between text-sm"><span className="text-muted">Ara toplam</span><span className="font-semibold tabular-nums"><AnimatedNumber value={subtotal} /></span></div>
                 <div className="flex justify-between text-sm"><span className="text-muted">Kargo</span><span className="font-semibold">{shipping === 0 ? "Ücretsiz" : formatPrice(shipping)}</span></div>
                 <div className="flex justify-between border-t border-line pt-3 text-base"><span className="font-semibold">Toplam</span><span className="text-lg font-bold tabular-nums"><AnimatedNumber value={subtotal + shipping} /></span></div>
+                <p className="text-right text-[11px] text-muted">Ürün fiyatlarına KDV dahildir.</p>
                 <DeliveryNote />
-                <Link href="/odeme" onClick={close} className="btn btn-primary btn-pulse w-full !py-4">
-                  Ödemeye Geç <ArrowRight size={18} />
-                </Link>
+                {unavailable.length > 0 ? (
+                  <button type="button" disabled className="btn btn-primary w-full !py-4">Ödemeye Geç <ArrowRight size={18} /></button>
+                ) : (
+                  <Link href="/odeme" onClick={close} className="btn btn-primary btn-pulse w-full !py-4">
+                    Ödemeye Geç <ArrowRight size={18} />
+                  </Link>
+                )}
                 <p className="text-center text-[11px] text-muted">Kapıda nakit, kapıda kart ve online kart seçenekleri</p>
               </div>
             )}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateCheckout } from "@/lib/validate";
 import { shippingFor, codFeeFor, PAYMENT_METHODS } from "@/lib/shipping";
-import { matchRemote, mergeWooIntoCatalog, type WooProduct } from "@/lib/woocommerce";
+import { bindingReport, matchRemote, mergeWooIntoCatalog, type WooProduct } from "@/lib/woocommerce";
 import { products } from "@/data/products";
 
 const good = {
@@ -82,5 +82,41 @@ describe("WooCommerce matching", () => {
     const lr1 = merged.find((p) => p.sku === "MXC-LR1-5")!;
     expect(lr1.compareAtPrice).toBe(120);
     expect(merged.find((p) => p.sku === "MXC-AG13-12")!.wooId).toBeUndefined();
+  });
+
+  const woo = (id: number, name: string, sku = `S${id}`): WooProduct => ({ id, name, slug: `p${id}`, sku, price: "85", regular_price: "85", sale_price: "", stock_status: "instock", images: [], categories: [] });
+
+  it("never binds a 6-pack to a 5-piece store product", () => {
+    const five = woo(8430, "Maxycell CR1220 3V Lityum Düğme Pil – 5 Adet", "00224");
+    expect(by("MXC-CR1220-6").packSize).toBe(6);
+    expect(matchRemote(by("MXC-CR1220-6"), [five])).toBeUndefined();
+    // …and the product stays unbound in the catalog instead of selling the wrong pack
+    expect(mergeWooIntoCatalog(products, [five]).find((p) => p.sku === "MXC-CR1220-6")!.wooId).toBeUndefined();
+  });
+  it("binds the title whose count equals the pack size, whatever the order", () => {
+    const five = woo(1, "Maxycell CR1220 3V Lityum Düğme Pil – 5 Adet");
+    const six = woo(2, "Maxycell CR1220 3V Lityum Düğme Pil – 6 Adet");
+    expect(matchRemote(by("MXC-CR1220-6"), [five, six])?.id).toBe(2);
+    expect(matchRemote(by("MXC-CR1220-6"), [six, five])?.id).toBe(2);
+  });
+  it("reads the count as a whole number (12 Adet is not 2 Adet)", () => {
+    expect(matchRemote(by("MXC-AG6-12"), [woo(1, "Maxycell 371 AG6 1.5V Alkalin Düğme Pil – 12 Adet")])?.id).toBe(1);
+    expect(matchRemote(by("MXC-AG6-12"), [woo(1, "Maxycell AG6 1.5V Alkalin Düğme Pil – 2 Adet")])).toBeUndefined();
+  });
+  it("lets a title without a count bind, since nothing contradicts the pack size", () => {
+    expect(matchRemote(by("MXC-CR1220-6"), [woo(7, "Maxycell CR1220 3V Lityum Düğme Pil")])?.id).toBe(7);
+  });
+  it("a hand-set store id wins over the title, and an unknown id falls back to the title", () => {
+    const renamed = woo(99, "CR2032 pil"); // lost "Maxycell": the title can't bind it any more
+    const titled = woo(1, "Maxycell CR2032 3V Lityum Düğme Pil – 6 Adet");
+    expect(matchRemote(by("MXC-CR2032-6"), [titled, renamed])?.id).toBe(1);
+    expect(matchRemote(by("MXC-CR2032-6"), [titled, renamed], { "MXC-CR2032-6": 99 })?.id).toBe(99);
+    expect(matchRemote(by("MXC-CR2032-6"), [titled], { "MXC-CR2032-6": 99 })?.id).toBe(1);
+  });
+  it("reports unbound models and store products nobody claimed", () => {
+    const r = bindingReport(products, [woo(1, "Maxycell CR2032 3V Lityum Düğme Pil – 6 Adet"), woo(2, "Maxycell CR1225 3V Lityum Düğme Pil – 6 Adet")]);
+    expect(r.boundSkus).toEqual(["MXC-CR2032-6"]);
+    expect(r.unboundSkus).toHaveLength(products.length - 1);
+    expect(r.unmatchedStore).toEqual([{ id: 2, name: "Maxycell CR1225 3V Lityum Düğme Pil – 6 Adet", inStock: true }]);
   });
 });

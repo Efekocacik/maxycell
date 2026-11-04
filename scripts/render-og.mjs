@@ -32,7 +32,7 @@ h1 span{display:block;color:#4d94ff}
 <div class="logo">maxy<b>Cell</b></div>
 <h1>Küçük hücre.<span>Büyük güç.</span></h1>
 <div class="sub">Lityum ve alkalin düğme piller</div>
-<div class="chips"><i>Ertesi gün kargoda</i><i>Kapıda ödeme</i><i>3D Secure</i></div>
+<div class="chips"><i>Hızlı kargo</i><i>Kapıda ödeme</i><i>3D Secure</i></div>
 <img class="pack p1" src="${url("public/products/cr2032/front-cut-lg.webp")}">
 <img class="pack p2" src="${url("public/products/ag10/front-cut-lg.webp")}">`;
 

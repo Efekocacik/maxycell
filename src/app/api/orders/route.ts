@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { getCatalogBySkus } from "@/lib/catalog";
+import { isIP } from "node:net";
+import { resolveLines } from "@/lib/resolveLines";
 import { placeOrder } from "@/lib/orders";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
 import { orderMode } from "@/lib/orders";
-import { guardRequest, isBot } from "@/lib/security";
+import { guardRequest, isBot, resolveClient } from "@/lib/security";
 import { orderAbuse } from "@/lib/orderGuard";
 import { env } from "@/lib/env";
 
@@ -32,17 +33,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Kart ödemesi /api/payments/iyzico/init üzerinden başlatılır" }, { status: 422 });
   }
 
-  const catalog = await getCatalogBySkus(v.payload.lines.map((l) => l.sku));
-  const lines = v.payload.lines
-    .map((l) => {
-      const product = catalog.find((p) => p.sku === l.sku)!;
-      return { product, quantity: product?.maxQuantity ? Math.min(product.maxQuantity, l.quantity) : l.quantity };
-    })
-    .filter((l) => l.product && l.product.inStock);
-  if (!lines.length) return NextResponse.json({ error: "Sepetteki ürünler bulunamadı" }, { status: 422 });
+  // Every line must be buyable as asked (409 otherwise): the customer pays the total they were shown, not a trimmed basket.
+  const resolved = await resolveLines(v.payload.lines);
+  if ("conflict" in resolved) return resolved.conflict;
+  const { lines } = resolved;
+
+  // Kept with the consent record; a made-up address would be worse than none.
+  const clientIp = resolveClient(req).ip;
 
   try {
-    const order = await placeOrder(v.payload, lines);
+    const order = await placeOrder(v.payload, lines, { ip: isIP(clientIp) ? clientIp : undefined });
     const res = NextResponse.json({ order: { ...order, redirectUrl: undefined }, paymentPageUrl: order.redirectUrl ?? null }, { status: 201 });
     attachOrderCookie(res, order);
     return res;

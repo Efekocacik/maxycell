@@ -15,7 +15,8 @@
     "domain:check": "node scripts/check-domain.mjs",
     "env:check": "node scripts/check-env.mjs",
     "health": "node scripts/health.mjs",
-    "package:cpanel": "node scripts/package-cpanel.mjs"
+    "package:cpanel": "node scripts/package-cpanel.mjs",
+    "package:smoke": "node scripts/iyzipay-bundle.mjs --self-test"
   },
   "dependencies": {
     "clsx": "^2.1.1",

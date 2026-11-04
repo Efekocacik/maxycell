@@ -52,6 +52,13 @@ export interface WooOrder {
   date_created: string;
   payment_method: string;
   customer_note?: string;
+  transaction_id?: string;
+  date_created_gmt?: string;
+  shipping_total?: string;
+  prices_include_tax?: boolean;
+  fee_lines?: { name?: string; total: string }[];
+  /** Custom fields; `_iyzico_*` / `_maxycell_*` keys are written by this storefront. */
+  meta_data?: { id?: number; key: string; value: unknown }[];
   billing: WooAddress;
   shipping: WooAddress;
   line_items: { sku: string; name: string; quantity: number; price: number | string }[];
@@ -87,9 +94,16 @@ async function woo<T>(path: string, init: RequestInit = {}, revalidate = 300): P
   return res.json() as Promise<T>;
 }
 
-/** Only the Maxycell range: the shop sells other brands too, and a plain list stops at 100 products. */
-export const fetchWooProducts = () =>
-  woo<WooProduct[]>("/products?per_page=100&status=publish&search=maxycell");
+/**
+ * Only the Maxycell range: the shop sells other brands too, and a plain list stops at 100 products.
+ * `ids` are products bound by hand (WOO_ID_OVERRIDES); they are fetched even when their title no longer says "Maxycell".
+ */
+export async function fetchWooProducts(ids: number[] = []): Promise<WooProduct[]> {
+  const list = await woo<WooProduct[]>("/products?per_page=100&status=publish&search=maxycell");
+  const missing = ids.filter((id) => !list.some((p) => p.id === id));
+  if (!missing.length) return list;
+  return [...list, ...(await woo<WooProduct[]>(`/products?status=publish&include=${missing.join(",")}`).catch(() => []))];
+}
 
 interface StoreProduct {
   id: number;
@@ -104,14 +118,17 @@ interface StoreProduct {
   categories: { id: number; name: string; slug: string }[];
 }
 
-/** Public, unauthenticated Store API read: enough for live prices and stock. */
-export async function fetchStoreProducts(search = "maxycell"): Promise<WooProduct[]> {
+/** Public, unauthenticated Store API read: enough for live prices and stock. `ids`: see fetchWooProducts. */
+export async function fetchStoreProducts(ids: number[] = [], search = "maxycell"): Promise<WooProduct[]> {
   if (!base) throw new Error("WOO_URL missing");
-  const res = await fetch(`${base}/wp-json/wc/store/v1/products?search=${encodeURIComponent(search)}&per_page=100`, {
-    next: { revalidate: 300 },
-  });
-  if (!res.ok) throw new Error(`Store API ${res.status}`);
-  const list = (await res.json()) as StoreProduct[];
+  const get = async (query: string) => {
+    const res = await fetch(`${base}/wp-json/wc/store/v1/products?${query}&per_page=100`, { next: { revalidate: 300 } });
+    if (!res.ok) throw new Error(`Store API ${res.status}`);
+    return (await res.json()) as StoreProduct[];
+  };
+  const found = await get(`search=${encodeURIComponent(search)}`);
+  const missing = ids.filter((id) => !found.some((p) => p.id === id));
+  const list = missing.length ? [...found, ...(await get(`include=${missing.join(",")}`).catch(() => []))] : found;
   return list.map((p) => {
     const div = 10 ** p.prices.currency_minor_unit;
     return {
@@ -132,12 +149,27 @@ export async function fetchStoreProducts(search = "maxycell"): Promise<WooProduc
   });
 }
 
+/** The pack size a store title announces ("… – 6 Adet"), or undefined when it names none. */
+const titlePackSize = (name: string) => {
+  const m = name.match(/(\d+)\s*adet/i);
+  return m ? Number(m[1]) : undefined;
+};
+
 /**
- * Match a remote product to a local one. SKU first; otherwise the product name must
- * contain the model code as a whole token (e.g. "Maxycell CR2032 3V ... – 6 Adet")
- * and must not be a mixed pack. This lets an existing store with its own SKUs work.
+ * Match a remote product to a local one:
+ *  1. a hand-set store id (`overrides`, by local SKU) always wins, whatever the title says;
+ *  2. the SKU;
+ *  3. otherwise the title must contain "Maxycell" and the model code as a whole token (e.g. "Maxycell CR2032 3V … – 6 Adet"),
+ *     must not be a mixed pack, and its "N Adet" must equal the local pack size. A title without a count may bind;
+ *     a different count never does (a 5-piece store product must not sell a 6-pack), the product stays unbound instead.
+ * Store SKUs are Amazon/barcode numbers that never equal ours, so in practice every binding comes from step 3.
  */
-export function matchRemote(local: Product, remote: WooProduct[]): WooProduct | undefined {
+export function matchRemote(local: Product, remote: WooProduct[], overrides: Record<string, number> = {}): WooProduct | undefined {
+  const forced = overrides[local.sku];
+  if (forced) {
+    const byId = remote.find((r) => r.id === forced);
+    if (byId) return byId;
+  }
   const bySku = remote.find((r) => r.sku === local.sku);
   if (bySku) return bySku;
   const code = local.model.toLowerCase();
@@ -145,11 +177,9 @@ export function matchRemote(local: Product, remote: WooProduct[]): WooProduct | 
   const candidates = remote.filter((r) => {
     const n = r.name.toLowerCase();
     if (!n.includes("maxycell") || !re.test(n)) return false;
-    if (/kar[ıi]ş[ıi]k|mixed/.test(n)) return false;
-    // "4LR44" would otherwise match "LR44"-style codes; require exact code boundaries both ways.
-    return true;
+    return !/kar[ıi]ş[ıi]k|mixed/.test(n);
   });
-  return candidates.find((r) => new RegExp(`${local.packSize}\\s*adet`, "i").test(r.name)) ?? candidates[0];
+  return candidates.find((r) => titlePackSize(r.name) === local.packSize) ?? candidates.find((r) => titlePackSize(r.name) === undefined);
 }
 
 export const fetchWooProductBySku = async (sku: string) => {
@@ -157,10 +187,10 @@ export const fetchWooProductBySku = async (sku: string) => {
   return list[0];
 };
 
-/** Overlay live WooCommerce price / stock / id onto the local catalog entries by SKU. */
-export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[]): Product[] {
+/** Overlay live WooCommerce price / stock / id onto the local catalog entries (see matchRemote for how they are bound). */
+export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}): Product[] {
   return local.map((p) => {
-    const r = matchRemote(p, remote);
+    const r = matchRemote(p, remote, overrides);
     if (!r) return p;
     const price = Number(r.price || r.regular_price || p.price);
     const compare = r.sale_price ? Number(r.regular_price) : undefined;
@@ -176,12 +206,32 @@ export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[]): Pro
   });
 }
 
+/**
+ * Which local products found a store product, and which store products nobody claimed (a renamed title or a model
+ * the site does not list yet). Feeds the log line and the token-protected health report.
+ */
+export function bindingReport(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}) {
+  const bound = new Map<string, WooProduct>();
+  for (const p of local) {
+    const r = matchRemote(p, remote, overrides);
+    if (r) bound.set(p.sku, r);
+  }
+  const claimed = new Set([...bound.values()].map((r) => r.id));
+  return {
+    boundSkus: [...bound.keys()],
+    unboundSkus: local.filter((p) => !bound.has(p.sku)).map((p) => p.sku),
+    unmatchedStore: remote.filter((r) => !claimed.has(r.id)).map((r) => ({ id: r.id, name: r.name, inStock: r.stock_status !== "outofstock" })),
+  };
+}
+
 export async function createWooOrder(
   payload: CheckoutPayload,
   lines: { product: Product; quantity: number }[],
   shipping: number,
   codFee: number,
   status: "processing" | "pending" | "on-hold" = "processing",
+  /** Proof of the checkout consent (contract + pre-information), kept on the order for disputes. */
+  consent?: { at: string; version: string; ip?: string },
 ) {
   const method = PAYMENT_METHODS.find((m) => m.id === payload.payment)!;
   const body = {
@@ -222,6 +272,13 @@ export async function createWooOrder(
     meta_data: [
       { key: "_maxycell_payment_variant", value: payload.payment },
       { key: "_maxycell_channel", value: "headless-storefront" },
+      ...(consent
+        ? [
+            { key: "_maxycell_consent_at", value: consent.at },
+            { key: "_maxycell_consent_version", value: consent.version },
+            ...(consent.ip ? [{ key: "_maxycell_consent_ip", value: consent.ip }] : []),
+          ]
+        : []),
     ],
   };
   return woo<WooOrder>("/orders", { method: "POST", body: JSON.stringify(body) });
@@ -231,3 +288,20 @@ export const fetchWooOrder = (id: string) => woo<WooOrder>(`/orders/${id}`, {}, 
 
 export const updateWooOrder = (id: string, patch: Record<string, unknown>) =>
   woo<WooOrder>(`/orders/${id}`, { method: "PUT", body: JSON.stringify(patch) });
+
+/** A private order note (visible to shop staff only). Notes are append-only history, so they never overwrite anything. */
+export const addWooOrderNote = (id: string, note: string) =>
+  woo<{ id: number }>(`/orders/${id}/notes`, { method: "POST", body: JSON.stringify({ note: note.slice(0, 600), customer_note: false }) });
+
+/** Orders in the given states, newest first (one page: reconciliation only looks at the last two days). */
+export const listWooOrders = (statuses: string[], opts: { after?: string; perPage?: number } = {}) =>
+  woo<WooOrder[]>(
+    `/orders?status=${statuses.join(",")}&per_page=${opts.perPage ?? 100}&orderby=date&order=desc${opts.after ? `&after=${encodeURIComponent(opts.after)}&dates_are_gmt=true` : ""}`,
+    {},
+    0,
+  );
+
+export const wooMeta = (o: WooOrder, key: string): string | undefined => {
+  const v = o.meta_data?.find((m) => m.key === key)?.value;
+  return v === undefined || v === null || v === "" ? undefined : String(v);
+};

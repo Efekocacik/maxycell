@@ -25,8 +25,11 @@ if (!body.time) {
 }
 console.log(`Site      ${body.siteUrl}`);
 console.log(`Sipariş   ${body.orders}`);
-console.log(`Kart      ${body.card}   iyzico: ${body.iyzico?.environment ?? "yok"}`);
-console.log(`Katalog   ${body.catalog?.error ?? `${body.catalog?.count} ürün, ${body.catalog?.live} canlı bağlı`}`);
+const iz = body.iyzico ?? {};
+const izState = iz.sandboxBlocked ? "TEST anahtarı canlıda yok sayılıyor, sitede iyzico KAPALI" : iz.sandboxOnLive ? "TEST anahtarı canlıda açık (siparişler askıda, göndermeyin)" : (iz.environment ?? "yok");
+console.log(`Kart      ${body.card}   iyzico: ${izState}`);
+console.log(`Uzlaştırma ${body.reconcile?.tokenConfigured ? "jeton tanımlı (cron çağırabilir)" : "jeton YOK (uç nokta kapalı)"}`);
+console.log(`Katalog   ${body.catalog?.error ?? `${body.catalog?.count} ürün, ${body.catalog?.live} mağazaya bağlı${body.catalog?.inStock !== undefined ? `, ${body.catalog.inStock} satın alınabilir` : ""}`}`);
 console.log(`Yasal     ${body.legalInfoComplete ? "tam" : "eksik (yer tutucu)"}`);
 console.log(`Çerez imzası ${body.orderCookieSecret ? "tanımlı" : "YOK"}   Privé kaydı: ${body.membershipStorage}`);
 for (const w of body.warnings ?? []) console.log("  ! " + w);

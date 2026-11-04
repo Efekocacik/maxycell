@@ -2,13 +2,15 @@
 import { motion, useReducedMotion } from "motion/react";
 import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BrandMark } from "./CardPreview";
+import { CardGlyph } from "./CardPreview";
 
 /**
- * The card illustration for redirect payments. The customer enters card details on iyzico's own page, so this
- * card collects nothing: it shows where the payment goes (iyzico, 3-D Secure) and what will be charged.
+ * The card illustration for redirect payments. The customer enters card details on a secure payment page, so this
+ * card collects nothing: it shows that the payment is verified with 3-D Secure and what will be charged.
+ * It names iyzico only when the caller says the payment really runs on iyzico's own page (`hosted`); every other
+ * mode (store redirect, cash on delivery on the home page) shows a neutral card.
  */
-export function CardSecureVisual({ amount, caption = "TUTAR", className }: { amount?: string; caption?: string; className?: string }) {
+export function CardSecureVisual({ amount, caption = "TUTAR", className, hosted = false }: { amount?: string; caption?: string; className?: string; hosted?: boolean }) {
   const reduced = useReducedMotion();
   return (
     <div className={cn("mx-auto w-full max-w-[20.5rem] [perspective:1200px]", className)} aria-hidden="true" data-testid="card-visual">
@@ -34,11 +36,7 @@ export function CardSecureVisual({ amount, caption = "TUTAR", className }: { amo
           )}
           <div className="relative flex items-start justify-between">
             <span className="whitespace-nowrap text-sm font-semibold">Güvenli ödeme</span>
-            <span className="flex origin-right scale-[0.6] items-center gap-3 sm:scale-[0.72]">
-              <BrandMark brand="troy" />
-              <BrandMark brand="visa" />
-              <BrandMark brand="mastercard" />
-            </span>
+            <CardGlyph />
           </div>
           <div className="relative mt-5 flex items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-white/25 px-3 py-2 font-mono text-[0.85rem] tracking-[0.08em] sm:text-[1.05rem] sm:tracking-[0.12em]">
             <span className="opacity-60">•••• •••• •••• ••••</span>
@@ -47,7 +45,7 @@ export function CardSecureVisual({ amount, caption = "TUTAR", className }: { amo
           <div className="relative mt-5 flex items-end justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[9px] font-bold tracking-wider text-white/80">DOĞRULAMA</p>
-              <p className="truncate text-xs">iyzico · 3D Secure</p>
+              <p className="truncate text-xs">{hosted ? "iyzico · 3D Secure" : "3D Secure"}</p>
             </div>
             {amount && (
               <div className="text-right">

@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Product } from "@/lib/types";
@@ -19,6 +19,7 @@ function RailCard({ product }: { product: Product }) {
           <Image src={product.images.front.replace("-lg", "-md")} alt={product.name} fill sizes="19rem" draggable={false} className="object-contain drop-shadow-[0_18px_20px_rgba(12,16,24,0.16)] transition-transform duration-500 ease-out group-hover:scale-[1.05]" />
         </div>
         <span className="chip absolute bottom-4 left-4">{product.voltage}</span>
+        {!product.inStock && <span className="chip absolute right-4 top-4 !text-red">Stokta yok</span>}
       </Link>
       <div className="mt-4 flex items-start justify-between gap-3">
         <div>
@@ -38,7 +39,9 @@ const GAP = 24; // gap-6
  * Scene 3. A sideways rail the visitor drives: arrows, mouse drag, trackpad / touch swipe, keyboard arrows (when focused).
  * It never hijacks the page scroll, so every product (and the "all models" card at the end) is one gesture away.
  */
-export function FeaturedRail({ products, total }: { products: Product[]; total: number }) {
+export function FeaturedRail({ products: featured, total }: { products: Product[]; total: number }) {
+  // Models that can be bought come first; sold-out ones follow (their button says "Stokta yok" and is disabled).
+  const products = useMemo(() => [...featured.filter((p) => p.inStock), ...featured.filter((p) => !p.inStock)], [featured]);
   const scroller = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(1);
@@ -58,10 +61,10 @@ export function FeaturedRail({ products, total }: { products: Product[]; total: 
       const first = el.querySelector<HTMLElement>("[data-rail-item]");
       const step = first ? first.offsetWidth + GAP : el.clientWidth;
       progress.set(max > 0 ? el.scrollLeft / max : 1);
-      const i = Math.min(count, Math.max(1, Math.round(el.scrollLeft / step) + 1));
-      setIndex((prev) => (prev === i ? prev : i));
       const start = el.scrollLeft < 4;
       const end = el.scrollLeft > max - 4;
+      const i = end ? count : Math.min(count, Math.max(1, Math.round(el.scrollLeft / step) + 1));
+      setIndex((prev) => (prev === i ? prev : i));
       setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
     };
     const onScroll = () => {

@@ -2,11 +2,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
-import { motion, useMotionTemplate, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { motion, useMotionTemplate, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "motion/react";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { ArrowRight } from "lucide-react";
 import { DeliveryTruck } from "@/components/DeliveryTruck";
 import { duration, ease } from "@/lib/motion";
 import { useIntroPending } from "@/lib/useIntro";
+import { DISPATCH_NOTE } from "@/lib/shipping";
 
 /** Scroll progress at which the light curtain has reached the header: the header switches to its dark-on-light colours here. */
 const TONE_AT = 0.43;
@@ -59,7 +61,7 @@ function HeroBottom({ mode, entrance }: { mode: "dark" | "light" | "controls" | 
     <div className={`container-x absolute inset-x-0 bottom-0 flex flex-col gap-6 pb-8 sm:pb-10 md:flex-row md:items-end md:justify-between ${mode === "controls" ? "z-30" : ""}`}>
       <motion.div initial={reduced ? false : hide} animate={waiting ? hide : { opacity: 1, y: 0 }} transition={{ duration: duration.slow, delay: 0.5, ease: ease.out }} className="max-w-md">
         <p className={`text-base leading-relaxed sm:text-lg ${copyClass}`} {...(mode === "dark" || mode === "static" ? {} : { "aria-hidden": true })}>
-          On sekiz model, üç kimya, tek standart. Cıvasız, çocuk güvenlikli, on yıl dayanıklı.
+          On sekiz model, üç kimya, tek standart. Çocuk güvenlikli blister, uzun raf ömrü.
         </p>
         <div className={`mt-5 flex flex-wrap gap-3 ${live ? "" : "invisible"}`} {...(live ? {} : { "aria-hidden": true })}>
           <Link href="/urunler" tabIndex={live ? undefined : -1} className="btn btn-primary btn-pulse !px-7">Koleksiyonu Keşfet <ArrowRight size={18} /></Link>
@@ -80,7 +82,7 @@ function HeroBottom({ mode, entrance }: { mode: "dark" | "light" | "controls" | 
  */
 export function ScrollHero() {
   const ref = useRef<HTMLElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   // The opening animation covers the page on a first visit; the hero's own entrance waits until it is gone.
   const waiting = useIntroPending();
   const entrance: Entrance = { waiting, reduced };
@@ -193,7 +195,7 @@ export function ScrollHero() {
             <div>
               <p className="label-mono">Hızlı teslimat</p>
               <p className="mt-0.5 text-xl font-semibold tracking-tight">Ertesi gün kargoda</p>
-              <p className="mt-0.5 max-w-[14rem] text-xs text-ink-2">15:00&apos;e kadar verilen siparişler aynı gün çıkar.</p>
+              <p className="mt-0.5 max-w-[16rem] text-xs text-ink-2">{DISPATCH_NOTE}</p>
             </div>
           </motion.div>
         </div>

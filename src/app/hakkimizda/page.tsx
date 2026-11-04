@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Reveal } from "@/components/Reveal";
+import { company, companyIsPlaceholder } from "@/data/company";
+import { categories } from "@/data/categories";
+import { products } from "@/data/products";
 
-export const metadata: Metadata = { title: "Hakkımızda", description: "Maxycell New York: düğme pil tasarımı, kalite kontrol ve Türkiye distribütörlüğü." };
+export const metadata: Metadata = { title: "Hakkımızda", description: "Maxycell düğme pil koleksiyonu: lityum CR, alkalin AG ve özel boy piller; satıcı bilgileri." };
+
+const count = (slug: string) => products.filter((p) => p.category === slug).length;
 
 export default function AboutPage() {
   return (
@@ -13,14 +18,18 @@ export default function AboutPage() {
           <h1 className="mt-2 text-4xl font-medium tracking-tight sm:text-5xl">New York tasarımı, Türkiye&apos;de güvenilir tedarik</h1>
           <p className="mt-6 leading-relaxed text-ink-2">
             Maxycell, saatçiden anahtarcıya, elektronikçiden eczaneye kadar her gün düğme pil satan işletmeler için tasarlandı.
-            Ürün gamımızda 8 lityum CR modeli, 6 alkalin AG modeli ve 4 özel boy alkalin pil bulunur; hepsi cıvasız formül,
-            CE/RoHS uyumu ve çocuk güvenlikli blister ambalajla gelir.
+            Ürün gamımızda {count("lityum-dugme")} lityum CR modeli, {count("alkalin-dugme")} alkalin AG modeli ve {count("ozel-alkalin")} özel boy alkalin pil bulunur; hepsi çocuk güvenlikli blister ambalajla gelir.
           </p>
           <p className="mt-4 leading-relaxed text-ink-2">
-            Her parti, voltaj sabitliği ve kaçak akım testlerinden geçer. Blister üzerindeki QR kod ile ürün bilgisine ve güvenlik uyarılarına anında ulaşırsınız.
+            Her ürün sayfasında modelin voltajı, ölçüsü, kimyası ve eşdeğer kodları açıkça listelenir; kapıda ödeme ve 14 gün cayma hakkı (koşullar İade ve İptal sayfasında) ile sipariş verebilirsiniz.
           </p>
-          <dl className="mt-8 grid grid-cols-3 gap-4 border-t border-line pt-6">
-            {[["18", "model"], ["3", "kimya ailesi"], ["%0", "cıva"]].map(([k, v]) => (
+          {!companyIsPlaceholder && (
+            <p className="mt-4 leading-relaxed text-ink-2">
+              Bu sitede satılan ürünlerin satıcısı <b>{company.legalName}</b>&apos;dir; merkez adresi {company.address}.
+            </p>
+          )}
+          <dl className="mt-8 grid grid-cols-2 gap-4 border-t border-line pt-6">
+            {[[String(products.length), "model"], [String(categories.length), "kimya ailesi"]].map(([k, v]) => (
               <div key={v}><dt className="text-3xl font-extrabold">{k}</dt><dd className="label-mono">{v}</dd></div>
             ))}
           </dl>
