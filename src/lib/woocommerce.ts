@@ -149,11 +149,27 @@ export async function fetchStoreProducts(ids: number[] = [], search = "maxycell"
   });
 }
 
-/** The pack size a store title announces ("… – 6 Adet"), or undefined when it names none. */
-const titlePackSize = (name: string) => {
-  const m = name.match(/(\d+)\s*adet/i);
+/** Store titles arrive HTML-encoded from the Store API ("36&#8217;lı"). */
+const decodeTitle = (name: string) =>
+  name
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&rsquo;|&apos;/g, "’")
+    .replace(/&amp;/g, "&");
+
+/**
+ * How many pieces a store title announces, or undefined when it names none. The store writes it several ways:
+ * "… – 6 Adet", "Maxycell 12 x AG13 …", "… 36’lı (3 Kart) …", "… 12'li …". A card count alone ("(3 Kart)") is not a
+ * piece count, so a title that only says that stays undefined.
+ */
+export const titlePackSize = (raw: string) => {
+  const name = decodeTitle(raw);
+  const m =
+    name.match(/(\d+)\s*adet/i) ??
+    name.match(/(\d+)\s*['’]\s*(?:l[ıiuü]|y[ıiuü])(?![a-zçğıöşü])/i) ??
+    name.match(/(?:^|\s)(\d+)\s*x\s/i);
   return m ? Number(m[1]) : undefined;
 };
+const namesCards = (raw: string) => /\(\s*\d+\s*kart\s*\)/i.test(decodeTitle(raw));
 
 /**
  * Match a remote product to a local one:
@@ -179,7 +195,11 @@ export function matchRemote(local: Product, remote: WooProduct[], overrides: Rec
     if (!n.includes("maxycell") || !re.test(n)) return false;
     return !/kar[ıi]ş[ıi]k|mixed/.test(n);
   });
-  return candidates.find((r) => titlePackSize(r.name) === local.packSize) ?? candidates.find((r) => titlePackSize(r.name) === undefined);
+  // A count-less title may bind, but never one that names a card count: "(3 Kart)" is a multi-card pack, not this one.
+  return (
+    candidates.find((r) => titlePackSize(r.name) === local.packSize) ??
+    candidates.find((r) => titlePackSize(r.name) === undefined && !namesCards(r.name))
+  );
 }
 
 export const fetchWooProductBySku = async (sku: string) => {

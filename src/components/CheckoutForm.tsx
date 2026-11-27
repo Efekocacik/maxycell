@@ -81,14 +81,11 @@ function CheckoutSkeleton() {
 export function CheckoutForm({
   available,
   cardMode = "off",
-  cardSingleLine = false,
   initialError,
   sellerLine = null,
 }: {
   available: Availability;
   cardMode?: CardMode;
-  /** Card payment on the store page works for one product line only. */
-  cardSingleLine?: boolean;
   initialError?: string;
   /** "Unvan, VKN x" from src/data/company.ts (server data); null while the company details are still placeholders. */
   sellerLine?: string | null;
@@ -109,7 +106,6 @@ export function CheckoutForm({
   const [card, setCard] = useState<CardInput>({ number: "", holder: "", month: "", year: "", cvv: "" });
   const [cardErrors, setCardErrors] = useState<Partial<Record<keyof CardInput, string>>>({});
   const onsiteCard = payment === "card" && (cardMode === "onsite" || cardMode === "simulate");
-  const cardBlocked = payment === "card" && cardSingleLine && items.length > 1;
   const [form, setForm] = useState<Record<Field, string>>(() => ({ ...EMPTY_FORM, ...saved?.form }));
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -460,12 +456,7 @@ export function CheckoutForm({
                 <CardForm value={card} onChange={(c) => { setCard(c); setCardErrors({}); }} errors={cardErrors} testMode={cardMode === "simulate"} />
               </motion.div>
             )}
-            {cardBlocked && (
-              <p role="alert" className="mt-6 rounded-2xl bg-surface-2 p-5 text-sm text-ink-2" data-testid="card-single-line">
-                <b className="text-ink">Kartlı ödeme şu an tek çeşit ürünle yapılabiliyor.</b> Sepetinizde {items.length} farklı ürün var. Kapıda ödemeyi seçebilir ya da ürünleri ayrı sipariş verebilirsiniz.
-              </p>
-            )}
-            {payment === "card" && (cardMode === "redirect" || cardMode === "hosted") && !cardBlocked && (
+            {payment === "card" && (cardMode === "redirect" || cardMode === "hosted") && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out }} className="mt-6 rounded-2xl bg-surface-2 p-5 sm:p-6" data-testid="card-redirect-note">
                 <CardSecureVisual amount={priceText} hosted={cardMode === "hosted"} />
                 <p className="mt-6 flex items-start gap-3 text-sm text-ink-2">
@@ -478,7 +469,6 @@ export function CheckoutForm({
                   ) : (
                     <span>
                       <b className="text-ink">Güvenli ödeme sayfası.</b> Kart bilgilerinizi bu sayfada girmezsiniz. Siparişi verdiğinizde güvenli ödeme sayfasına yönlendirilirsiniz; ödeme bankanızda 3D Secure ile onaylanır ve ödeme sonrası sipariş onayınız orada görünür.
-                      {cardSingleLine && " Kartla ödeme şu an tek çeşit ürünle yapılabiliyor."}
                     </span>
                   )}
                 </p>
@@ -553,7 +543,7 @@ export function CheckoutForm({
             </p>
           </div>
           <p id="obligation-note" className="mt-5 text-center text-xs font-medium leading-snug text-ink-2">Siparişi vermekle ödeme yükümlülüğü altına girersiniz.</p>
-          <button type="submit" disabled={busy || cardBlocked || unavailable.length > 0} aria-describedby={unavailable.length > 0 ? "obligation-note pay-blocked" : "obligation-note"} className="btn btn-primary btn-pulse mt-3 w-full whitespace-normal text-center leading-snug !py-4">
+          <button type="submit" disabled={busy || unavailable.length > 0} aria-describedby={unavailable.length > 0 ? "obligation-note pay-blocked" : "obligation-note"} className="btn btn-primary btn-pulse mt-3 w-full whitespace-normal text-center leading-snug !py-4">
             <AnimatePresence mode="wait" initial={false}>
               <motion.span key={busy ? "busy" : "idle"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: duration.micro }} className="inline-flex items-center justify-center gap-2">
                 {busy ? (<><Loader2 size={18} className="animate-spin" /> İşleniyor…</>) : payLabel}

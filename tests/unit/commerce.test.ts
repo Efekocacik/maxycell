@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateCheckout } from "@/lib/validate";
 import { shippingFor, codFeeFor, PAYMENT_METHODS } from "@/lib/shipping";
-import { bindingReport, matchRemote, mergeWooIntoCatalog, type WooProduct } from "@/lib/woocommerce";
+import { bindingReport, matchRemote, mergeWooIntoCatalog, titlePackSize, type WooProduct } from "@/lib/woocommerce";
 import { products } from "@/data/products";
 
 const good = {
@@ -118,5 +118,33 @@ describe("WooCommerce matching", () => {
     expect(r.boundSkus).toEqual(["MXC-CR2032-6"]);
     expect(r.unboundSkus).toHaveLength(products.length - 1);
     expect(r.unmatchedStore).toEqual([{ id: 2, name: "Maxycell CR1225 3V Lityum Düğme Pil – 6 Adet", inStock: true }]);
+  });
+});
+
+describe("store titles as teknokalite.com writes them (2026-11-27)", () => {
+  const by = (sku: string) => products.find((p) => p.sku === sku)!;
+  const woo = (id: number, name: string): WooProduct => ({ id, name, slug: `s${id}`, sku: `X${id}`, price: "90", regular_price: "90", sale_price: "", stock_status: "instock", images: [], categories: [] });
+  it("reads the piece count however the title spells it", () => {
+    expect(titlePackSize("Maxycell CR2032 3V Lityum Düğme Pil – 6 Adet")).toBe(6);
+    expect(titlePackSize("Maxycell 12 x AG13 LR44 1.5 V Alkalin Düğme Pil")).toBe(12);
+    expect(titlePackSize("MaxyCell AG13 LR44 Alkalin Düğme Pil 1.5V 36&#8217;lı (3 Kart) A76 L1154 357A")).toBe(36);
+    expect(titlePackSize("MaxyCell CR2032 Lityum Düğme Pil 3V 12’li (2 Kart) DL2032")).toBe(12);
+    expect(titlePackSize("MaxyCell CR2430 Lityum Düğme Pil 3V 30&#8217;lu (5 Kart)")).toBe(30);
+    expect(titlePackSize("Maxycell 6 adet 1632 CR1632 DL1632 3V Lityum Madeni Para Pilleri")).toBe(6);
+    expect(titlePackSize("Maxycell 4LR44 6V Alkalin Pil")).toBeUndefined();
+  });
+
+  it("never sells the 3-card AG13 pack (36 pieces, 190 TL) as the 12-piece card", () => {
+    const remote = [
+      woo(10530, "MaxyCell AG13 LR44 Alkalin Düğme Pil 1.5V 36&#8217;lı (3 Kart) A76 L1154 357A"),
+      woo(8398, "Maxycell AG13 LR44 1.5V Alkalin Düğme Pil – 48 Adet"),
+      woo(8379, "Maxycell 12 x AG13 LR44 1.5 V Alkalin Düğme Pil"),
+    ];
+    expect(matchRemote(by("MXC-AG13-12"), remote)?.id).toBe(8379);
+    expect(matchRemote(by("MXC-AG13-12"), remote.slice(0, 2))).toBeUndefined();
+  });
+
+  it("does not let a count-less multi-card title stand in for a single card", () => {
+    expect(matchRemote(by("MXC-AG13-12"), [woo(1, "MaxyCell AG13 LR44 Alkalin Düğme Pil (3 Kart)")])).toBeUndefined();
   });
 });

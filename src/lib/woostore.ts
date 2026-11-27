@@ -47,6 +47,11 @@ class StoreSession {
   private token = "";
   constructor(private readonly url: string) {}
 
+  /** The Store API cart token of this guest session (empty until the store answered once). */
+  get cartToken() {
+    return this.token;
+  }
+
   async call<T>(path: string, init: RequestInit = {}): Promise<T> {
     // Cache-bust GETs: some hosts cache anonymous Store API responses (token included).
     const isGet = !init.method || init.method === "GET";
@@ -84,7 +89,7 @@ class StoreSession {
     return this.call<unknown[]>("/cart/items", { method: "DELETE" });
   }
 
-  updateCustomer(address: ReturnType<typeof toAddresses>) {
+  updateCustomer(address: ReturnType<typeof toAddresses> | ReturnType<typeof toRegion>) {
     return this.call<StoreCart>("/cart/update-customer", { method: "POST", body: JSON.stringify(address) });
   }
 
@@ -133,7 +138,16 @@ const cartMatches = (cart: StoreCart, lines: { product: Product; quantity: numbe
   cart.items.length === lines.length &&
   lines.every((l) => cart.items.some((i) => i.id === l.product.wooId && i.quantity === l.quantity));
 
-async function buildCart(lines: { product: Product; quantity: number }[], payload?: CheckoutPayload) {
+/**
+ * Only what a shipping zone can depend on (country, province, postcode): the pay cart's token travels in a URL that
+ * the store's analytics scripts record, so that cart must never hold a name, street, phone or e-mail.
+ */
+export function toRegion(payload: CheckoutPayload) {
+  const region = { country: "TR", state: provinceCode(payload.address.city), postcode: payload.address.postcode || defaultPostcode(payload.address.city) };
+  return { billing_address: region, shipping_address: region };
+}
+
+async function buildCart(lines: { product: Product; quantity: number }[], payload?: CheckoutPayload, { personal = true } = {}) {
   if (!base) throw new Error("WOO_URL missing");
   if (!lines.length) throw new Error("Sepet boş");
   for (const l of lines) {
@@ -151,7 +165,7 @@ async function buildCart(lines: { product: Product; quantity: number }[], payloa
     for (const l of lines) cart = await s.addItem(l.product.wooId!, l.quantity);
     if (!cartMatches(cart, lines)) throw new Error("Mağaza sepeti doğrulanamadı, lütfen tekrar deneyin.");
   }
-  if (payload) cart = await s.updateCustomer(toAddresses(payload));
+  if (payload) cart = await s.updateCustomer(personal ? toAddresses(payload) : toRegion(payload));
   const picked = pickRate(cart);
   if (picked && picked.rate.rate_id !== picked.cheapest.rate_id) {
     cart = await s.selectRate(picked.packageId, picked.cheapest.rate_id);
@@ -167,12 +181,6 @@ export function paymentGatewayFor(payment: PaymentMethod, methods: string[]) {
 export const storePayUrl = (orderId: number, orderKey: string) =>
   `${base}/${env.storeCheckoutPath}/order-pay/${orderId}/?pay_for_order=true&key=${encodeURIComponent(orderKey)}`;
 
-/**
- * The store card form is built from the *browser* store cart (the payment plugin charges
- * cart items x current store price + the order shipping), but this headless flow places the order
- * server-side, so the customer arrives with an empty store cart and the form fails. Opening the pay page with
- * `add-to-cart` fills it. One URL can add one product; several products need the store snippet (STORE_CART_RESTORE).
- */
 /**
  * Where a customer may be sent to pay: the shop itself or the payment provider, over https (plain http only for a
  * local test shop). Anything else the backend answers with is ignored, so a tampered response can't turn the
@@ -191,13 +199,26 @@ export function isTrustedPayUrl(raw: string | undefined, shop = base): raw is st
   }
 }
 
-export const cardNeedsSingleLine = !env.storeCartRestore;
-
-export function withStoreCart(payUrl: string, lines: { product: Product; quantity: number }[]) {
-  if (lines.length !== 1 || !lines[0].product.wooId) return payUrl;
+/**
+ * The store's card plugin (iyzico) builds its payment form from the *browser's* store cart (cart items x current store
+ * price + shipping), but this headless flow places the order server-side, so the customer would arrive with an empty
+ * (or a stale) store cart and the form would fail or charge the wrong basket.
+ *
+ * WooCommerce restores a Store API cart into the browser when a page is opened with `?session=<Cart-Token>` (the
+ * mechanism behind its shareable checkout links): it replaces whatever cart the visitor had and stays for later pages.
+ * Only the items and the chosen shipping rate come back, not the address. So a second guest cart with exactly the
+ * order's lines (and only the province/postcode, see toRegion) is prepared server-side, and its token rides on the pay
+ * link. Any number of products works, and the URL carries no quantity a customer could edit. The token is valid ~48 h.
+ * (Checked on teknokalite.com 2026-11-27: an existing cart was replaced, the restored cart survived the next page, the
+ * flat 120 TL rate is the same with or without an address.) A gateway's own page (iyzico domain) is left untouched:
+ * only the store reads the token, so it must not leak anywhere else.
+ */
+export function withStoreSession(payUrl: string, cartToken: string, shop = base) {
   const url = new URL(payUrl);
-  url.searchParams.set("add-to-cart", String(lines[0].product.wooId));
-  url.searchParams.set("quantity", String(lines[0].quantity));
+  if (!shop || url.hostname !== new URL(shop).hostname) return payUrl;
+  url.searchParams.delete("add-to-cart");
+  url.searchParams.delete("quantity");
+  url.searchParams.set("session", cartToken);
   return url.toString();
 }
 
@@ -246,10 +267,9 @@ export async function storeCheckout(
   lines: { product: Product; quantity: number }[],
   consent?: { at: string; version: string; ip?: string },
 ): Promise<OrderSummary> {
-  // Checked before anything is created: a card order for several products would open an unusable pay page.
-  if (payload.payment === "card" && cardNeedsSingleLine && lines.length > 1) {
-    throw new Error("Mağaza kartlı ödemeyi şu an tek çeşit ürünle alıyor. Kapıda ödemeyi seçin ya da ürünleri ayrı sipariş verin.");
-  }
+  // The cart the pay page will charge is prepared BEFORE the order exists: if the store refuses it, nothing is created.
+  const payCart = payload.payment === "card" ? await buildCart(lines, payload, { personal: false }) : undefined;
+  if (payCart && !payCart.session.cartToken) throw new Error("Mağaza ödeme sepeti hazırlanamadı, lütfen tekrar deneyin.");
   const { session, cart } = await buildCart(lines, payload);
   const gateway = paymentGatewayFor(payload.payment, cart.payment_methods);
   if (!gateway || !cart.payment_methods.includes(gateway)) {
@@ -271,7 +291,7 @@ export async function storeCheckout(
   // A card order is paid on the store itself: use the gateway's own page, else WooCommerce's pay-for-order page
   // (the order already exists and waits there), so a missing redirect never strands a created order.
   const payUrl = (isTrustedPayUrl(pr?.redirect_url) ? pr.redirect_url : undefined) || (payload.payment === "card" && pr?.payment_status !== "success" ? storePayUrl(result.order_id, result.order_key) : undefined);
-  const redirectUrl = payUrl && payload.payment === "card" ? withStoreCart(payUrl, lines) : payUrl;
+  const redirectUrl = payUrl && payCart ? withStoreSession(payUrl, payCart.session.cartToken) : payUrl;
   return {
     id: String(result.order_id),
     number: String(result.order_id),

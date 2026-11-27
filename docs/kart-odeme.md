@@ -8,7 +8,7 @@ veya git'e yazmayın; yalnızca sunucudaki ayar dosyasına koyun.
 | Mod | Ne zaman | Müşteri ne görür | Sınır |
 | --- | --- | --- | --- |
 | `hosted` (önerilen) | iyzico anahtarları + WooCommerce REST anahtarları tanımlıysa | Ödemeyi **iyzico'nun** sayfasında yapar, sonra **Maxycell**'deki sipariş sayfasına döner | Yok: her sepet, her adet |
-| mağaza yönlendirmesi | iyzico anahtarı yoksa (varsayılan) | Mağazanın kendi ödeme sayfasına gider, onay orada | Kartla tek çeşit ürün (bkz. [magaza-kart.md](magaza-kart.md)) |
+| mağaza yönlendirmesi | iyzico anahtarı yoksa (varsayılan) | Mağazanın kendi ödeme sayfasına gider, onay orada | Tutar iyzico panelinden elle kontrol edilir (bkz. [magaza-kart.md](magaza-kart.md)) |
 
 Hangi modda olduğunuzu `npm run health -- https://www.maxycell.com.tr` raporundaki `card` satırı söyler.
 

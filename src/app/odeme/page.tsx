@@ -3,7 +3,7 @@ import { CheckoutForm } from "@/components/CheckoutForm";
 import { cardMode } from "@/lib/iyzico";
 import { orderMode } from "@/lib/orders";
 import { sellerLine } from "@/data/company";
-import { cardNeedsSingleLine, storeCardGateway, storePaymentMethods } from "@/lib/woostore";
+import { storeCardGateway, storePaymentMethods } from "@/lib/woostore";
 
 // Private step of a purchase: out of search results (robots.txt keeps crawlers away as well).
 export const metadata: Metadata = { title: "Ödeme", robots: { index: false, follow: false } };
@@ -21,5 +21,5 @@ export default async function Page({ searchParams }: PageProps<"/odeme">) {
   const available = mode === "store-api" && storeMethods.length
     ? { cod: storeMethods.includes("cod"), cod_card: storeMethods.includes("cod"), bacs: storeMethods.includes("bacs"), card: card !== "off" }
     : { cod: true, cod_card: true, bacs: true, card: card !== "off" };
-  return <CheckoutForm available={available} cardMode={card} cardSingleLine={card === "redirect" && cardNeedsSingleLine} initialError={error} sellerLine={sellerLine} />;
+  return <CheckoutForm available={available} cardMode={card} initialError={error} sellerLine={sellerLine} />;
 }

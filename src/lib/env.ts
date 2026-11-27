@@ -45,8 +45,6 @@ export const env = {
   storeCardGateway: read("WOO_STORE_CARD_GATEWAY"),
   /** Slug of the store checkout page (…/<slug>/order-pay/…). Only used when the store hands back no payment link. */
   storeCheckoutPath: (read("WOO_CHECKOUT_PATH") ?? "checkout").replace(/^\/+|\/+$/g, ""),
-  /** "1" once docs/magaza-kart.md snippet runs on the store: its pay page then rebuilds the cart itself, so several products can be paid by card. */
-  storeCartRestore: read("STORE_CART_RESTORE") === "1",
 
   iyzicoKey: iyzicoSandboxBlocked ? undefined : iyzicoKey,
   iyzicoSecret: iyzicoSandboxBlocked ? undefined : iyzicoSecret,

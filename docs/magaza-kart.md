@@ -8,22 +8,26 @@ Kapıda ödeme ve havale doğrudan bu sitede tamamlanır. Anahtarlar girilince s
 ## Bilinmesi gereken iki şey
 
 1. **Mağazanın iyzico eklentisi ödeme formunu tarayıcının mağazadaki sepetinden kurar.** Bu sitede sipariş sunucu tarafında verildiği için müşterinin
-   mağazada sepeti yoktur. Bu yüzden ödeme adresine `add-to-cart` eklenir ve ürün mağaza sepetine konur. Tek URL tek ürün çeşidi ekleyebilir:
-   **kartlı ödeme şimdilik tek çeşit ürünle (adet serbest) çalışır.** Sepette 2+ çeşit varsa site kartı kapatır, sipariş oluşturmaz ve kapıda
-   ödemeyi önerir. Aşağıdaki "Çok ürünlü kart" bölümüyle bu sınır kalkar.
+   mağazada sepeti yoktur. Bu yüzden site, siparişten hemen önce mağazada siparişin ürünleriyle birebir aynı ikinci bir sepet hazırlar ve ödeme
+   adresine onun anahtarını ekler (`…/order-pay/<no>/?pay_for_order=true&key=…&session=…`). Mağaza bu adresle açılınca o sepeti müşterinin
+   tarayıcısına yükler (müşterinin mağazada önceden duran sepeti varsa onun yerine geçer). **Kartla istenen sayıda çeşit ve adet ödenebilir;
+   mağazaya kod eklemek gerekmez.** Ödeme sepeti hazırlanamazsa (ör. stok bitti) sipariş hiç oluşturulmaz, müşteri hatayı sitede görür.
+   - Bu sepette yalnızca ürünler ile il/posta kodu bulunur; ad, adres, telefon ve e-posta konmaz. Anahtar adres çubuğunda durduğu için
+     mağazadaki ölçüm kodları (Meta, Google, Clarity) onu görebilir; içinde kişisel veri olmadığından bir şey sızmaz.
+   - Kargo tutarı bugün adresten bağımsız (120 TL sabit). Mağazada il ya da tutara göre değişen kargo kuralları kurulursa ödeme sayfasının
+     kargosu sipariştekinden farklı çıkabilir; aşağıdaki tutar kontrolü bunu da yakalar.
+   - Ödeme bağlantısı yaklaşık 48 saat geçerlidir. Daha sonra açılırsa mağaza sepeti boş görünür; müşteri siteden yeniden sipariş vermelidir.
 2. **Eklenti tutarı sipariş satırlarından değil, ürünün mağazadaki güncel fiyatından hesaplar** (ürün fiyatı × adet + kargo). Bu yüzden fiyat farkı
    (örn. +10 TL) **siteye değil mağazadaki ürün fiyatına** eklenmelidir. Siteye ayrı bir fark koyarsak ekranda 65 TL görünür, kart sayfası 55 TL ister.
 
 ## Kartlı siparişi göndermeden önce tutarı kontrol edin (önemli)
 
-Bu modda kart sayfasındaki tutarı mağazanın sepeti belirler, siparişin kendisi değil. Ödeme adresindeki `quantity` değeri ya da mağazadaki sepet
-müşteri tarafından değiştirilebilir. Kötü niyetli biri 10 adetlik siparişi 1 adet fiyatına ödeyebilir ve mağaza siparişi yine "Hazırlanıyor"
+Bu modda kart sayfasındaki tutarı mağazanın sepeti belirler, siparişin kendisi değil. Müşteri ödeme sayfasındayken mağazadaki sepeti
+değiştirebilir (ör. adedi azaltabilir). Kötü niyetli biri 10 adetlik siparişi 1 adet fiyatına ödeyebilir ve mağaza siparişi yine "Hazırlanıyor"
 yapar. Site bu modda iyzico'nun çektiği tutarı göremez, bu yüzden kontrolü siz yaparsınız:
 
 - **Her kartlı siparişte, kargoya vermeden önce** iyzico panelinde (merchant.iyzipay.com → İşlemler) o siparişin ödemesini bulun.
   **Ödenen tutar = WooCommerce'teki sipariş toplamı** olmalı. Düşükse göndermeyin, müşteriyi arayın ya da iade edip iptal edin.
-- Aşağıdaki "Çok ürünlü kart" kodunu kurmak (`STORE_CART_RESTORE=1`) ödeme sayfası her açıldığında sepeti siparişten yeniden kurduğu için
-  bu açığı daraltır ama tamamen kapatmaz.
 - **Kalıcı çözüm:** kendi iyzico anahtarlarınız ve mağazanın REST anahtarları ([kart-odeme.md](kart-odeme.md)). O modda ödeme iyzico'nun
   sayfasında siparişin tutarıyla açılır, site dönüşte iyzico'dan tutarı, para birimini ve sepeti doğrular. Eksik ödenen sipariş asla "ödendi" olmaz.
 
@@ -37,30 +41,10 @@ yapar. Site bu modda iyzico'nun çektiği tutarı göremez, bu yüzden kontrolü
 Mağazadaki bu ürünler mağazanın kendi sitesinde de +10 TL görünür. Fiyatı iki sitede ayırmak istiyorsanız Maxycell için ayrı ürünler açın.
 Mağazada fiyat kuralları eklentisi (dinamik fiyatlandırma) varsa kural sonrası fiyat geçerlidir; site de ödeme sayfası da bunu kullanır.
 
-## Çok ürünlü kart (isteğe bağlı, bir kez)
+## Çok ürünlü kart
 
-Mağazaya şu kodu ekleyin (**Code Snippets** ya da WPCode eklentisi ile; kod hata yaparsa eklenti onu kapatır, siteyi düşürmez). Kod, yalnızca bu siteden gelen
-ve ödemesi bekleyen siparişlerin ödeme sayfası açıldığında mağaza sepetini siparişin içeriğiyle doldurur:
-
-```php
-add_action( 'template_redirect', function () {
-	if ( ! function_exists( 'is_wc_endpoint_url' ) || ! is_wc_endpoint_url( 'order-pay' ) || ! WC()->cart ) {
-		return;
-	}
-	$order = wc_get_order( absint( get_query_var( 'order-pay' ) ) );
-	$key   = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
-	if ( ! $order || ! $order->needs_payment() || 'store-api' !== $order->get_created_via() || ! hash_equals( $order->get_order_key(), $key ) ) {
-		return;
-	}
-	WC()->cart->empty_cart();
-	foreach ( $order->get_items() as $item ) {
-		WC()->cart->add_to_cart( $item->get_product_id(), $item->get_quantity(), $item->get_variation_id() );
-	}
-} );
-```
-
-Sonra hostingdeki ana klasörde duran `maxycell-ayarlar.env` dosyasına (ve bilgisayarınızdaki `.env.production.local` dosyasına, yeni paketlerde kaybolmasın) `STORE_CART_RESTORE=1` satırını ekleyip uygulamayı **Restart** edin; yeniden derleme gerekmez, değişken çalışırken okunur. **Bu kodu ben mağazada çalıştıramadım**; ekledikten sonra sepette iki çeşit ürünle kartlı bir test siparişi verip ödeme formunun
-açıldığını ve tutarın doğru olduğunu kontrol edin, olmuyorsa `STORE_CART_RESTORE` değerini boş bırakın (site tek çeşit sınırına döner).
+Ek bir şey gerekmez (bkz. yukarıdaki 1. madde). Eskiden önerilen mağaza kodu ve `STORE_CART_RESTORE` ayarı artık kullanılmıyor; mağazaya eklendiyse
+zararı yoktur, ayar dosyasında kaldıysa site onu yok sayar.
 
 ## Test siparişleri
 

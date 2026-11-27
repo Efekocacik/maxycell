@@ -220,7 +220,7 @@ Kart anahtarları girilmeden de kurabilirsiniz; o zamana kadar adres `"active":f
 ## Bilinen sınırlar
 
 - Hız sınırı sunucu işlemi başına bellektedir (Redis yok). Tek işlem çalışan bu kurulumda yeterlidir.
-- İyzico anahtarları girilmediği sürece karttan ödeme mağazanın ödeme sayfasına yönlenir ve tek çeşit ürünle sınırlıdır ([magaza-kart.md](magaza-kart.md)).
+- İyzico anahtarları girilmediği sürece karttan ödeme mağazanın ödeme sayfasına yönlenir; her kartlı siparişte ödenen tutar iyzico panelinden kontrol edilmelidir ([magaza-kart.md](magaza-kart.md)).
   Kendi iyzico anahtarlarınızı alınca `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL` değişkenlerini ana klasördeki `maxycell-ayarlar.env` dosyasına ekleyip
   Restart edin (ve mağazanın REST anahtarlarını `WOO_CONSUMER_KEY/SECRET` olarak girin). Yeniden paket yüklemek gerekmez; SDK pakette hazırdır.
   Ayrıntı ve canlıya anahtar koyarken dikkat edilecekler: [kart-odeme.md](kart-odeme.md).
