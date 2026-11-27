@@ -31,8 +31,11 @@ export async function GET(req: Request) {
   const blocked = guardRequest(req, { scope: "health", limit: 30 });
   if (blocked) return blocked;
 
+  // A live site without its store settings serves pages but can't take a single order: that is an outage, and an
+  // uptime monitor has to see it. Only a yes/no leaves the server, never what is missing.
+  const storeMissing = env.liveDeployment && orderMode() === "local";
   const authorized = env.healthToken ? safeEqual(presentedToken(req), env.healthToken) : !env.production;
-  if (!authorized) return NextResponse.json({ ok: true }, { headers: noStore });
+  if (!authorized) return NextResponse.json(storeMissing ? { ok: false, orders: "unavailable" } : { ok: true }, { status: storeMissing ? 503 : 200, headers: noStore });
 
   let catalog: { count: number; live: number; inStock: number; source: string; unboundSkus: string[]; unmatchedStoreProducts: { id: number; name: string; inStock: boolean }[] } | { error: string };
   try {
@@ -47,8 +50,11 @@ export async function GET(req: Request) {
   const issues = envIssues();
   return NextResponse.json(
     {
-      ok: true,
+      ok: !storeMissing,
       time: new Date().toISOString(),
+      // Where the settings came from (app.js on cPanel): home = ~/maxycell-ayarlar.env (survives updates), app, runtime,
+      // environment (cPanel screen), none. Absent outside the cPanel package.
+      settings: process.env.MAXYCELL_SETTINGS_SOURCE ?? null,
       siteUrl: SITE_URL,
       orders: orderMode(),
       card: cardMode(),
@@ -73,6 +79,6 @@ export async function GET(req: Request) {
       // Names and messages only, never values.
       warnings: issues.map((i) => `${i.level === "error" ? "HATA" : "Uyarı"} · ${i.key}: ${i.message}`),
     },
-    { headers: noStore },
+    { status: storeMissing ? 503 : 200, headers: noStore },
   );
 }

@@ -64,7 +64,7 @@ Yanlış yolda anahtarlar çalışmaz ya da para beklemediğiniz hesaba yatar. P
 | `ORDER_COOKIE_SECRET` | `openssl rand -base64 48` | Sipariş sayfası çerezini imzalar (canlıda zorunlu) |
 | `RECONCILE_TOKEN` (isteğe bağlı) | `openssl rand -hex 24` | Uzlaştırma görevinin parolası. Tanımlamazsanız `HEALTH_TOKEN` kullanılır; ikisi de yoksa uç nokta **hiç yoktur** (404) |
 
-**Nereye:** hosttaki `maxycell/runtime/.env.production.local` dosyası (cPanel File Manager, "Show Hidden Files" açık) ve bilgisayarınızdaki
+**Nereye:** hosttaki ana klasörde duran `maxycell-ayarlar.env` dosyası (`/home/KULLANICI/maxycell-ayarlar.env`, cPanel File Manager) ve bilgisayarınızdaki
 `.env.production.local` (sonraki paketlerde kaybolmasın; bkz. [veridyen-kurulum.md](veridyen-kurulum.md)). Anahtarlar çalışma anında okunur:
 Node.js ekranında **Restart** yeterli, yeniden paket gerekmez.
 
@@ -98,7 +98,7 @@ Node.js ekranında **Restart** yeterli, yeniden paket gerekmez.
 ## 4. Canlıya geçiş
 
 1. iyzico canlı onayı/anahtarı geldiğinde (başvurudaki e-posta ve spam klasörünü izleyin) iyzico panelinde çevrimiçi sözleşmeyi onaylayın.
-2. Canlı değerleri **yalnızca sunucudaki** `runtime/.env.production.local` dosyasına yazın: `IYZICO_API_KEY=<canlı>`, `IYZICO_SECRET_KEY=<canlı>`,
+2. Canlı değerleri **yalnızca sunucudaki** `maxycell-ayarlar.env` dosyasına (ana klasör) yazın: `IYZICO_API_KEY=<canlı>`, `IYZICO_SECRET_KEY=<canlı>`,
    `IYZICO_BASE_URL=https://api.iyzipay.com`. (Adres sandbox kalırsa ya da anahtar `sandbox-` ise paketleme/sağlık raporu hata verir.) Mağazanın eski
    anahtarlarını kullanmayın; yalnızca iyzico'nun **maxycell.com.tr için** verdiği anahtar çiftini kullanın (bölüm 1).
 3. `WOO_CONSUMER_KEY/SECRET`, `ORDER_COOKIE_SECRET`, `HEALTH_TOKEN` (ve istenirse `RECONCILE_TOKEN`) dolu olsun. **Restart**.

@@ -19,11 +19,16 @@ const res = await fetch(`${base}/api/health`, { headers: { Authorization: `Beare
   process.exit(1);
 });
 const body = await res.json().catch(() => ({}));
+if (body.ok === false && !body.time) {
+  console.error("SİTE AYARSIZ: siparişler ve kartla ödeme kapalı. Ana klasörde maxycell-ayarlar.env yok (docs/veridyen-kurulum.md bölüm 5), Restart edin.");
+  process.exit(1);
+}
 if (!body.time) {
   console.error(`Ayrıntı alınamadı (HTTP ${res.status}). Jeton yanlış ya da bu sürümde HEALTH_TOKEN tanımlı değil.`);
   process.exit(1);
 }
 console.log(`Site      ${body.siteUrl}`);
+console.log(`Ayarlar   ${body.settings ?? "?"}${body.ok === false ? "   SİPARİŞLER KAPALI (mağaza bağlantısı yok)" : ""}`);
 console.log(`Sipariş   ${body.orders}`);
 const iz = body.iyzico ?? {};
 const izState = iz.sandboxBlocked ? "TEST anahtarı canlıda yok sayılıyor, sitede iyzico KAPALI" : iz.sandboxOnLive ? "TEST anahtarı canlıda açık (siparişler askıda, göndermeyin)" : (iz.environment ?? "yok");

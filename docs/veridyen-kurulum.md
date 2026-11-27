@@ -38,7 +38,7 @@ npm run package:cpanel
 | Dosya | Ne için |
 | --- | --- |
 | `dist/maxycell-cpanel.zip` | Yüklenecek paket (gizli bilgi içermez) |
-| `dist/maxycell-ayarlar.env` | Aynı ayarlar tek dosyada (gizli): `runtime/` içine yüklenip `.env.production.local` yapılır |
+| `dist/maxycell-ayarlar.env` | Aynı ayarlar tek dosyada (gizli): bir kez ana klasöre (`/home/KULLANICI/`) adı değiştirilmeden yüklenir |
 | `dist/RUNTIME-ENV.txt` | Aynı değerler, cPanel ekranına elle girmek isterseniz (gizli: kimseyle paylaşmayın) |
 
 Gerçek değerler `.env.production.local` dosyasında durur (git'e girmez). İlk çalıştırmada `ORDER_COOKIE_SECRET` ve `HEALTH_TOKEN`
@@ -90,10 +90,12 @@ cPanel > **Node.js Uygulaması Kur** (Setup Node.js App) > **Create Application*
 
 ## 5. Ayarlar (gizli değerler)
 
-Sunucu, `runtime` klasöründeki **`.env.production.local`** dosyasını açılırken okur. Bu yüzden ayarları cPanel ekranına tek tek yazmak gerekmez:
+Uygulama açılırken (`app.js`) ayarları **ana klasördeki `maxycell-ayarlar.env`** dosyasından okur: `/home/KULLANICI/maxycell-ayarlar.env`,
+yani `maxycell` klasörünün **yanında**, içinde değil. Güncelleme yalnızca `maxycell/` içini değiştirdiği için bu dosya hiçbir güncellemede silinmez.
+Ayarları cPanel ekranına tek tek yazmak gerekmez:
 
-1. `dist/maxycell-ayarlar.env` dosyasını File Manager ile `maxycell/runtime/` klasörüne yükleyin.
-2. Dosyaya sağ tık > **Rename** ile adını `.env.production.local` yapın (başında nokta var, File Manager'da "Show Hidden Files" açık olmalı).
+1. File Manager'ı açın; ilk açılan klasör ana klasördür (`/home/KULLANICI`, içinde `public_html` ve `maxycell` görünür).
+2. `dist/maxycell-ayarlar.env` dosyasını **buraya**, adını değiştirmeden yükleyin. Tarayıcı adın sonuna `.txt` eklerse de olur (`maxycell-ayarlar.env.txt`).
 3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri ve **bayilik başvuruları** burada kalıcı durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi. Kullanıcı adınız dosyadakinden farklıysa `DATA_DIR` satırını düzeltin.
 
 Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). File Manager'da dosyaya sağ tık > **Change Permissions** ile izni **600** yapın (yalnızca siz okuyup yazın). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
@@ -109,9 +111,15 @@ Dosyaya sonradan ekleyebileceğiniz isteğe bağlı değişkenler (ayrıntı: `.
 
 Bayilik başvurularının e-postayla da size gelmesi için `docs/bayilik-formu.md` adımlarını yapıp çıkan adresi bu dosyaya `DEALER_WEBHOOK_URL=...` satırı olarak ekleyin (File Manager'da dosyayı düzenleyin) ve uygulamayı Restart edin.
 
-İsterseniz aynı değerleri Node.js uygulaması ekranındaki **Environment variables** bölümüne tek tek de girebilirsiniz (`dist/RUNTIME-ENV.txt`).
+İsterseniz aynı değerleri Node.js uygulaması ekranındaki **Environment variables** bölümüne tek tek de girebilirsiniz (`dist/RUNTIME-ENV.txt`);
+orada girilen bir değer dosyadakinin önüne geçer.
 
 Sonra uygulamayı **Restart** edin ve https://www.maxycell.com.tr adresini açın.
+
+Ayarların okunduğunu iki yerden görürsünüz: `npm run health -- https://www.maxycell.com.tr` raporunda `"settings": "home"` yazar; dosya bulunamazsa
+herkese açık `https://www.maxycell.com.tr/api/health` adresi `503 {"ok":false,"orders":"unavailable"}` döner (bir çalışma izleme servisine
+bu adresi verirseniz siparişlerin kapandığı an haber alırsınız) ve `stderr.log` içinde `[maxycell] AYAR DOSYASI BULUNAMADI` satırı çıkar.
+Eski kurulumdaki `runtime/.env.production.local` de hâlâ okunur ama güncellemede silinir; ana klasördeki dosyaya geçin.
 
 ## 6. SSL ve yönlendirmeler
 
@@ -156,16 +164,15 @@ Raporda ayrıca şunlara bakın: `iyzico.sandboxBlocked` (`true` ise canlı site
 
 ## 8. Güncelleme
 
-Ayar dosyası (`runtime/.env.production.local`) `runtime` klasörünün **içinde** durur; yeni zip'te bu dosya yoktur. `runtime` klasörünü silerseniz ayarlar da gider.
-Bu yüzden sıra önemlidir, hiçbir şeyi silmeden başlayın:
+Ayar dosyası ana klasörde (`/home/KULLANICI/maxycell-ayarlar.env`, bölüm 5) durduğu için güncellemeden etkilenmez. Yine de hiçbir şeyi silmeden başlayın:
 
 1. Bilgisayarda `rm -rf .next`, sonra `npm run package:cpanel` (bkz. bölüm 2). Çıktının sonunda "SDK ... yüklendi, imzalı istek gitti" satırı görünmeli.
 2. File Manager (Show Hidden Files açık) → `maxycell/` içinde `runtime` klasörünün adını `runtime-eski` yapın. **Hiçbir şeyi silmeyin.**
-3. Yeni `maxycell-cpanel.zip`'i `maxycell/` içine yükleyin → **Extract** (yeni `runtime` ve `app.js` gelir) → zip'i silin.
-4. **Önce ayarları taşıyın:** `runtime-eski/.env.production.local` dosyasını yeni `runtime/` klasörüne **Move** ile taşıyın (kopya değil, taşıma) ve izni **600** yapın.
-   Dosya yeni `runtime/` içinde olmadan Restart etmeyin; yoksa site ayarsız açılır (mağaza bağlantısı, iyzico anahtarları ve `ORDER_COOKIE_SECRET` olmaz).
+3. Yeni `maxycell-cpanel.zip`'i `maxycell/` içine yükleyin → **Extract** (yeni `runtime`, `app.js` ve `settings.cjs` gelir; üzerine yazılsın) → zip'i silin.
+4. Ana klasörde `maxycell-ayarlar.env` olduğundan emin olun (bölüm 5). Eski kurulumdan geliyorsanız ve yalnızca `runtime-eski/.env.production.local` varsa,
+   o dosyayı ana klasöre **Move** ile taşıyıp adını `maxycell-ayarlar.env` yapın, izni **600**.
 5. Node.js ekranında **Restart**.
-6. Siteyi açıp kontrol edin: ana sayfa, bir ürün, sepet, `npm run health -- https://www.maxycell.com.tr` (sipariş modu `store-api`, `orderCookieSecret` tanımlı, `card` beklenen mod).
+6. Siteyi açıp kontrol edin: ana sayfa, bir ürün, sepet, `npm run health -- https://www.maxycell.com.tr` (`settings: home`, sipariş modu `store-api`, `orderCookieSecret` tanımlı, `card` beklenen mod).
 7. **Her şey çalışıyorsa** `runtime-eski` klasörünü silin. Sorun çıkarsa: yeni `runtime` klasörünün adını `runtime-yeni` yapın, `runtime-eski` adını `runtime` yapın, **Restart**.
 
 `DATA_DIR` ile gösterilen `maxycell-data` klasörü `maxycell/` dışında olduğu için bu işlemlerden etkilenmez; ona dokunmayın.
@@ -176,7 +183,7 @@ Kartla ödeyip sekmeyi kapatan ya da siteye dönemeyen müşterinin siparişi "b
 ödenmiş siparişi kapatır, reddedileni "başarısız" yapar, terk edilmiş olanı iptal eder. Ayrıntı ve cevap örnekleri: [kart-odeme.md](kart-odeme.md) bölüm 5.
 Kart anahtarları girilmeden de kurabilirsiniz; o zamana kadar adres `"active":false` döner ve hiçbir şeye dokunmaz.
 
-1. Parolayı alın: hosttaki `runtime/.env.production.local` dosyasında `RECONCILE_TOKEN` (yoksa `HEALTH_TOKEN`) değerini kopyalayın. Başka yere yazmayın.
+1. Parolayı alın: hosttaki `maxycell-ayarlar.env` dosyasında `RECONCILE_TOKEN` (yoksa `HEALTH_TOKEN`) değerini kopyalayın. Başka yere yazmayın.
 2. cPanel > **Cron Jobs** > **Add New Cron Job**. "Common Settings" listesinde 10 dakikalık seçenek yoktur; alanları elle doldurun:
    Minute `*/10`, Hour `*`, Day `*`, Month `*`, Weekday `*`.
 3. **Command** alanına tek satır olarak yapıştırın (`PAROLA` yerine kopyaladığınız değeri yazın; parolada `%` karakteri olmamalı, `openssl rand -hex` çıktısında olmaz):
@@ -200,6 +207,7 @@ Kart anahtarları girilmeden de kurabilirsiniz; o zamana kadar adres `"active":f
 | 503 / "Incomplete response" | Uygulama açılamadı. Node.js ekranındaki log bağlantısına ya da `maxycell` klasöründeki `stderr.log` dosyasına bakın. |
 | `Cannot find module './runtime/server.js'` | Zip yanlış katmana açıldı. `app.js` ile `runtime/` yan yana, `maxycell` klasörünün hemen içinde olmalı. |
 | `Node.js 20.9.0 or higher is required` | Node.js ekranında sürümü 22 (en az 20.9) yapın, Restart. |
+| Sayfalar açılıyor ama sipariş "şu an alınamıyor" der, kart seçeneği yok, `/api/health` 503 | Site ayarsız açılmış. Ana klasörde `maxycell-ayarlar.env` yok ya da yanlış yerde (bölüm 5). Dosyayı koyup **Restart**; `stderr.log` içinde `[maxycell] ayarlar yüklendi` satırı görünmeli. |
 | Sayfalar açılıyor ama fiyatlar eski | Ortam değişkeninde `WOO_URL` eksik ya da dışarı HTTPS engelli. `npm run health` raporuna ve desteğe bakın. |
 | Sipariş sayfası "bu sipariş burada açılamıyor" der | `ORDER_COOKIE_SECRET` eksik ya da uygulama yeniden başlayınca değişti. Sabit bir değer girili olmalı. |
 | Kartla ödeme 502 / "Cannot find module" (iyzipay ya da postman-request) | Paket eski ya da eksik. Güncel paketi `npm run package:cpanel` ile üretin (SDK'yı denemeden paket üretmez) ve bölüm 8'deki gibi yükleyin. Hostta `npm install` çalıştırmayın. |
@@ -213,7 +221,7 @@ Kart anahtarları girilmeden de kurabilirsiniz; o zamana kadar adres `"active":f
 
 - Hız sınırı sunucu işlemi başına bellektedir (Redis yok). Tek işlem çalışan bu kurulumda yeterlidir.
 - İyzico anahtarları girilmediği sürece karttan ödeme mağazanın ödeme sayfasına yönlenir ve tek çeşit ürünle sınırlıdır ([magaza-kart.md](magaza-kart.md)).
-  Kendi iyzico anahtarlarınızı alınca `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL` değişkenlerini `runtime/.env.production.local` dosyasına ekleyip
+  Kendi iyzico anahtarlarınızı alınca `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`, `IYZICO_BASE_URL` değişkenlerini ana klasördeki `maxycell-ayarlar.env` dosyasına ekleyip
   Restart edin (ve mağazanın REST anahtarlarını `WOO_CONSUMER_KEY/SECRET` olarak girin). Yeniden paket yüklemek gerekmez; SDK pakette hazırdır.
   Ayrıntı ve canlıya anahtar koyarken dikkat edilecekler: [kart-odeme.md](kart-odeme.md).
 - `NEXT_PUBLIC_*` değerleri (adres, kargo ücreti) pakete derleme sırasında gömülür: `deploy/production.env` dosyasını değiştirip paketi yeniden üretin.

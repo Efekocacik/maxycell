@@ -46,7 +46,7 @@ add_action( 'template_redirect', function () {
 } );
 ```
 
-Sonra hostingdeki `maxycell/runtime/.env.production.local` dosyasına (ve bilgisayarınızdaki `.env.production.local` dosyasına, yeni paketlerde kaybolmasın) `STORE_CART_RESTORE=1` satırını ekleyip uygulamayı **Restart** edin; yeniden derleme gerekmez, değişken çalışırken okunur. **Bu kodu ben mağazada çalıştıramadım**; ekledikten sonra sepette iki çeşit ürünle kartlı bir test siparişi verip ödeme formunun
+Sonra hostingdeki ana klasörde duran `maxycell-ayarlar.env` dosyasına (ve bilgisayarınızdaki `.env.production.local` dosyasına, yeni paketlerde kaybolmasın) `STORE_CART_RESTORE=1` satırını ekleyip uygulamayı **Restart** edin; yeniden derleme gerekmez, değişken çalışırken okunur. **Bu kodu ben mağazada çalıştıramadım**; ekledikten sonra sepette iki çeşit ürünle kartlı bir test siparişi verip ödeme formunun
 açıldığını ve tutarın doğru olduğunu kontrol edin, olmuyorsa `STORE_CART_RESTORE` değerini boş bırakın (site tek çeşit sınırına döner).
 
 ## Test siparişleri

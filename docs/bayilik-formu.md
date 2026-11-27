@@ -33,7 +33,7 @@ function doPost(e) {
 3. **Dağıt > Yeni dağıtım > Web uygulaması**: "Şu kullanıcı olarak çalıştır: Ben", "Erişimi olan: Herkes". Dağıt'a basıp izinleri onaylayın, çıkan
    **Web uygulaması URL'sini** kopyalayın.
 4. Bu adresi `DEALER_WEBHOOK_URL` olarak girin ve uygulamayı yeniden başlatın:
-   - **Veridyen Node.js hosting (cPanel):** File Manager > `maxycell/runtime/.env.production.local` dosyasını düzenleyip `DEALER_WEBHOOK_URL=https://script.google.com/macros/s/.../exec` satırını ekleyin, Node.js ekranında **Restart**. (Bilgisayarınızdaki `.env.production.local` dosyasına da ekleyin ki sonraki paketlerde kaybolmasın.)
+   - **Veridyen Node.js hosting (cPanel):** File Manager > ana klasördeki `maxycell-ayarlar.env` dosyasını düzenleyip `DEALER_WEBHOOK_URL=https://script.google.com/macros/s/.../exec` satırını ekleyin, Node.js ekranında **Restart**. (Bilgisayarınızdaki `.env.production.local` dosyasına da ekleyin ki sonraki paketlerde kaybolmasın.)
    - Sunucu/Docker: aynı satır `~/maxycell/.env.production.local` içine, sonra `docker compose up -d`.
    - Vercel: Settings > Environment Variables, ardından Redeploy.
 5. Denemek için sitede formu doldurun: tabloya satır eklenir, e-posta gelir. `npm run health` raporunda `dealerStorage: webhook` görünür.

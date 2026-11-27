@@ -109,10 +109,13 @@ cpSync(join(root, ".next/static"), join(out, "runtime/.next/static"), { recursiv
 if (existsSync(join(root, "public"))) cpSync(join(root, "public"), join(out, "runtime/public"), { recursive: true });
 for (const stray of [".env", ".env.local", ".env.production.local", "dist", ".data", ".git"]) rmSync(join(out, "runtime", stray), { recursive: true, force: true });
 
+cpSync(join(root, "scripts/cpanel-settings.cjs"), join(out, "settings.cjs"));
 writeFileSync(
   join(out, "app.js"),
   `// Phusion Passenger startup file (cPanel > Setup Node.js App > "Application startup file": app.js).
-// The site itself lives in ./runtime; settings come from the environment variables of the cPanel screen.
+// The site itself lives in ./runtime. Settings: cPanel environment variables, else ~/maxycell-ayarlar.env (outside the
+// app folder, so an update never deletes it), else runtime/.env.production.local. See settings.cjs.
+require("./settings.cjs").loadSettings(__dirname);
 process.env.NODE_ENV = "production";
 // The server's own hostname is often exported as HOSTNAME; Next would try to bind to it. Passenger supplies the socket.
 process.env.HOSTNAME = "0.0.0.0";
@@ -168,9 +171,9 @@ for (const k of [...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (eff
 writeFileSync(join(dist, "RUNTIME-ENV.txt"), lines.join("\n") + "\n", { mode: 0o600 });
 chmodSync(join(dist, "RUNTIME-ENV.txt"), 0o600);
 
-// The same settings as ONE file. The server reads .env.production.local from the runtime folder at start-up, so on
-// the host you upload this file into maxycell/runtime/ and rename it to .env.production.local; no need to type
-// each variable into the cPanel screen. CPANEL_USER (not a secret) lets us point DATA_DIR outside the app folder.
+// The same settings as ONE file. Upload it once to the home folder (/home/<user>/maxycell-ayarlar.env, next to the
+// app folder, not inside it): app.js reads it at start-up and no update ever deletes it. No need to type each
+// variable into the cPanel screen. CPANEL_USER (not a secret) lets us point DATA_DIR outside the app folder.
 const envFile = [...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"].filter((k) => effective[k] !== undefined).map((k) => `${k}=${effective[k]}`);
 const cpanelUser = get("CPANEL_USER");
 if (cpanelUser && effective.DATA_DIR === undefined) envFile.push(`DATA_DIR=/home/${cpanelUser}/maxycell-data`);
@@ -180,11 +183,11 @@ chmodSync(join(dist, "maxycell-ayarlar.env"), 0o600);
 // ── zip
 const zip = join(dist, "maxycell-cpanel.zip");
 rmSync(zip, { force: true });
-run("zip", ["-qry", zip, "app.js", "runtime", "-x", "*.DS_Store"], { cwd: out });
+run("zip", ["-qry", zip, "app.js", "settings.cjs", "runtime", "-x", "*.DS_Store"], { cwd: out });
 
 const mb = (n) => (n / 1024 / 1024).toFixed(1);
 const dirSize = (d) => readdirSync(d, { withFileTypes: true }).reduce((s, e) => s + (e.isDirectory() ? dirSize(join(d, e.name)) : e.isSymbolicLink() ? 0 : statSync(join(d, e.name)).size), 0);
 say(`\n✔ ${zip}  (${mb(statSync(zip).size)} MB zip, ${mb(dirSize(out))} MB açılmış)`);
 say(`✔ ${join(dist, "RUNTIME-ENV.txt")}  (cPanel ortam değişkenleri)`);
-say(`✔ ${join(dist, "maxycell-ayarlar.env")}  (aynı ayarlar tek dosyada: runtime/ içine yükleyip .env.production.local yapın)`);
+say(`✔ ${join(dist, "maxycell-ayarlar.env")}  (aynı ayarlar tek dosyada: bir kez /home/<kullanıcı>/ klasörüne, adını değiştirmeden yükleyin)`);
 say("\nSonraki adım: docs/veridyen-kurulum.md");
