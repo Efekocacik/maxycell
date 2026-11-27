@@ -3,12 +3,13 @@
  * answer 409, the cart store uses the same rules against the live product feed, so both say the same thing.
  */
 import type { Product } from "./types";
+import { shortName } from "./packs";
 
 export type UnavailableReason = "out_of_stock" | "not_sold" | "limited";
 
 export interface Unavailable {
   sku: string;
-  /** Short, readable product name for messages ("CR2032 · 6'li"). */
+  /** Short, readable product name for messages ("CR2032 · 6'lı", "CR2032 · 3 kart (18 adet)"). */
   name: string;
   reason: UnavailableReason;
   /** Packs that can still be bought ("limited" only). */
@@ -16,9 +17,9 @@ export interface Unavailable {
 }
 
 /** The part of a product that decides whether it can be sold. */
-export type StockView = Pick<Product, "sku" | "model" | "packSize" | "inStock" | "comingSoon" | "maxQuantity">;
+export type StockView = Pick<Product, "sku" | "model" | "packSize" | "inStock" | "comingSoon" | "maxQuantity"> & Partial<Pick<Product, "cards" | "countUnknown">>;
 
-export const shortName = (p: Pick<Product, "model" | "packSize">) => `${p.model} · ${p.packSize}'li`;
+export { shortName };
 
 /**
  * Lines that are not buyable as requested. A product missing from the catalog, or one the store does not sell yet,

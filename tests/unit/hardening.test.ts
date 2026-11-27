@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { BodyError, clientIp, globalLimited, rateLimited, readForm, readJson } from "@/lib/security";
 import { env } from "@/lib/env";
 import { plain, plainMultiline, sheetSafe, sheetSafeRecord } from "@/lib/text";
-import { mergeLines, safeOrderId, toGsm, validateCheckout } from "@/lib/validate";
+import { MAX_LINES, mergeLines, safeOrderId, toGsm, validateCheckout } from "@/lib/validate";
+import { allProducts } from "@/data/products";
 import { validateDealer, DEALER_BUSINESS, DEALER_VOLUME } from "@/lib/dealer";
 import { jsonLd } from "@/lib/jsonld";
 import { checkEnv, weakSecret } from "@/lib/envRules";
@@ -105,10 +106,29 @@ describe("checkout input", () => {
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(Object.keys(bad.errors)).toEqual(expect.arrayContaining(["city", "postcode"]));
   });
-  it("merges repeated products and caps the number of lines", () => {
+  it("merges repeated products and never drops a line", () => {
     expect(mergeLines([{ sku: "A", quantity: 60 }, { sku: "A", quantity: 60 }])).toEqual([{ sku: "A", quantity: 99 }]);
     const many = Array.from({ length: 500 }, (_, i) => ({ sku: `S${i}`, quantity: 1 }));
-    expect(mergeLines(many)).toHaveLength(30);
+    expect(mergeLines(many)).toHaveLength(500);
+  });
+  it("lets a basket of every product in every pack through: the line limit is above the whole catalogue", () => {
+    expect(MAX_LINES).toBeGreaterThanOrEqual(allProducts.length);
+    const everything = allProducts.map((p) => ({ sku: p.sku, quantity: 1 }));
+    const r = validateCheckout({ ...base, lines: everything });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.payload.lines).toHaveLength(allProducts.length);
+  });
+  it("accepts a 31-line basket in full (packs made 30 a real basket size)", () => {
+    const lines = allProducts.slice(0, 31).map((p) => ({ sku: p.sku, quantity: 2 }));
+    const r = validateCheckout({ ...base, lines });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.payload.lines.map((l) => l.sku)).toEqual(lines.map((l) => l.sku));
+  });
+  it("refuses a basket over the line limit instead of trimming it", () => {
+    const lines = Array.from({ length: MAX_LINES + 1 }, (_, i) => ({ sku: `S${i}`, quantity: 1 }));
+    const r = validateCheckout({ ...base, lines });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.lines).toMatch(String(MAX_LINES));
   });
   it("only lets plain ids into redirects", () => {
     expect(safeOrderId("10238")).toBe("10238");

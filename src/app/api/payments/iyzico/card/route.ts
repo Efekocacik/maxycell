@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   }
   if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);
-  if (!v.ok) return NextResponse.json({ error: "Form hatalı", errors: v.errors }, { status: 422 });
+  if (!v.ok) return NextResponse.json({ error: v.errors.lines ?? "Form hatalı", errors: v.errors }, { status: 422 });
   if (v.payload.payment !== "card") return NextResponse.json({ error: "Ödeme yöntemi kart olmalı" }, { status: 422 });
   const abuse = orderAbuse(v.payload.customer, "card");
   if (abuse) return abuse;

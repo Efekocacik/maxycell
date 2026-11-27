@@ -8,9 +8,10 @@ import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 
 /**
  * Scene 6. A dark panel that starts as an inset rounded card and opens to the full viewport width as it
- * reaches the centre of the screen: the hand-off from the story to the shop.
+ * reaches the centre of the screen: the hand-off from the story to the shop. `models` / `families` come from the
+ * catalogue (countModels), never typed in: the figure follows the range.
  */
-export function ShopCta() {
+export function ShopCta({ models, families }: { models: number; families: number }) {
   const ref = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion(); // hydration-safe: the style below differs per setting
   const { scrollYProgress: p } = useScroll({ target: ref, offset: ["start 0.95", "start 0.2"] });
@@ -24,7 +25,7 @@ export function ShopCta() {
     <section ref={ref} className="relative" aria-label="Koleksiyon">
       <motion.div style={reduced ? undefined : { clipPath: clip }} className="bg-navy py-28 text-white sm:py-40">
         <motion.div style={reduced ? undefined : { y: textY, scale: textScale }} className="container-x text-center">
-          <p className="label-mono !text-white/50">18 model · 3 aile</p>
+          <p className="label-mono !text-white/50">{models} model · {families} aile</p>
           <h2 className="display mx-auto mt-6 max-w-4xl text-[clamp(2.6rem,8vw,7.5rem)]">Koleksiyonun tamamı, tek yerde.</h2>
           <p className="mx-auto mt-6 max-w-lg text-lg text-white/65">Pil kodunu yazın ya da aileye göre süzün. {DISPATCH_SHORT}.</p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">

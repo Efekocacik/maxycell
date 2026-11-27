@@ -52,7 +52,7 @@ function Headline({ tone, real, lines, entrance }: { tone: "dark" | "light"; rea
  * carries the real buttons (invisible paragraph). Buttons therefore exist once for keyboard and screen-reader
  * users and look right on either background (primary blue, white glass).
  */
-function HeroBottom({ mode, entrance }: { mode: "dark" | "light" | "controls" | "static"; entrance: Entrance }) {
+function HeroBottom({ mode, entrance, models }: { mode: "dark" | "light" | "controls" | "static"; entrance: Entrance; models: number }) {
   const { waiting, reduced } = entrance;
   const hide = { opacity: 0, y: 16 };
   const live = mode === "controls" || mode === "static";
@@ -61,7 +61,7 @@ function HeroBottom({ mode, entrance }: { mode: "dark" | "light" | "controls" | 
     <div className={`container-x absolute inset-x-0 bottom-0 flex flex-col gap-6 pb-8 sm:pb-10 md:flex-row md:items-end md:justify-between ${mode === "controls" ? "z-30" : ""}`}>
       <motion.div initial={reduced ? false : hide} animate={waiting ? hide : { opacity: 1, y: 0 }} transition={{ duration: duration.slow, delay: 0.5, ease: ease.out }} className="max-w-md">
         <p className={`text-base leading-relaxed sm:text-lg ${copyClass}`} {...(mode === "dark" || mode === "static" ? {} : { "aria-hidden": true })}>
-          On sekiz model, üç kimya, tek standart. Çocuk güvenlikli blister, uzun raf ömrü.
+          {models} model, üç kimya, tek standart. Çocuk güvenlikli blister, uzun raf ömrü.
         </p>
         <div className={`mt-5 flex flex-wrap gap-3 ${live ? "" : "invisible"}`} {...(live ? {} : { "aria-hidden": true })}>
           <Link href="/urunler" tabIndex={live ? undefined : -1} className="btn btn-primary btn-pulse !px-7">Koleksiyonu Keşfet <ArrowRight size={18} /></Link>
@@ -78,9 +78,10 @@ function HeroBottom({ mode, entrance }: { mode: "dark" | "light" | "controls" | 
  * words); the headline slides apart, the blister grows out from between its lines and the canvas washes
  * to lithium blue. Dark to light is two layers and a clip-path, not a colour tween, so no text ever passes
  * through a low-contrast mid-grey. Everything else is a transform or opacity on one progress value.
- * The header follows through html[data-tone].
+ * The header follows through html[data-tone]. `models` is counted from the catalogue by the page (countListedModels),
+ * never typed into the copy.
  */
-export function ScrollHero() {
+export function ScrollHero({ models }: { models: number }) {
   const ref = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
   // The opening animation covers the page on a first visit; the hero's own entrance waits until it is gone.
@@ -132,7 +133,7 @@ export function ScrollHero() {
           <>
             <div aria-hidden className="absolute inset-0 bg-tint-blue" />
             <Headline tone="light" real entrance={entrance} />
-            <HeroBottom mode="static" entrance={entrance} />
+            <HeroBottom mode="static" entrance={entrance} models={models} />
           </>
         ) : (
           <>
@@ -140,13 +141,13 @@ export function ScrollHero() {
             <div className="absolute inset-0">
               <motion.div aria-hidden style={{ opacity: glow }} className="pointer-events-none absolute left-1/2 top-1/2 h-[min(80vmin,46rem)] w-[min(80vmin,46rem)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(60,130,255,0.3),rgba(60,130,255,0.08)_55%,transparent)]" />
               <Headline tone="dark" real lines={lines} entrance={entrance} />
-              <HeroBottom mode="dark" entrance={entrance} />
+              <HeroBottom mode="dark" entrance={entrance} models={models} />
             </div>
             {/* Layer 2: the light page, uncovered by the rising curtain. Inert: only layer 3 is ever clicked. */}
             <motion.div aria-hidden inert data-testid="hero-light" style={{ clipPath: clip, visibility: lightVisibility }} className="pointer-events-none absolute inset-0 bg-bg">
               <motion.div data-testid="hero-wash" style={{ opacity: washOpacity }} className="absolute inset-0 bg-tint-blue" />
               <Headline tone="light" real={false} lines={lines} entrance={entrance} />
-              <HeroBottom mode="light" entrance={entrance} />
+              <HeroBottom mode="light" entrance={entrance} models={models} />
             </motion.div>
           </>
         )}
@@ -159,7 +160,7 @@ export function ScrollHero() {
         </motion.div>
 
         {/* Layer 3: the real buttons and the late caption */}
-        {!reduced && <HeroBottom mode="controls" entrance={entrance} />}
+        {!reduced && <HeroBottom mode="controls" entrance={entrance} models={models} />}
         <div className="container-x pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden pb-8 sm:pb-10 md:flex md:justify-end">
           <motion.div style={motionStyle({ opacity: captionOpacity, y: captionY })} className="text-right">
             <p className="label-mono">Lityum · 3V · 6&apos;lı</p>

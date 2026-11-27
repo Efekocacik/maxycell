@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { NOT_ON_STORE, products } from "../../src/data/products";
+import { countModels } from "../../src/lib/packs";
 
-const figures = ["10 yıl", "14 gün", "18", "81 il"];
+// The model figure is counted from the catalogue (packs and mixed sets are not models), never typed into the copy, and
+// counts what can be ordered: the test server has no store, so the models in NOT_ON_STORE (CR2016) are "Yakında".
+const MODELS = countModels(products.filter((p) => !NOT_ON_STORE.has(p.sku)));
+const figures = ["10 yıl", "14 gün", String(MODELS), "81 il"];
 
 test.describe("home figures and shop panel", () => {
   test.describe("without JavaScript", () => {
@@ -35,10 +40,19 @@ test.describe("home figures and shop panel", () => {
     for (const f of figures) await expect(stats).toContainText(f, { timeout: 5000 });
   });
 
+  test("the hero names the same model count as the figures, as a digit", async ({ page }) => {
+    await page.goto("/");
+    const hero = page.getByRole("region", { name: "Maxycell", exact: true });
+    await expect(hero).toContainText(`${MODELS} model, üç kimya`);
+    expect(await hero.innerText()).not.toMatch(/on sekiz/i);
+    await expect(page.locator("main")).toContainText(`Tüm ${MODELS} model`);
+  });
+
   test("the shop panel states the conditional dispatch promise, never 'en geç ertesi gün'", async ({ page }) => {
     await page.goto("/");
     const panel = page.getByRole("region", { name: "Koleksiyon", exact: true });
     await expect(panel).toContainText("Stoktaki ürünlerde aynı gün veya ertesi iş günü kargo");
+    await expect(panel).toContainText(`${MODELS} model · 3 aile`);
     expect((await panel.innerText()).toLowerCase()).not.toContain("en geç ertesi gün");
   });
 });

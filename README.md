@@ -101,7 +101,7 @@ Tek gerçek boşluk **Privé davet kayıtları**: serverless ortamlarda (Vercel)
 
 | Yol | Açıklama |
 | --- | --- |
-| `src/data/products.ts` | 18 ürün: model, SKU, fiyat, eşdeğer kodlar, teknik özellikler, kullanım alanları |
+| `src/data/products.ts` | Katalog: 25 model (her CR/AG modeli 1–5 kart) ve 2 karışık set; SKU, fiyat, eşdeğer kodlar, teknik özellikler, kullanım alanları, mağaza kimlikleri (`WOO_ID_OVERRIDES`) |
 | `src/data/categories.ts` | 3 kategori: Lityum CR, Alkalin AG, Özel Boy |
 | `src/lib/woocommerce.ts` | WooCommerce `wc/v3` istemcisi (ürün okuma, sipariş oluşturma) |
 | `src/lib/catalog.ts` | Yerel katalog üzerine canlı Woo fiyat/stok bindirme |
@@ -141,7 +141,7 @@ Uzak mağazadaki ürünler önce SKU ile, yoksa ürün adındaki model koduyla (
 
    ```bash
    node scripts/sync-woocommerce.mjs --dry-run   # önizleme
-   node scripts/sync-woocommerce.mjs             # kategorileri ve 18 ürünü (2'şer görselle) oluştur/güncelle
+   node scripts/sync-woocommerce.mjs             # kategorileri ve katalogdaki ürünleri (2'şer görselle) oluştur/güncelle
    ```
 
 Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in kendi sipariş e-postaları çalışır.

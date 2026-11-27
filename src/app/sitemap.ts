@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { categories } from "@/data/categories";
 import { getCatalog } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/site";
+import { modelListed } from "@/lib/packs";
 
 const base = SITE_URL;
 
@@ -10,8 +11,9 @@ export const revalidate = 300;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
-  // Models the store does not sell yet have a page (so old links work) but no place in the sitemap.
-  const products = (await getCatalog()).filter((p) => !p.comingSoon);
+  // One URL per model: packs are options of the model page (?kart=N), never pages of their own. Models the store sells in
+  // no pack yet have a page (so old links work) but no place in the sitemap.
+  const products = (await getCatalog()).filter(modelListed);
   const pages: MetadataRoute.Sitemap = [
     { url: base, priority: 1 },
     { url: `${base}/urunler`, priority: 0.9 },

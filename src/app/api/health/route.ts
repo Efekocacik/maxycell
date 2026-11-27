@@ -37,12 +37,14 @@ export async function GET(req: Request) {
   const authorized = env.healthToken ? safeEqual(presentedToken(req), env.healthToken) : !env.production;
   if (!authorized) return NextResponse.json(storeMissing ? { ok: false, orders: "unavailable" } : { ok: true }, { status: storeMissing ? 503 : 200, headers: noStore });
 
-  let catalog: { count: number; live: number; inStock: number; source: string; unboundSkus: string[]; unmatchedStoreProducts: { id: number; name: string; inStock: boolean }[] } | { error: string };
+  type Report = Awaited<ReturnType<typeof getCatalogReport>>;
+  let catalog: { count: number; live: number; inStock: number; source: string; unboundSkus: string[]; unmatchedStoreProducts: Report["unmatchedStoreProducts"]; packs: Report["packs"] } | { error: string };
   try {
     // `live` = models bound to a store product (sold out or not), `inStock` = what a customer can buy right now,
-    // `unboundSkus` = models shown as "Yakında", `unmatchedStoreProducts` = store products no model claimed.
+    // `unboundSkus` = single cards without a store product, `unmatchedStoreProducts` = store products no SKU claimed,
+    // `packs` = the 2–5 card packs (total, bound, inStock, `missing`: hand-set id not returned, `conflicts`: id used twice).
     const r = await getCatalogReport();
-    catalog = { count: r.total, live: r.bound, inStock: r.inStock, source: r.source, unboundSkus: r.unboundSkus, unmatchedStoreProducts: r.unmatchedStoreProducts.slice(0, 20) };
+    catalog = { count: r.total, live: r.bound, inStock: r.inStock, source: r.source, unboundSkus: r.unboundSkus, unmatchedStoreProducts: r.unmatchedStoreProducts.slice(0, 20), packs: r.packs };
   } catch (err) {
     catalog = { error: (err as Error).message.slice(0, 120) };
   }

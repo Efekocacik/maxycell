@@ -7,6 +7,13 @@ import { categories } from "@/data/categories";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "./ProductCard";
+import { modelFromPrice, modelListed } from "@/lib/packs";
+
+/** 1 for a model the store sells in no pack yet ("Yakında"), so it sorts last. */
+const soon = (p: Product) => Number(!modelListed(p));
+
+/** A mixed set names each of its voltages ("12V / 3V"): it shows under each matching voltage filter. */
+const voltsOf = (p: Product) => p.voltage.split("/").map((v) => v.trim()).filter(Boolean);
 
 type Sort = "featured" | "price-asc" | "price-desc" | "model";
 type Family = "all" | CategorySlug;
@@ -26,6 +33,7 @@ function Chip({ active, onClick, children, id }: { active: boolean; onClick: () 
 /**
  * The shop. A sticky filter bar (search, family, voltage, sort) over an animated grid: filtering re-flows the
  * cards with layout animations instead of swapping the page, and cards rise into view as you scroll.
+ * `products` holds one listing face per model (getCatalog), never the packs themselves.
  */
 export function ProductExplorer({ products, initialCategory = "all", hideCategoryFilter = false }: { products: Product[]; initialCategory?: string; hideCategoryFilter?: boolean }) {
   const [q, setQ] = useState("");
@@ -34,15 +42,20 @@ export function ProductExplorer({ products, initialCategory = "all", hideCategor
   const [sort, setSort] = useState<Sort>("featured");
   const dq = useDeferredValue(q.trim().toLowerCase());
 
-  const voltages = useMemo(() => Array.from(new Set(products.map((p) => p.voltage))), [products]);
+  // Filter chips come from the models only: a mixed set never adds a voltage of its own to a family (27A + CR2430 must not
+  // put "3V" among the special alkaline sizes); it still shows under each chip that matches one of its voltages.
+  const voltages = useMemo(() => {
+    const models = products.filter((p) => !p.set);
+    return Array.from(new Set((models.length ? models : products).flatMap(voltsOf)));
+  }, [products]);
 
   const list = useMemo(() => {
-    let r = products.filter((p) => (family === "all" || p.category === family) && (volt === "all" || p.voltage === volt));
+    let r = products.filter((p) => (family === "all" || p.category === family) && (volt === "all" || voltsOf(p).includes(volt)));
     if (dq) r = r.filter((p) => [p.model, p.name, p.chemistry, ...p.equivalents, ...p.uses].some((s) => s.toLowerCase().includes(dq)));
     switch (sort) {
       // models that are not sold yet have no published price: they stay at the end whichever way prices run
-      case "price-asc": return [...r].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)) || a.price - b.price);
-      case "price-desc": return [...r].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)) || b.price - a.price);
+      case "price-asc": return [...r].sort((a, b) => soon(a) - soon(b) || modelFromPrice(a) - modelFromPrice(b));
+      case "price-desc": return [...r].sort((a, b) => soon(a) - soon(b) || modelFromPrice(b) - modelFromPrice(a));
       case "model": return [...r].sort((a, b) => a.model.localeCompare(b.model));
       default: return [...r].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
     }

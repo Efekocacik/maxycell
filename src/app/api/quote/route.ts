@@ -3,7 +3,7 @@ import { resolveLines } from "@/lib/resolveLines";
 import { quoteOrder } from "@/lib/orders";
 import type { CheckoutPayload, Quote } from "@/lib/types";
 import { bodyErrorResponse, globalLimited, guardRequest, readJson } from "@/lib/security";
-import { PAYMENT_IDS, mergeLines } from "@/lib/validate";
+import { MAX_LINES, PAYMENT_IDS, TOO_MANY_LINES, mergeLines } from "@/lib/validate";
 import { plain } from "@/lib/text";
 import { provinceCode } from "@/data/provinces";
 
@@ -22,6 +22,8 @@ export async function POST(req: Request) {
   }
   const wanted = mergeLines(body.lines);
   if (!wanted.length) return NextResponse.json({ error: "Sepet boş" }, { status: 422 });
+  // Refused, not trimmed: a quote for fewer lines than the cart shows would be a wrong total.
+  if (wanted.length > MAX_LINES) return NextResponse.json({ error: TOO_MANY_LINES }, { status: 422 });
   // Lines that can't be bought as asked are reported (409), never dropped: a quote must describe the cart the customer sees.
   const resolved = await resolveLines(wanted);
   if ("conflict" in resolved) return resolved.conflict;

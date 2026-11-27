@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCatalog } from "@/lib/catalog";
+import { getSellableCatalog } from "@/lib/catalog";
 import { guardRequest } from "@/lib/security";
 
 /**
@@ -9,11 +9,13 @@ import { guardRequest } from "@/lib/security";
 export async function GET(req: Request) {
   const blocked = guardRequest(req, { scope: "products", limit: 60 });
   if (blocked) return blocked;
-  const products = await getCatalog();
+  // Every SKU a cart can hold (the cart re-reads its lines from here), packs included; `models` = distinct product pages.
+  const products = await getSellableCatalog();
   return NextResponse.json(
     {
       count: products.length,
-      products: products.map((p) => ({ sku: p.sku, slug: p.slug, name: p.name, price: p.price, inStock: p.inStock, maxQuantity: p.maxQuantity ?? null, comingSoon: p.comingSoon ?? false })),
+      models: new Set(products.map((p) => p.slug)).size,
+      products: products.map((p) => ({ sku: p.sku, slug: p.slug, name: p.name, cards: p.cards ?? 1, price: p.price, inStock: p.inStock, maxQuantity: p.maxQuantity ?? null, comingSoon: p.comingSoon ?? false })),
     },
     { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900" } },
   );

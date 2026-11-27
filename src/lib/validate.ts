@@ -4,8 +4,13 @@ import { plain, plainMultiline } from "./text";
 
 export const PAYMENT_IDS: PaymentMethod[] = ["cod", "cod_card", "bacs", "card"];
 const str = plain;
-/** More distinct products than any real basket; stops a body made of thousands of lines. */
-export const MAX_LINES = 30;
+/**
+ * Distinct products one order may carry. Above the whole catalogue (every model in every pack: a unit test keeps it
+ * so), so a real basket never reaches it; it only stops a body made of thousands of lines. A basket over it is
+ * refused (422), never trimmed: the order must cover every line the customer saw.
+ */
+export const MAX_LINES = 200;
+export const TOO_MANY_LINES = `Sepette en fazla ${MAX_LINES} farklı ürün olabilir. Lütfen sepeti bölerek sipariş verin.`;
 
 /**
  * iyzico wants +90XXXXXXXXXX. Only mobile numbers (5XX) qualify: the form accepts any common Turkish spelling,
@@ -24,16 +29,19 @@ export const MAX_EMAIL = 100;
 /** Order ids that may travel in redirects and lookups: letters, digits, dash and underscore only. */
 export const safeOrderId = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : "");
 
-/** Same product listed twice becomes one line (capped at 99), and the list is capped: no 1000-line orders. */
+/**
+ * Same product listed twice becomes one line (capped at 99). Lines are never dropped here: callers refuse a list
+ * longer than MAX_LINES (the request body size already bounds the work).
+ */
 export function mergeLines(raw: unknown): { sku: string; quantity: number }[] {
   if (!Array.isArray(raw)) return [];
   const merged = new Map<string, number>();
-  for (const l of (raw as { sku?: unknown; quantity?: unknown }[]).slice(0, 200)) {
+  for (const l of raw as { sku?: unknown; quantity?: unknown }[]) {
     const sku = str(l?.sku, 40);
     if (!sku) continue;
     merged.set(sku, Math.min(99, (merged.get(sku) ?? 0) + Math.min(99, Math.max(1, Math.floor(Number(l?.quantity) || 0)))));
   }
-  return [...merged].slice(0, MAX_LINES).map(([sku, quantity]) => ({ sku, quantity }));
+  return [...merged].map(([sku, quantity]) => ({ sku, quantity }));
 }
 
 export function validateCheckout(body: unknown): { ok: true; payload: CheckoutPayload } | { ok: false; errors: Record<string, string> } {
@@ -71,6 +79,7 @@ export function validateCheckout(body: unknown): { ok: true; payload: CheckoutPa
   if (!provinceCode(payload.address.city)) errors.city = "Listeden bir il seçin";
   if (payload.address.postcode && !/^\d{5}$/.test(payload.address.postcode)) errors.postcode = "Posta kodu 5 haneli olmalı";
   if (!payload.lines.length) errors.lines = "Sepet boş";
+  else if (payload.lines.length > MAX_LINES) errors.lines = TOO_MANY_LINES;
   if (!PAYMENT_IDS.includes(b.payment as PaymentMethod)) errors.payment = "Ödeme yöntemi seçin";
   if (b.consent !== true) errors.consent = "Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi'ni onaylayın";
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, payload };

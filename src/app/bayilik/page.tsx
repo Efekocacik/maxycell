@@ -4,7 +4,8 @@ import { Reveal } from "@/components/Reveal";
 import { DealerForm } from "@/components/DealerForm";
 import { company } from "@/data/company";
 import { DeliveryTruck } from "@/components/DeliveryTruck";
-import { products } from "@/data/products";
+import { getCatalog } from "@/lib/catalog";
+import { countListedModels } from "@/lib/packs";
 import { DISPATCH_NOTE, DISPATCH_SHORT } from "@/lib/shipping";
 
 export const metadata: Metadata = {
@@ -12,9 +13,12 @@ export const metadata: Metadata = {
   description: `Maxycell bayilik başvurusu: saatçi, anahtarcı, elektronik ve market işletmeleri için toptan fiyat teklifi ve koli bazlı sipariş; ${DISPATCH_SHORT}.`,
 };
 
-const benefits = [
+// The model figure counts what the store sells ("Yakında" models left out): rebuilt with the catalogue every 5 minutes.
+export const revalidate = 300;
+
+const benefitsFor = (models: number) => [
   { icon: Percent, title: "Toptan fiyat teklifi", text: "Aylık alım miktarınıza göre size özel fiyat teklifi hazırlıyoruz." },
-  { icon: Boxes, title: `${products.length} model, tek tedarikçi`, text: "Lityum CR, alkalin AG ve özel boy piller tek katalogda; güncel stok her ürün sayfasında görünür." },
+  { icon: Boxes, title: `${models} model, tek tedarikçi`, text: "Lityum CR, alkalin AG ve özel boy piller tek katalogda; güncel stok her ürün sayfasında görünür." },
   // The full conditional sentence sits right above in the delivery card; this card and the steps use the short form.
   { icon: Truck, title: "Hızlı sevkiyat", text: `${DISPATCH_SHORT}.` },
   // No CE / RoHS or mercury-free claim until the owner supplies the declarations and test reports (same rule as /hakkimizda).
@@ -27,7 +31,8 @@ const steps = [
   ["3", "İlk siparişi verin", `${DISPATCH_SHORT}.`],
 ];
 
-export default function DealerPage() {
+export default async function DealerPage() {
+  const benefits = benefitsFor(countListedModels(await getCatalog()));
   const waDigits = company.whatsapp.replace(/\D/g, "");
   const phoneDigits = company.phone.replace(/[^\d+]/g, "");
   const hasPhone = phoneDigits.length > 5;

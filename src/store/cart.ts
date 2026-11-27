@@ -3,6 +3,14 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Product } from "@/lib/types";
 import { applyAvailabilityTo, findUnavailable, type Unavailable } from "@/lib/availability";
+import { shortName } from "@/lib/packs";
+
+/** A cart line keeps a snapshot of the product, without the listing-only summary of the model's other packs. */
+const snapshot = (product: Product): Product => {
+  const copy = { ...product };
+  delete copy.packInfo;
+  return copy;
+};
 
 export interface CartItem {
   product: Product;
@@ -41,8 +49,9 @@ export const useCart = create<CartState>()(
       isOpen: false,
       lastAddedSku: null,
       unavailable: [],
-      add: (product, quantity = 1) =>
+      add: (added, quantity = 1) =>
         set((s) => {
+          const product = snapshot(added);
           const cap = product.maxQuantity ?? 99;
           const existing = s.items.find((i) => i.product.sku === product.sku);
           const items = existing
@@ -91,7 +100,7 @@ export const useCart = create<CartState>()(
                 return { ...i, product };
               });
               const unavailable = findUnavailable(
-                items.map((i) => ({ sku: i.product.sku, quantity: i.quantity, name: `${i.product.model} · ${i.product.packSize}'li` })),
+                items.map((i) => ({ sku: i.product.sku, quantity: i.quantity, name: shortName(i.product) })),
                 items.map((i) => i.product).filter((p) => bySku.has(p.sku)),
               );
               return { items, unavailable };

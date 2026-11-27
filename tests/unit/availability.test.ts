@@ -19,8 +19,8 @@ describe("findUnavailable", () => {
       catalog,
     );
     expect(u).toEqual([
-      { sku: "B", name: "CR2450 · 6'li", reason: "out_of_stock" },
-      { sku: "C", name: "CR1616 · 6'li", reason: "limited", available: 5 },
+      { sku: "B", name: "CR2450 · 6'lı", reason: "out_of_stock" },
+      { sku: "C", name: "CR1616 · 6'lı", reason: "limited", available: 5 },
       { sku: "D", name: "AG13 · 12'li", reason: "not_sold" },
       { sku: "ZZ", name: "Eski ürün", reason: "not_sold" },
     ]);
@@ -30,11 +30,11 @@ describe("findUnavailable", () => {
 describe("unavailableMessage", () => {
   it("is one Turkish sentence that names the products", () => {
     const msg = unavailableMessage([
-      { sku: "B", name: "CR2450 · 6'li", reason: "out_of_stock" },
-      { sku: "C", name: "CR1616 · 6'li", reason: "limited", available: 5 },
+      { sku: "B", name: "CR2450 · 6'lı", reason: "out_of_stock" },
+      { sku: "C", name: "CR1616 · 6'lı", reason: "limited", available: 5 },
       { sku: "D", name: "AG13 · 12'li", reason: "not_sold" },
     ]);
-    expect(msg).toBe("CR2450 · 6'li stokta yok; AG13 · 12'li şu an satışta değil; CR1616 · 6'li için en fazla 5 paket alınabilir. Sepeti güncelleyip tekrar deneyin.");
+    expect(msg).toBe("CR2450 · 6'lı stokta yok; AG13 · 12'li şu an satışta değil; CR1616 · 6'lı için en fazla 5 paket alınabilir. Sepeti güncelleyip tekrar deneyin.");
     expect(msg).not.toMatch(/Sepet boş/);
   });
   it("notes a flagged line briefly", () => {
@@ -91,6 +91,6 @@ describe("resolveLines (the 409 contract of /api/quote, /api/orders and /api/pay
       ["C", "limited", 5],
       ["NOPE", "not_sold", undefined],
     ]);
-    expect(body.error).toContain("CR2450 · 6'li stokta yok");
+    expect(body.error).toContain("CR2450 · 6'lı stokta yok");
   });
 });

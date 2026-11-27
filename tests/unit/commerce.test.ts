@@ -114,10 +114,10 @@ describe("WooCommerce matching", () => {
     expect(matchRemote(by("MXC-CR2032-6"), [titled], { "MXC-CR2032-6": 99 })?.id).toBe(1);
   });
   it("reports unbound models and store products nobody claimed", () => {
-    const r = bindingReport(products, [woo(1, "Maxycell CR2032 3V Lityum Düğme Pil – 6 Adet"), woo(2, "Maxycell CR1225 3V Lityum Düğme Pil – 6 Adet")]);
+    const r = bindingReport(products, [woo(1, "Maxycell CR2032 3V Lityum Düğme Pil – 6 Adet"), woo(2, "Maxycell CR1130 3V Lityum Düğme Pil – 6 Adet")]); // CR1130: a model the site does not list
     expect(r.boundSkus).toEqual(["MXC-CR2032-6"]);
     expect(r.unboundSkus).toHaveLength(products.length - 1);
-    expect(r.unmatchedStore).toEqual([{ id: 2, name: "Maxycell CR1225 3V Lityum Düğme Pil – 6 Adet", inStock: true }]);
+    expect(r.unmatchedStore).toEqual([{ id: 2, name: "Maxycell CR1130 3V Lityum Düğme Pil – 6 Adet", inStock: true }]);
   });
 });
 

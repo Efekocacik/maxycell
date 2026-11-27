@@ -13,6 +13,7 @@ import { AnimatedNumber } from "./AnimatedNumber";
 import { DeliveryNote } from "@/components/DeliveryTruck";
 import { UnavailableNotice } from "@/components/UnavailableNotice";
 import { lineNote } from "@/lib/availability";
+import { packLabel, productHref } from "@/lib/packs";
 
 /** Cart drawer: unmounted when closed, spring-in panel, shared line animations with the cart page. */
 export function CartDrawer() {
@@ -106,13 +107,13 @@ export function CartDrawer() {
                     exit={{ opacity: 0, x: 40, transition: { duration: duration.fast, ease: ease.in } }}
                     className="flex gap-3 rounded-2xl border border-line bg-bg p-3"
                   >
-                    <Link href={`/urunler/${i.product.slug}`} onClick={close} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                    <Link href={productHref(i.product)} onClick={close} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2">
                       <Image src={i.product.images.front.replace("-lg", "-sm")} alt={i.product.name} fill sizes="64px" className="object-contain p-1" />
                     </Link>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate font-semibold leading-tight">{i.product.model} <span className="font-normal text-muted">· {i.product.packSize}&apos;li</span></p>
+                          <p className="break-words font-semibold leading-tight">{i.product.model} <span className="font-normal text-muted">· {packLabel(i.product)}</span></p>
                           <p className="text-xs text-muted">{i.product.chemistry} {i.product.voltage}</p>
                           {flag.get(i.product.sku) && <p className="text-xs font-semibold text-red">{lineNote(flag.get(i.product.sku)!)}</p>}
                         </div>

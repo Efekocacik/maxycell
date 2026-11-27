@@ -1,4 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { products, productsInCategory } from "../../src/data/products";
+
+/** One card per model or set (packs are options on the model page). */
+const ALL = String(products.length);
 
 test.describe("storefront", () => {
   test("home links to every product family", async ({ page }) => {
@@ -14,7 +18,7 @@ test.describe("storefront", () => {
   test("shop filters: search by equivalent code, family, voltage, clear", async ({ page }) => {
     await page.goto("/urunler");
     const count = page.locator('[aria-live="polite"]').first();
-    await expect(count).toContainText("18");
+    await expect(count).toContainText(ALL);
     await page.getByLabel("Ürün ara").fill("LR44");
     await expect(page.getByRole("heading", { name: "AG13", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "4LR44", exact: true })).toBeVisible();
@@ -22,14 +26,14 @@ test.describe("storefront", () => {
     await page.getByLabel("Ürün ara").fill("yok-böyle-bir-kod");
     await expect(page.getByText("Sonuç bulunamadı")).toBeVisible();
     await page.getByRole("button", { name: /Filtreleri temizle/ }).click();
-    await expect(count).toContainText("18");
+    await expect(count).toContainText(ALL);
 
     await page.getByRole("button", { name: "Alkalin AG" }).click();
-    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(productsInCategory("alkalin-dugme").length);
     await page.getByRole("button", { name: "12V" }).click();
     await expect(page.getByText("Sonuç bulunamadı")).toBeVisible();
     await page.getByRole("button", { name: /Filtreleri temizle/ }).click();
-    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(18);
+    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(products.length);
   });
 
   test("the filter bar stays pinned while the grid scrolls", async ({ page }) => {
@@ -42,7 +46,7 @@ test.describe("storefront", () => {
   test("category page lists only its family", async ({ page }) => {
     await page.goto("/kategori/ozel-alkalin");
     await expect(page.getByRole("heading", { level: 1, name: "Özel Boy Alkalin Piller" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(4);
+    await expect(page.getByRole("list", { name: "Ürünler" }).getByRole("listitem")).toHaveCount(productsInCategory("ozel-alkalin").length);
   });
 
   test("product page shows specs and schema", async ({ page }) => {
@@ -60,7 +64,8 @@ test.describe("storefront", () => {
     const bar = page.locator("div.fixed.bottom-0").filter({ hasText: "CR2032" });
     await expect(bar).toHaveCount(0);
     await page.waitForLoadState("networkidle"); // let images settle: an instant jump is clamped to the page height at that moment
-    await page.evaluate(() => window.scrollTo({ top: 1500, behavior: "instant" }));
+    // Just past the buy box (its height depends on the pack selector and the screen).
+    await page.evaluate(() => window.scrollTo({ top: document.getElementById("buy-box")!.getBoundingClientRect().bottom + window.scrollY + 300, behavior: "instant" }));
     await expect(bar.getByRole("button", { name: "Sepete Ekle" })).toBeVisible();
     await bar.getByRole("button", { name: "Sepete Ekle" }).click();
     await expect(page.getByRole("button", { name: /Sepet, 1 ürün/ })).toBeVisible();

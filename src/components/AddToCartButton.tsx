@@ -8,6 +8,7 @@ import { useToast } from "@/store/toast";
 import { duration, spring } from "@/lib/motion";
 import { flyToCart } from "./FlyToCart";
 import { cn } from "@/lib/utils";
+import { packLabel } from "@/lib/packs";
 
 interface Props {
   product: Product;
@@ -38,7 +39,7 @@ export function AddToCartButton({ product, quantity = 1, size = "lg", className 
     if (openDrawer) {
       window.setTimeout(open, 650);
     } else {
-      push({ title: `${product.model} sepete eklendi`, description: `${quantity} × ${product.packSize}'li paket`, tone: "blue" });
+      push({ title: `${product.model} sepete eklendi`, description: `${quantity} × ${packLabel(product)}${(product.cards ?? 1) > 1 || product.countUnknown ? "" : " paket"}`, tone: "blue" });
     }
   };
 

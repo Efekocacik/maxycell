@@ -98,11 +98,22 @@ async function woo<T>(path: string, init: RequestInit = {}, revalidate = 300): P
  * Only the Maxycell range: the shop sells other brands too, and a plain list stops at 100 products.
  * `ids` are products bound by hand (WOO_ID_OVERRIDES); they are fetched even when their title no longer says "Maxycell".
  */
+/** Pages of 100 until a short page (at most `max` pages): the range must never be cut at the first hundred. */
+async function allPages<T>(page: (n: number) => Promise<T[]>, max = 5): Promise<T[]> {
+  const out: T[] = [];
+  for (let n = 1; n <= max; n++) {
+    const batch = await page(n);
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 export async function fetchWooProducts(ids: number[] = []): Promise<WooProduct[]> {
-  const list = await woo<WooProduct[]>("/products?per_page=100&status=publish&search=maxycell");
+  const list = await allPages((n) => woo<WooProduct[]>(`/products?per_page=100&page=${n}&status=publish&search=maxycell`));
   const missing = ids.filter((id) => !list.some((p) => p.id === id));
   if (!missing.length) return list;
-  return [...list, ...(await woo<WooProduct[]>(`/products?status=publish&include=${missing.join(",")}`).catch(() => []))];
+  return [...list, ...(await woo<WooProduct[]>(`/products?per_page=100&status=publish&include=${missing.join(",")}`).catch(() => []))];
 }
 
 interface StoreProduct {
@@ -126,7 +137,7 @@ export async function fetchStoreProducts(ids: number[] = [], search = "maxycell"
     if (!res.ok) throw new Error(`Store API ${res.status}`);
     return (await res.json()) as StoreProduct[];
   };
-  const found = await get(`search=${encodeURIComponent(search)}`);
+  const found = await allPages((n) => get(`search=${encodeURIComponent(search)}&page=${n}`));
   const missing = ids.filter((id) => !found.some((p) => p.id === id));
   const list = missing.length ? [...found, ...(await get(`include=${missing.join(",")}`).catch(() => []))] : found;
   return list.map((p) => {
@@ -178,19 +189,28 @@ const namesCards = (raw: string) => /\(\s*\d+\s*kart\s*\)/i.test(decodeTitle(raw
  *  3. otherwise the title must contain "Maxycell" and the model code as a whole token (e.g. "Maxycell CR2032 3V … – 6 Adet"),
  *     must not be a mixed pack, and its "N Adet" must equal the local pack size. A title without a count may bind;
  *     a different count never does (a 5-piece store product must not sell a 6-pack), the product stays unbound instead.
- * Store SKUs are Amazon/barcode numbers that never equal ours, so in practice every binding comes from step 3.
+ * Multi-card packs (`cards` > 1) stop after step 2: they bind by their hand-set id only, never by a title.
+ * `claimed`: store ids already bound to another SKU; they are never handed out a second time.
+ * Store SKUs are Amazon/barcode numbers that never equal ours, so in practice single cards bind by step 3.
  */
-export function matchRemote(local: Product, remote: WooProduct[], overrides: Record<string, number> = {}): WooProduct | undefined {
+export function matchRemote(
+  local: Product,
+  remote: WooProduct[],
+  overrides: Record<string, number> = {},
+  claimed: ReadonlySet<number> = new Set(),
+): WooProduct | undefined {
+  const free = claimed.size ? remote.filter((r) => !claimed.has(r.id)) : remote;
   const forced = overrides[local.sku];
   if (forced) {
-    const byId = remote.find((r) => r.id === forced);
+    const byId = free.find((r) => r.id === forced);
     if (byId) return byId;
   }
-  const bySku = remote.find((r) => r.sku === local.sku);
+  const bySku = free.find((r) => r.sku === local.sku);
   if (bySku) return bySku;
+  if ((local.cards ?? 1) > 1) return undefined;
   const code = local.model.toLowerCase();
   const re = new RegExp(`(^|[^a-z0-9])${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i");
-  const candidates = remote.filter((r) => {
+  const candidates = free.filter((r) => {
     const n = r.name.toLowerCase();
     if (!n.includes("maxycell") || !re.test(n)) return false;
     return !/kar[ıi]ş[ıi]k|mixed/.test(n);
@@ -202,21 +222,70 @@ export function matchRemote(local: Product, remote: WooProduct[], overrides: Rec
   );
 }
 
+/** Store ids written for more than one SKU in the hand-set table: a mistake that must never sell one product as two. */
+export function duplicateOverrideIds(overrides: Record<string, number>): { id: number; skus: string[] }[] {
+  const bySku = new Map<number, string[]>();
+  for (const [sku, id] of Object.entries(overrides)) bySku.set(id, [...(bySku.get(id) ?? []), sku]);
+  return [...bySku].filter(([, skus]) => skus.length > 1).map(([id, skus]) => ({ id, skus }));
+}
+
+/**
+ * Binds the whole catalog at once, so one store product can never be bound to two SKUs:
+ *  1. hand-set ids first (in catalog order; a second SKU naming an id that is already taken stays unbound and is
+ *     reported in `conflicts`);
+ *  2. then everything else by SKU / title, skipping store products already taken.
+ */
+export function bindCatalog(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}) {
+  const bound = new Map<string, WooProduct>();
+  const claimed = new Set<number>();
+  const conflicts: { sku: string; id: number; boundTo: string }[] = [];
+  const owner = new Map<number, string>();
+  for (const p of local) {
+    const id = overrides[p.sku];
+    if (!id) continue;
+    const r = remote.find((x) => x.id === id);
+    if (!r) continue;
+    if (claimed.has(id)) {
+      conflicts.push({ sku: p.sku, id, boundTo: owner.get(id)! });
+      continue;
+    }
+    bound.set(p.sku, r);
+    claimed.add(id);
+    owner.set(id, p.sku);
+  }
+  for (const p of local) {
+    if (bound.has(p.sku)) continue;
+    // A SKU whose own id lost to another SKU must not fall back to a title: the table says which product it is.
+    if (conflicts.some((c) => c.sku === p.sku)) continue;
+    const r = matchRemote(p, remote, {}, claimed);
+    if (!r) continue;
+    bound.set(p.sku, r);
+    claimed.add(r.id);
+    owner.set(r.id, p.sku);
+  }
+  return { bound, conflicts };
+}
+
 export const fetchWooProductBySku = async (sku: string) => {
   const list = await woo<WooProduct[]>(`/products?sku=${encodeURIComponent(sku)}`);
   return list[0];
 };
 
-/** Overlay live WooCommerce price / stock / id onto the local catalog entries (see matchRemote for how they are bound). */
+/** Overlay live WooCommerce price / stock / id onto the local catalog entries (see bindCatalog / matchRemote for how they are bound). */
 export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}): Product[] {
+  const { bound } = bindCatalog(local, remote, overrides);
   return local.map((p) => {
-    const r = matchRemote(p, remote, overrides);
+    const r = bound.get(p.sku);
     if (!r) return p;
     const price = Number(r.price || r.regular_price || p.price);
     const compare = r.sale_price ? Number(r.regular_price) : undefined;
     const cap = r.max_quantity ?? (r.manage_stock && typeof r.stock_quantity === "number" ? r.stock_quantity : undefined);
+    // A set whose contents nobody had confirmed takes its piece count from the store title ("… – 4 Adet") once it is
+    // bound, so the page never shows an invented count (or a per-piece price from it) next to the real product.
+    const counted = p.countUnknown ? titlePackSize(r.name) : undefined;
     return {
       ...p,
+      ...(counted ? { packSize: counted, countUnknown: undefined } : {}),
       wooId: r.id,
       price: Number.isFinite(price) && price > 0 ? price : p.price,
       compareAtPrice: compare,
@@ -228,19 +297,17 @@ export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[], over
 
 /**
  * Which local products found a store product, and which store products nobody claimed (a renamed title or a model
- * the site does not list yet). Feeds the log line and the token-protected health report.
+ * the site does not list yet). Feeds the log line and the token-protected health report. `conflicts`: SKUs left
+ * unbound because their hand-set id already belongs to another SKU.
  */
 export function bindingReport(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}) {
-  const bound = new Map<string, WooProduct>();
-  for (const p of local) {
-    const r = matchRemote(p, remote, overrides);
-    if (r) bound.set(p.sku, r);
-  }
+  const { bound, conflicts } = bindCatalog(local, remote, overrides);
   const claimed = new Set([...bound.values()].map((r) => r.id));
   return {
     boundSkus: [...bound.keys()],
     unboundSkus: local.filter((p) => !bound.has(p.sku)).map((p) => p.sku),
     unmatchedStore: remote.filter((r) => !claimed.has(r.id)).map((r) => ({ id: r.id, name: r.name, inStock: r.stock_status !== "outofstock" })),
+    conflicts,
   };
 }
 

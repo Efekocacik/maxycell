@@ -11,7 +11,7 @@ Bu sayfa, sitede alınan önlemleri ve sizin (işletmeci olarak) düzenli yapman
   Aynı kişinin aynı sepeti 10 dakika içinde tekrar göndermesi ikinci bir bekleyen sipariş açmaz (çift tıklama, "geri" tuşu).
 - Her siparişe, müşterinin sözleşme/aydınlatma onayının zamanı, metin sürümü (`CONSENT_VERSION`) ve alınabildiyse IP adresi kaydedilir; uyuşmazlıkta hangi metni kabul ettiği gösterilebilir. Metin her değiştiğinde `src/lib/legalCopy.ts` içindeki sürüm ve tarih birlikte güncellenir.
 - Fiyat teklifi (`/api/quote`) mağazayı yormasın diye yalnızca bilinen il, ödeme yöntemi ve 5 haneli posta kodu kabul eder, kısa süreli önbellek ve genel dakika sınırı kullanır.
-- Ad, adres ve notlardan görünmez/yön değiştiren karakterler ve `<` `>` işaretleri temizlenir; sepet 30 çeşitle, adet 99 ile sınırlıdır; il listeden seçilmelidir.
+- Ad, adres ve notlardan görünmez/yön değiştiren karakterler ve `<` `>` işaretleri temizlenir; sepet 200 çeşitle (tüm katalogdan fazla), adet 99 ile sınırlıdır; il listeden seçilmelidir.
 - Bayilik ve Privé kayıtları tek satırlık (JSONL) dosyaya eklenir (aynı anda gelen başvurular birbirini ezmez), dosya 8 MB'ta durur (disk doldurma saldırısı olmaz).
 - Google E-Tablolar'a giden metinlerde `=`, `+`, `-`, `@` ile başlayanlar etkisizleştirilir (formül enjeksiyonu: tablonuza kötü formül yazdırılamaz).
 

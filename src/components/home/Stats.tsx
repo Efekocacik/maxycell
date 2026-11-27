@@ -7,10 +7,11 @@ import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 
 // No figure here is a claim the site cannot back: shelf life matches the FAQ (lithium 10, alkaline 5 years), the
 // withdrawal period is the legal 14 days, and the mercury / cadmium tile is out until the supplier's test report is in.
-const stats = [
+// The model figure is counted from the catalogue (countModels) by the page, so it follows the range.
+const figures = (models: number) => [
   { value: 10, suffix: " yıl", label: "Lityum raf ömrü", text: "Lityum CR serisinde 10 yıla, alkalin serilerde 5 yıla kadar." },
   { value: 14, suffix: " gün", label: "Cayma hakkı", text: "Koşullar İade ve İptal sayfasında." },
-  { value: 18, suffix: "", label: "Model", text: "Üç kimya ailesi, cihazınıza tam uyum." },
+  { value: models, suffix: "", label: "Model", text: "Üç kimya ailesi, cihazınıza tam uyum." },
   { value: 81, suffix: " il", label: "Adrese teslim", text: `Kapıda ödeme seçeneği. ${DISPATCH_SHORT}.` },
 ];
 
@@ -39,7 +40,8 @@ function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
 }
 
 /** Scene 5. Four figures; a hairline draws above each as it enters. */
-export function Stats() {
+export function Stats({ models }: { models: number }) {
+  const stats = figures(models);
   return (
     <section className="pb-28 sm:pb-40" aria-label="Rakamlarla Maxycell">
       <div className="container-x grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">

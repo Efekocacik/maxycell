@@ -2,6 +2,21 @@ export type CategorySlug = "lityum-dugme" | "alkalin-dugme" | "ozel-alkalin";
 
 export type Chemistry = "Lityum" | "Alkalin";
 
+/** A mixed set holds both chemistries (e.g. 27A alkaline + CR2430 lithium). */
+export type ProductChemistry = Chemistry | "Karışık";
+
+/** One model inside a mixed set, with its own figures: a set has no single capacity or size of its own. */
+export interface SetPart {
+  model: string;
+  /** Pieces of this model in the set; undefined while nobody has confirmed the contents. */
+  count?: number;
+  chemistry: Chemistry;
+  voltage: string;
+  diameterMm: number;
+  heightMm: number;
+  capacityMah: number;
+}
+
 export interface Category {
   slug: CategorySlug;
   name: string;
@@ -28,8 +43,9 @@ export interface Product {
   model: string;
   name: string;
   category: CategorySlug;
-  chemistry: Chemistry;
+  chemistry: ProductChemistry;
   voltage: string;
+  /** Pieces in one pack. A placeholder, never shown, while `countUnknown` is set. */
   packSize: number;
   /** Price of one blister pack in TRY (KDV dahil). */
   price: number;
@@ -51,6 +67,45 @@ export interface Product {
    * without price, offer or search indexing. Never set when the catalog fell back to the bundled data.
    */
   comingSoon?: boolean;
+  /**
+   * Multi-card packs (CR and AG models only). Every pack of a model is its own product with its own SKU and store id,
+   * shares the model's slug (one product page, one set of photos) and carries the model slug in `group`.
+   * Special sizes (23A, 27A, 4LR44, LR1) have none of these fields: one option, no selector.
+   */
+  group?: string;
+  /** Cards in this pack: 1 is the single card the model always had, 2–5 are the packs. */
+  cards?: number;
+  /** Pieces on one card (6 for CR, 12 for AG); `packSize` = cards × piecesPerCard. */
+  piecesPerCard?: number;
+  /** Set by getCatalog() on a model's listing face (its 1-card product) when the model comes in several packs. */
+  packInfo?: PackInfo;
+  /** A fixed mixed set (e.g. CR2032 + CR2025 + CR2016): one option, no pack selector. */
+  set?: boolean;
+  /** What a mixed set holds, model by model: the product page lists these instead of one capacity / size / equivalents. */
+  contents?: SetPart[];
+  /**
+   * Nobody has confirmed how many pieces this set holds (it is not on the store yet): no count is shown anywhere and
+   * `packSize` is a placeholder. When the store product is bound (WOO_ID_OVERRIDES) and its title names a count
+   * ("… – 4 Adet"), mergeWooIntoCatalog takes the count from there and clears the flag.
+   */
+  countUnknown?: boolean;
+  /**
+   * The photos are a drawn stand-in (scripts/render-placeholder-images.mjs), not the real pack: the product page says
+   * so under the gallery. Remove the flag once real photos replace the files.
+   */
+  representativeImage?: boolean;
+}
+
+/** What a listing needs to know about all packs of a model (see getCatalog). */
+export interface PackInfo {
+  /** Pack options shown in the selector (1–5 cards), "Yakında" ones included. */
+  options: number;
+  /** Options that exist on the store (in stock or not). 0 = the whole model is "Yakında". */
+  sellable: number;
+  /** At least one option can be bought right now. */
+  inStock: boolean;
+  /** Lowest price among the options that can be bought (else among the sellable ones); undefined when none is sellable. */
+  fromPrice?: number;
 }
 
 export interface CartLine {

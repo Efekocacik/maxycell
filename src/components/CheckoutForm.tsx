@@ -25,6 +25,7 @@ import { MAX_EMAIL, toGsm } from "@/lib/validate";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/checkoutDraft";
 import { parseUnavailable, reasonText } from "@/lib/checkoutNotices";
 import type { Unavailable } from "@/lib/availability";
+import { shortName } from "@/lib/packs";
 
 const icons = { cod: Banknote, cod_card: CreditCard, bacs: Landmark, card: ShieldCheck };
 
@@ -502,7 +503,7 @@ export function CheckoutForm({
                   <Image src={i.product.images.front.replace("-lg", "-sm")} alt="" fill sizes="48px" className="object-contain p-1" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{i.product.model} · {i.product.packSize}&apos;li</span>
+                  <span className="block break-words font-semibold leading-snug">{shortName(i.product)}</span>
                   <span className="block text-xs text-muted">{i.quantity} × {formatPrice(i.product.price)}</span>
                 </span>
                 <span className="font-semibold tabular-nums">{formatPrice(i.product.price * i.quantity)}</span>

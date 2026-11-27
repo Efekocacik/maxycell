@@ -46,7 +46,14 @@ test.describe("search visibility", () => {
     for (const rule of ["Disallow: /api/", "Disallow: /siparis/", "Disallow: /odeme", "Disallow: /sepet", "Sitemap:"]) expect(robots).toContain(rule);
     const sitemap = await (await request.get("/sitemap.xml")).text();
     expect(sitemap).toContain("<lastmod>");
-    expect((sitemap.match(/\/urunler\/[a-z0-9-]+</g) ?? []).length).toBe(18);
+    // Every model and set on sale (25 of 27): CR2016 and the 27A + CR2430 set are "Yakında", so not in the sitemap.
+    expect((sitemap.match(/\/urunler\/[a-z0-9-]+</g) ?? []).length).toBe(25);
+    expect(sitemap).not.toContain("/urunler/cr2016<");
+    expect(sitemap).not.toContain("/urunler/karisik-27a-cr2430<");
+    expect(sitemap).toContain("/urunler/karisik-cr2032-cr2025-cr2016<");
+    // Packs are options of the model page, never URLs of their own.
+    expect(sitemap).not.toContain("kart=");
+    expect((sitemap.match(/\/urunler\/[^<]*</g) ?? []).length).toBe(25);
     expect(sitemap).not.toContain("/sepet");
     expect(sitemap).not.toContain("/odeme");
   });

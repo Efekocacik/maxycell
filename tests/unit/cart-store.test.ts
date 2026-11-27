@@ -56,7 +56,7 @@ describe("cart refresh against the live product feed", () => {
 
   it("takes the list of a 409 answer as it comes", () => {
     useCart.setState({ items: [{ product: by("MXC-CR2032-6"), quantity: 2 }, { product: by("MXC-CR2450-6"), quantity: 1 }] });
-    useCart.getState().applyAvailability([{ sku: "MXC-CR2450-6", name: "CR2450 · 6'li", reason: "out_of_stock" }]);
+    useCart.getState().applyAvailability([{ sku: "MXC-CR2450-6", name: "CR2450 · 6'lı", reason: "out_of_stock" }]);
     expect(useCart.getState().items.map((i) => i.product.sku)).toEqual(["MXC-CR2032-6"]);
   });
 
@@ -72,8 +72,8 @@ describe("cart refresh against the live product feed", () => {
     useCart.setState({
       items: [{ product: by("MXC-CR1616-6"), quantity: 9 }, { product: by("MXC-CR2450-6"), quantity: 1 }],
       unavailable: [
-        { sku: "MXC-CR1616-6", name: "CR1616 · 6'li", reason: "limited", available: 5 },
-        { sku: "MXC-CR2450-6", name: "CR2450 · 6'li", reason: "out_of_stock" },
+        { sku: "MXC-CR1616-6", name: "CR1616 · 6'lı", reason: "limited", available: 5 },
+        { sku: "MXC-CR2450-6", name: "CR2450 · 6'lı", reason: "out_of_stock" },
       ],
     });
     useCart.getState().setQuantity("MXC-CR1616-6", 5);

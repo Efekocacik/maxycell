@@ -13,6 +13,7 @@ import { useHydrated } from "@/lib/useHydrated";
 import { DeliveryNote } from "@/components/DeliveryTruck";
 import { UnavailableNotice } from "@/components/UnavailableNotice";
 import { lineNote } from "@/lib/availability";
+import { productHref, shortName } from "@/lib/packs";
 
 export function CartPage() {
   const { items, setQuantity, remove, clear, unavailable } = useCart();
@@ -57,13 +58,13 @@ export function CartPage() {
                   exit={{ opacity: 0, x: 32, transition: { duration: duration.fast, ease: ease.in } }}
                   className="flex gap-4 p-4 sm:p-5"
                 >
-                  <Link href={`/urunler/${i.product.slug}`} className="relative h-28 w-24 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                  <Link href={productHref(i.product)} className="relative h-28 w-24 shrink-0 overflow-hidden rounded-xl bg-surface-2">
                     <Image src={i.product.images.front.replace("-lg", "-sm")} alt={i.product.name} fill sizes="96px" className="object-contain p-2" />
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <Link href={`/urunler/${i.product.slug}`} className="font-bold hover:text-blue-glow">{i.product.model} · {i.product.packSize}&apos;li</Link>
+                      <div className="min-w-0">
+                        <Link href={productHref(i.product)} className="break-words font-bold hover:text-blue-glow">{shortName(i.product)}</Link>
                         <p className="text-sm text-muted">{i.product.chemistry} {i.product.voltage} · {formatPrice(i.product.price)} / paket</p>
                         {flag.get(i.product.sku) && <p className="mt-1 text-sm font-semibold text-red">{lineNote(flag.get(i.product.sku)!)}</p>}
                       </div>

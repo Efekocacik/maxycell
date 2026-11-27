@@ -7,12 +7,24 @@ import { QuantityStepper } from "./QuantityStepper";
 import { Price } from "./Price";
 import { formatPrice } from "@/lib/format";
 import { DISPATCH_SHORT, FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
+import { PackSelector, WithPack } from "./PackSelector";
 
-export function ProductPurchase({ product }: { product: Product }) {
-  const [qty, setQty] = useState(1);
+/**
+ * Buy box of a model page. `options` are the model's packs ordered by cards (a single entry for the special sizes):
+ * the selected one (`?kart=N`, see WithPack) sets the price, the stock line and what "Sepete Ekle" adds.
+ */
+export function ProductPurchase({ options }: { options: Product[] }) {
+  return <WithPack options={options}>{(selected) => <PurchaseBox options={options} product={selected} />}</WithPack>;
+}
 
-  // The store has no product for this model yet: no price, no quantity, nothing to buy (the figure would be a placeholder).
-  if (product.comingSoon) {
+function PurchaseBox({ options, product }: { options: Product[]; product: Product }) {
+  const [wanted, setQty] = useState(1);
+  // Kept across pack changes (the box is not remounted, so keyboard focus stays in the selector), within the pack's limit.
+  const qty = Math.min(wanted, product.maxQuantity ?? 99);
+  const packs = options.length > 1;
+
+  // The store has no product for this model in any pack yet: no price, no quantity, nothing to buy (the figure would be a placeholder).
+  if (options.every((o) => o.comingSoon)) {
     return (
       <div id="buy-box" className="card p-5 sm:p-6">
         <p className="text-2xl font-bold tracking-tight">Yakında</p>
@@ -25,8 +37,15 @@ export function ProductPurchase({ product }: { product: Product }) {
 
   return (
     <div id="buy-box" className="card p-5 sm:p-6">
-      <Price price={product.price} compareAt={product.compareAtPrice} packSize={product.packSize} size="lg" />
-      <p className="mt-1 text-xs text-muted">KDV dahil · {product.packSize} adet pil / paket</p>
+      {packs && (
+        <div className="mb-5">
+          <p className="mb-2 text-sm font-semibold">Paket seçin <span className="font-normal text-muted">· kart başına {product.piecesPerCard} adet</span></p>
+          <PackSelector options={options} selected={product} />
+        </div>
+      )}
+      {/* A set whose piece count nobody has confirmed shows no count and no per-piece price. */}
+      <Price price={product.price} compareAt={product.compareAtPrice} packSize={product.countUnknown ? undefined : product.packSize} size="lg" />
+      <p className="mt-1 text-xs text-muted">KDV dahil · {packs ? `${product.cards} kart, ${product.packSize} adet pil` : product.countUnknown ? "karışık set" : `${product.packSize} adet pil / paket`}</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <QuantityStepper value={qty} onChange={setQty} max={product.maxQuantity ?? 99} />
         <AddToCartButton product={product} quantity={qty} pulse className="flex-1 min-w-[12rem]" />

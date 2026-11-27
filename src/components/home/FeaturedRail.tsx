@@ -9,9 +9,15 @@ import { familyTint } from "@/lib/family";
 import { formatPrice } from "@/lib/format";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { cn } from "@/lib/utils";
+import { listingPrice, modelInStock, withSuffix } from "@/lib/packs";
 
 function RailCard({ product }: { product: Product }) {
   const tint = familyTint[product.category];
+  // One card per model (its single card); with packs the price is the "from" price and, when only bigger packs are in
+  // stock, the button leads to the model page where the pack is chosen.
+  const buyable = modelInStock(product);
+  const packs = product.packInfo && product.packInfo.sellable > 1;
+  const shown = listingPrice(product);
   return (
     <article data-vt-product data-rail-item className="group flex w-[17.5rem] shrink-0 snap-start flex-col sm:w-[19rem]">
       <Link href={`/urunler/${product.slug}`} draggable={false} className={cn("relative block aspect-[4/5] overflow-hidden rounded-3xl", tint.cls)}>
@@ -19,16 +25,21 @@ function RailCard({ product }: { product: Product }) {
           <Image src={product.images.front.replace("-lg", "-md")} alt={product.name} fill sizes="19rem" draggable={false} className="object-contain drop-shadow-[0_18px_20px_rgba(12,16,24,0.16)] transition-transform duration-500 ease-out group-hover:scale-[1.05]" />
         </div>
         <span className="chip absolute bottom-4 left-4">{product.voltage}</span>
-        {!product.inStock && <span className="chip absolute right-4 top-4 !text-red">Stokta yok</span>}
+        {product.representativeImage && <span className="chip absolute left-4 top-4 !px-2 !py-0.5 !text-[10px]">Temsili görsel</span>}
+        {!buyable && <span className="chip absolute right-4 top-4 !text-red">Stokta yok</span>}
       </Link>
       <div className="mt-4 flex items-start justify-between gap-3">
         <div>
           <Link href={`/urunler/${product.slug}`} draggable={false} className="text-2xl font-semibold tracking-tight">{product.model}</Link>
-          <p className="mt-0.5 text-sm text-muted">{product.chemistry} · {product.packSize}&apos;li</p>
+          <p className="mt-0.5 text-sm text-muted">{product.chemistry} · {packs ? `${withSuffix(product.piecesPerCard ?? product.packSize)} kart · ${product.packInfo!.sellable} seçenek` : product.countUnknown ? "karışık set" : withSuffix(product.packSize)}</p>
         </div>
-        <p className="text-lg font-semibold tabular-nums">{formatPrice(product.price)}</p>
+        <p className="text-lg font-semibold tabular-nums">{formatPrice(shown.price)}{shown.from && <span className="text-sm font-normal text-muted">&apos;den</span>}</p>
       </div>
-      <AddToCartButton product={product} size="sm" className="mt-3 w-full" openDrawer={false} />
+      {buyable && !product.inStock ? (
+        <Link href={`/urunler/${product.slug}`} draggable={false} className="btn btn-primary mt-3 w-full !px-4 !py-2.5 text-sm">Paket seç</Link>
+      ) : (
+        <AddToCartButton product={product} size="sm" className="mt-3 w-full" openDrawer={false} />
+      )}
     </article>
   );
 }
@@ -41,7 +52,7 @@ const GAP = 24; // gap-6
  */
 export function FeaturedRail({ products: featured, total }: { products: Product[]; total: number }) {
   // Models that can be bought come first; sold-out ones follow (their button says "Stokta yok" and is disabled).
-  const products = useMemo(() => [...featured.filter((p) => p.inStock), ...featured.filter((p) => !p.inStock)], [featured]);
+  const products = useMemo(() => [...featured.filter((p) => modelInStock(p)), ...featured.filter((p) => !modelInStock(p))], [featured]);
   const scroller = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(1);
