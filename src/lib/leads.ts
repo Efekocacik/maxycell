@@ -24,7 +24,7 @@ export async function saveLead(kind: string, record: object, webhook: string | u
       const target = path.join(dir, `${kind}.jsonl`);
       const size = await stat(target).then((s) => s.size).catch(() => 0);
       if (size < MAX_FILE_BYTES) await appendFile(target, JSON.stringify(record) + "\n", { mode: 0o600 });
-      else console.error(`[${kind}] lead file is full (${MAX_FILE_BYTES} bytes); entry kept in log only`);
+      else console.error(`[${kind}] lead file is full (${MAX_FILE_BYTES} bytes); entry not stored`);
       file = dir === env.dataDir && size < MAX_FILE_BYTES;
       break;
     } catch {
@@ -41,8 +41,9 @@ export async function saveLead(kind: string, record: object, webhook: string | u
       console.error(`[${kind}] webhook failed`, (err as Error).message);
     }
   }
+  // Never the record itself: personal data in stderr.log would be kept forever and end up in support tickets.
   if (!hooked && !(file && env.dataDirIsCustom) && env.production) {
-    console.warn(`[${kind}] no durable destination (set DEALER_WEBHOOK_URL or DATA_DIR); lead kept in log only:`, JSON.stringify(record));
+    console.warn(`[${kind}] lead ${file ? "stored only in the app folder (.data, lost on the next update)" : "NOT stored anywhere"}; set DATA_DIR or a webhook`);
   }
   return { file, webhook: hooked };
 }

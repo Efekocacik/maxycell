@@ -48,15 +48,17 @@ gönderdiği sahte başlık işe yaramaz). Canlıya aldıktan sonra bir kez bak�
 npm run health -- https://www.maxycell.com.tr      # network.clientIpSource
 ```
 
-- `x-forwarded-for` / `x-real-ip`: tamam.
-- `none`: hosting adresi iletmiyor; site ziyaretçileri tarayıcı parmak iziyle ayırır (çalışır, ama kararlı bir IP kadar sağlam değildir).
+- `x-forwarded-for`: tamam.
+- `none`: hosting adresi `X-Forwarded-For` ile iletmiyor; site ziyaretçileri tarayıcı parmak iziyle ayırır (çalışır, ama kararlı bir IP kadar sağlam değildir).
+  `X-Real-IP` başlığı varsayılan olarak **okunmaz**: hostun vekili onu kendisi yazmıyorsa değeri ziyaretçinin uydurduğu adrestir ve iyzico'ya alıcı
+  adresi diye giderdi. Hosting desteği "X-Real-IP'yi biz yazıyoruz, istemcininkini siliyoruz" derse ayar dosyasına `TRUST_X_REAL_IP=1` ekleyin.
 - Önünüzde iki vekil varsa (örn. Cloudflare + sunucu) `TRUSTED_PROXY_HOPS=2` yazın.
 
 ## Sizin yapacaklarınız
 
 | Ne zaman | Ne |
 | --- | --- |
-| Hosting kurulumunda | `.env.production.local` izni **600**; Node.js ekranında yalnızca site kullanıcısı erişsin |
+| Hosting kurulumunda | Ana klasördeki `maxycell-ayarlar.env` izni **600**; Node.js ekranında yalnızca site kullanıcısı erişsin |
 | Her güncellemede | `git pull` + `npm audit --omit=dev` (üretim bağımlılıkları) ve `npm run package:cpanel` ile yeniden paketleyin |
 | Ayda bir | WooCommerce'te şüpheli/sahte siparişleri kontrol edin; mağaza ve WordPress eklentilerini güncel tutun (saldırıların çoğu eski eklentilerden gelir) |
 | Parola/anahtar sızdığından şüphelenirseniz | `ORDER_COOKIE_SECRET`, `HEALTH_TOKEN` ve varsa `RECONCILE_TOKEN` değerlerini yenileyin (`openssl rand -hex 32` / `-hex 24`). Eski sipariş onay çerezleri geçersiz olur; müşteriler siparişlerini mağaza e-postasından izler. `RECONCILE_TOKEN` (ya da `HEALTH_TOKEN`) değişince **cPanel Cron Jobs komutundaki parolayı da** güncelleyin, yoksa uzlaştırma görevi `401` alır. WooCommerce REST anahtarı kullanıyorsanız onu da yenileyin. iyzico anahtarı sızdıysa iyzico panelinden yenileyin |
@@ -68,7 +70,14 @@ npm run health -- https://www.maxycell.com.tr      # network.clientIpSource
 ## Bilinen ve kabul edilen noktalar
 
 - **CSP `'unsafe-inline'`:** Next.js sayfa etkileşimi için satır içi betik kullanır. Nonce'lu CSP tüm sayfaları dinamik yapıp hızı düşürür; bunun yerine tüm veri girişi yukarıdaki doğrulama ve çıkış temizliğiyle korunur.
-- **Üretim bağımlılığı uyarıları (npm audit):** `iyzipay` paketinin altındaki `uuid`/`qs` için "orta" uyarı var. SDK pakette eksiksiz bulunur ama yalnızca sitede iyzico anahtarları tanımlıysa çalıştırılır ve bu açıklar bizim girdilerimizle tetiklenemez.
+- **Bağımlılık açıkları (npm audit):** 27 Kasım 2026 itibarıyla 0 açık. Next.js 16.4.6'ya yükseltildi (16.4.1'deki yedi "orta" açık: görsel
+  optimizasyonunda SVG engelinin aşılması, kendi sunucusunda çalışan uygulamalarda istemciler arası yanıt karışması, Edge'de HttpOnly çerez sızıntısı,
+  `use cache` önbellek sızıntıları). iyzico SDK'sının altındaki `qs` ve `uuid`, `package.json` içindeki `overrides` ile yamalı sürümlere sabitlendi;
+  paketleme betiği de aynı sabitlemeyi uygular.
+- **Mağaza yönlendirmeli kartta tutar:** kendi iyzico anahtarlarınız yokken kart tutarını mağazanın sepeti belirler ve değiştirilebilir. Göndermeden
+  önce iyzico panelinde tutarı kontrol edin; kalıcı çözüm kendi anahtarlarınızdır ([magaza-kart.md](magaza-kart.md)).
+- **İstek gövdesi sınırı:** API'ler gövdeyi bayt sayarak okur (`readJson`/`readForm`), `Content-Length` göndermeyen parçalı istekler de sınırı aşınca 413 alır.
+- **Kişisel veri günlüğe yazılmaz:** bayilik ve Privé kayıtları hiçbir koşulda `stderr.log`'a yazılmaz; yalnızca kaydın nereye gidemediği yazılır.
 - **iyzico yanıt imzası doğrulanmıyor:** sonuç, müşterinin tarayıcısından değil iyzico'ya sunucudan sorularak alınır; yanıttaki imza alanı (`X-IYZ-SIGNATURE-V3`) ise biçimi sandbox'ta kanıtlanana ve iyzico hesabınızda açılana kadar kontrol edilmez. Webhook de bu yüzden yoktur, yerine uzlaştırma görevi çalışır ([kart-odeme.md](kart-odeme.md) bölüm 9). Yüksek uyarıların tamamı geliştirme araçlarındadır (eslint), canlıya girmez.
 - **Hız sınırı bellektedir:** uygulama yeniden başlayınca sıfırlanır; tek süreç için yeterlidir. Çok sunuculu kurulumda ortak bir Redis gerekir.
 - **Gerçek saldırı koruması sunucu/ağ katmanındadır:** DDoS ve işletim sistemi (kernel) saldırılarına karşı koruma Veridyen'in altyapısındadır; sitenin yapabileceği, saldırıyı yavaşlatmak ve zararı sınırlamaktır. Sunucu (Docker/VPS) alırsanız: `unattended-upgrades` açın, SSH'ta parola girişini kapatıp anahtar kullanın, yalnızca 22/80/443 portlarını açın (`docs/sunucu-docker.md`).

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveLines } from "@/lib/resolveLines";
 import { quoteOrder } from "@/lib/orders";
 import type { CheckoutPayload, Quote } from "@/lib/types";
-import { globalLimited, guardRequest } from "@/lib/security";
+import { bodyErrorResponse, globalLimited, guardRequest, readJson } from "@/lib/security";
 import { PAYMENT_IDS, mergeLines } from "@/lib/validate";
 import { plain } from "@/lib/text";
 import { provinceCode } from "@/data/provinces";
@@ -16,9 +16,9 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   let body: { lines?: { sku?: string; quantity?: number }[]; payment?: string; city?: string; district?: string; postcode?: string };
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+    body = (await readJson(req, 8_000)) as typeof body;
+  } catch (err) {
+    return bodyErrorResponse(err);
   }
   const wanted = mergeLines(body.lines);
   if (!wanted.length) return NextResponse.json({ error: "Sepet boş" }, { status: 422 });

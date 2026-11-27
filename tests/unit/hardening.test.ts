@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clientIp, globalLimited, rateLimited } from "@/lib/security";
+import { BodyError, clientIp, globalLimited, rateLimited, readForm, readJson } from "@/lib/security";
+import { env } from "@/lib/env";
 import { plain, plainMultiline, sheetSafe, sheetSafeRecord } from "@/lib/text";
 import { mergeLines, safeOrderId, toGsm, validateCheckout } from "@/lib/validate";
 import { validateDealer, DEALER_BUSINESS, DEALER_VOLUME } from "@/lib/dealer";
@@ -25,7 +26,29 @@ describe("client address behind a proxy", () => {
     expect(a.startsWith("ua:")).toBe(true);
     expect(a).not.toBe(b);
     expect(clientIp(req({ "user-agent": "Mozilla A" }))).toBe(a);
-    expect(clientIp(req({ "x-real-ip": "198.51.100.7" }))).toBe("198.51.100.7");
+    // X-Real-IP is whatever the client wrote unless our own proxy sets it: ignored unless TRUST_X_REAL_IP=1.
+    expect(clientIp(req({ "x-real-ip": "198.51.100.7" })).startsWith("ua:")).toBe(true);
+    const mutable = env as { trustXRealIp: boolean };
+    mutable.trustXRealIp = true;
+    try {
+      expect(clientIp(req({ "x-real-ip": "198.51.100.7" }))).toBe("198.51.100.7");
+    } finally {
+      mutable.trustXRealIp = false;
+    }
+  });
+  it("a crowd of new visitors cannot evict the shop-wide fuse", () => {
+    expect(globalLimited("fuse-test", 2, 60_000)).toBe(false);
+    expect(globalLimited("fuse-test", 2, 60_000)).toBe(false);
+    for (let i = 0; i < 6000; i++) rateLimited(`visitor-${i}`, 5, 60_000);
+    expect(globalLimited("fuse-test", 2, 60_000)).toBe(true);
+  });
+  it("keeps an active visitor's counter when idle ones are evicted", () => {
+    for (let i = 0; i < 3; i++) rateLimited("busy", 3, 60_000);
+    for (let i = 0; i < 6000; i++) {
+      rateLimited(`idle-${i}`, 5, 60_000);
+      if (i % 1000 === 0) rateLimited("busy", 3, 60_000);
+    }
+    expect(rateLimited("busy", 3, 60_000)).toBe(true);
   });
   it("a flood does not keep growing the bucket", () => {
     for (let i = 0; i < 500; i++) rateLimited("flood", 3, 60_000);
@@ -138,5 +161,28 @@ describe("secret strength", () => {
     expect(keys({ ORDER_COOKIE_SECRET: "a".repeat(40) })).toContain("ORDER_COOKIE_SECRET");
     expect(keys({ ORDER_COOKIE_SECRET: strong, HEALTH_TOKEN: strong })).toContain("HEALTH_TOKEN");
     expect(keys({ ORDER_COOKIE_SECRET: strong, HEALTH_TOKEN: "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071" })).toEqual([]);
+  });
+});
+
+describe("request bodies", () => {
+  const streamed = (text: string, type = "application/json") =>
+    new Request("http://localhost/api/x", {
+      method: "POST",
+      headers: { "content-type": type },
+      body: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(text)); c.close(); } }),
+      duplex: "half",
+    } as RequestInit);
+  it("reads JSON within the cap", async () => {
+    expect(await readJson(streamed('{"a":1}'), 100)).toEqual({ a: 1 });
+  });
+  it("refuses a body over the cap even without Content-Length (chunked)", async () => {
+    await expect(readJson(streamed("x".repeat(5000)), 100)).rejects.toMatchObject({ status: 413 });
+  });
+  it("answers 400 for a body that isn't a JSON object", async () => {
+    await expect(readJson(streamed("not json"), 100)).rejects.toBeInstanceOf(BodyError);
+    await expect(readJson(streamed("null"), 100)).rejects.toMatchObject({ status: 400 });
+  });
+  it("reads a payment provider's form post", async () => {
+    expect((await readForm(streamed("token=abc123&x=1", "application/x-www-form-urlencoded"), 1000)).get("token")).toBe("abc123");
   });
 });

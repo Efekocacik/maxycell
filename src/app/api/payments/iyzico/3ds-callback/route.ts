@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cardMode, completeThreeDS } from "@/lib/iyzico";
 import { settleThreeDS, settlementRedirect } from "@/lib/settle";
 import { returnOrigin } from "@/lib/site";
-import { guardRequest } from "@/lib/security";
+import { guardRequest, readForm } from "@/lib/security";
 import { safeOrderId } from "@/lib/validate";
 
 /**
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
 
   let form: FormData;
   try {
-    form = await req.formData();
+    form = await readForm(req, 20_000);
   } catch {
     return NextResponse.redirect(`${origin}/odeme?hata=odeme`, 303);
   }

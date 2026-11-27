@@ -67,6 +67,8 @@ export const env = {
 
   /** Proxies in front of the app that append to X-Forwarded-For (Caddy / Apache / Nginx = 1; Cloudflare + one more = 2). */
   trustedProxyHops: Math.min(5, Math.max(1, Math.floor(Number(read("TRUSTED_PROXY_HOPS")) || 1))),
+  /** Read the visitor address from X-Real-IP (only when the host's own proxy sets it; see docs/guvenlik.md). */
+  trustXRealIp: read("TRUST_X_REAL_IP") === "1",
   /** Fuse for the whole shop: orders accepted per hour across all visitors. */
   orderHourlyCap: Math.max(10, Math.floor(Number(read("ORDER_HOURLY_CAP")) || 200)),
 

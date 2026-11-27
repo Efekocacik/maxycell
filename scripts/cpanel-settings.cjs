@@ -12,7 +12,7 @@ const path = require("node:path");
 
 const NAMES = ["maxycell-ayarlar.env", "maxycell-ayarlar.env.txt", "maxycell-ayarlar.txt"];
 // Set by the host; a settings file must never change how the process is wired.
-const RESERVED = new Set(["NODE_ENV", "PORT", "HOSTNAME", "PATH", "HOME", "USER", "PWD"]);
+const RESERVED = new Set(["NODE_ENV", "PORT", "HOSTNAME", "PATH", "HOME", "USER", "PWD", "NODE_OPTIONS", "NODE_PATH", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_EXTRA_CA_CERTS", "LD_PRELOAD", "LD_LIBRARY_PATH"]);
 
 function parseSettings(text) {
   const vars = {};
@@ -23,6 +23,8 @@ function parseSettings(text) {
     if (!m) continue;
     let v = m[2].trim();
     if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1);
+    // Unquoted values may carry a trailing "  # note", as in dotenv; a # without a space before it is part of the value.
+    else v = v.replace(/\s+#.*$/, "");
     vars[m[1]] = v;
   }
   return vars;
@@ -44,10 +46,16 @@ function loadSettings(appRoot, { env = process.env, home = os.homedir(), log = c
     let text;
     try {
       text = fs.readFileSync(c.file, "utf8");
-    } catch {
+    } catch (err) {
+      // Missing is normal; anything else (no permission…) must be visible, or the site starts without its settings silently.
+      if (err.code !== "ENOENT") log.error(`[maxycell] ayar dosyası okunamadı: ${c.file} (${err.code})`);
       continue;
     }
     const vars = parseSettings(text);
+    if (!Object.keys(vars).length) {
+      log.error(`[maxycell] ayar dosyası boş ya da okunamayan biçimde: ${c.file}; sonraki konuma bakılıyor`);
+      continue;
+    }
     let applied = 0;
     for (const [k, v] of Object.entries(vars)) {
       if (RESERVED.has(k) || (env[k] !== undefined && env[k] !== "")) continue;

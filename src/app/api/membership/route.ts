@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { clientIp, guardRequest, isBot } from "@/lib/security";
+import { bodyErrorResponse, clientIp, guardRequest, isBot, readJson } from "@/lib/security";
 import { saveLead } from "@/lib/leads";
 import { plain } from "@/lib/text";
 import { env } from "@/lib/env";
@@ -15,9 +15,9 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   let body: { name?: unknown; email?: unknown; website?: unknown; consent?: unknown };
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+    body = (await readJson(req, 4_000)) as typeof body;
+  } catch (err) {
+    return bodyErrorResponse(err);
   }
   if (isBot(body)) return NextResponse.json({ ok: true }); // quietly swallow
   const email = plain(body.email, 120).toLowerCase();

@@ -5,7 +5,7 @@ import { placeOrder } from "@/lib/orders";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
 import { orderMode } from "@/lib/orders";
-import { guardRequest, isBot, resolveClient } from "@/lib/security";
+import { bodyErrorResponse, guardRequest, isBot, readJson, resolveClient } from "@/lib/security";
 import { orderAbuse } from "@/lib/orderGuard";
 import { env } from "@/lib/env";
 
@@ -19,9 +19,9 @@ export async function POST(req: Request) {
   }
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+    body = await readJson(req, 24_000);
+  } catch (err) {
+    return bodyErrorResponse(err);
   }
   if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);

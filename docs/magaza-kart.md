@@ -14,6 +14,19 @@ Kapıda ödeme ve havale doğrudan bu sitede tamamlanır. Anahtarlar girilince s
 2. **Eklenti tutarı sipariş satırlarından değil, ürünün mağazadaki güncel fiyatından hesaplar** (ürün fiyatı × adet + kargo). Bu yüzden fiyat farkı
    (örn. +10 TL) **siteye değil mağazadaki ürün fiyatına** eklenmelidir. Siteye ayrı bir fark koyarsak ekranda 65 TL görünür, kart sayfası 55 TL ister.
 
+## Kartlı siparişi göndermeden önce tutarı kontrol edin (önemli)
+
+Bu modda kart sayfasındaki tutarı mağazanın sepeti belirler, siparişin kendisi değil. Ödeme adresindeki `quantity` değeri ya da mağazadaki sepet
+müşteri tarafından değiştirilebilir. Kötü niyetli biri 10 adetlik siparişi 1 adet fiyatına ödeyebilir ve mağaza siparişi yine "Hazırlanıyor"
+yapar. Site bu modda iyzico'nun çektiği tutarı göremez, bu yüzden kontrolü siz yaparsınız:
+
+- **Her kartlı siparişte, kargoya vermeden önce** iyzico panelinde (merchant.iyzipay.com → İşlemler) o siparişin ödemesini bulun.
+  **Ödenen tutar = WooCommerce'teki sipariş toplamı** olmalı. Düşükse göndermeyin, müşteriyi arayın ya da iade edip iptal edin.
+- Aşağıdaki "Çok ürünlü kart" kodunu kurmak (`STORE_CART_RESTORE=1`) ödeme sayfası her açıldığında sepeti siparişten yeniden kurduğu için
+  bu açığı daraltır ama tamamen kapatmaz.
+- **Kalıcı çözüm:** kendi iyzico anahtarlarınız ve mağazanın REST anahtarları ([kart-odeme.md](kart-odeme.md)). O modda ödeme iyzico'nun
+  sayfasında siparişin tutarıyla açılır, site dönüşte iyzico'dan tutarı, para birimini ve sepeti doğrular. Eksik ödenen sipariş asla "ödendi" olmaz.
+
 ## Fiyatlara +10 TL ekleme (mağazada, bir kez)
 
 1. WordPress paneli → **Ürünler**. Arama kutusuna `Maxycell` yazın, ürünler listelensin.

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveLines } from "@/lib/resolveLines";
 import { placeOrder, markOrderPaid, markOrderCancelled, priceOrder, orderMode } from "@/lib/orders";
 import { attachOrderCookie } from "@/lib/orderCookie";
-import { guardRequest, isBot, resolveClient } from "@/lib/security";
+import { bodyErrorResponse, guardRequest, isBot, readJson, resolveClient } from "@/lib/security";
 import { orderAbuse } from "@/lib/orderGuard";
 import { validateCheckout } from "@/lib/validate";
 import { cardMode, initializeThreeDS, PAYMENT_START_ERROR, validBuyerIp } from "@/lib/iyzico";
@@ -28,9 +28,9 @@ export async function POST(req: Request) {
 
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+    body = await readJson(req, 24_000);
+  } catch (err) {
+    return bodyErrorResponse(err);
   }
   if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);

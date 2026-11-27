@@ -31,7 +31,9 @@ export function installIyzipayTree(nodeModules) {
   const version = lockedIyzipayVersion();
   const tmp = mkdtempSync(join(os.tmpdir(), "mxc-iyzipay-"));
   try {
-    writeFileSync(join(tmp, "package.json"), JSON.stringify({ name: "iyzipay-bundle", private: true, dependencies: { iyzipay: version } }));
+    // The repo's overrides (patched qs/uuid under postman-request) must apply here too, or the package would ship the old ones.
+    const { overrides } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    writeFileSync(join(tmp, "package.json"), JSON.stringify({ name: "iyzipay-bundle", private: true, dependencies: { iyzipay: version }, ...(overrides ? { overrides } : {}) }));
     // The repo lock keeps transitive versions identical to the ones we developed against.
     cpSync(join(root, "package-lock.json"), join(tmp, "package-lock.json"));
     // iyzipay is pure JS, so installing on macOS/Windows gives the same files the Linux host needs.

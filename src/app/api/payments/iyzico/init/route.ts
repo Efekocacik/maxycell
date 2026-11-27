@@ -4,7 +4,7 @@ import { markOrderCancelled, markOrderFailed, orderMode, placeOrder, priceOrder,
 import { initializeCheckoutForm, iyzicoConfigured, PAYMENT_START_ERROR, validBuyerIp } from "@/lib/iyzico";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
-import { guardRequest, isBot, resolveClient } from "@/lib/security";
+import { bodyErrorResponse, guardRequest, isBot, readJson, resolveClient } from "@/lib/security";
 import { basketKey, orderAbuse, rememberPendingOrder, reusablePendingOrder } from "@/lib/orderGuard";
 import { returnOrigin } from "@/lib/site";
 
@@ -20,9 +20,9 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+    body = await readJson(req, 24_000);
+  } catch (err) {
+    return bodyErrorResponse(err);
   }
   if (isBot(body)) return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   const v = validateCheckout(body);

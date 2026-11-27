@@ -67,6 +67,19 @@ describe("cPanel settings loader (app.js)", () => {
     expect(env.WOO_URL).toBeUndefined();
   });
 
+  it("skips an empty file instead of letting it hide the real one", () => {
+    const { home, app } = layout();
+    writeFileSync(path.join(home, "maxycell-ayarlar.env"), "# boş\n");
+    writeFileSync(path.join(app, ".env.production.local"), "WOO_URL=https://shop.example\n");
+    const env: Record<string, string> = {};
+    expect(loadSettings(app, { env, home, log: quiet }).source).toBe("app");
+    expect(env.WOO_URL).toBe("https://shop.example");
+  });
+
+  it("drops a trailing comment but keeps a # that belongs to the value", () => {
+    expect(parseSettings("WOO_URL=https://shop.example  # mağaza\nTOKEN=ab#cd\n")).toEqual({ WOO_URL: "https://shop.example", TOKEN: "ab#cd" });
+  });
+
   it("parses what editors and Windows produce: BOM, CRLF, quotes, comments, export", () => {
     const vars = parseSettings('﻿WOO_URL="https://shop.example"\r\n# yorum\r\nexport COMPANY_ADDRESS=\'Bir Sok. No:1\'\r\nEMPTY=\r\n');
     expect(vars).toEqual({ WOO_URL: "https://shop.example", COMPANY_ADDRESS: "Bir Sok. No:1", EMPTY: "" });

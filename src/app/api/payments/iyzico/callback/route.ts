@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { settleFromToken, settlementRedirect } from "@/lib/settle";
 import { returnOrigin } from "@/lib/site";
-import { guardRequest } from "@/lib/security";
+import { guardRequest, readForm } from "@/lib/security";
 
 /** iyzico redirects the customer here with a form POST containing `token`. */
 export async function POST(req: Request) {
@@ -12,9 +12,9 @@ export async function POST(req: Request) {
 
   let token = "";
   try {
-    token = String((await req.formData()).get("token") ?? "");
+    token = String((await readForm(req, 20_000)).get("token") ?? "");
   } catch {
-    // A body that isn't a form (probes, broken clients) is just "no token".
+    // A body that isn't a form or is oversized (probes, broken clients) is just "no token".
   }
   if (!token || token.length > 200) return NextResponse.redirect(`${origin}/odeme?hata=token`, 303);
 

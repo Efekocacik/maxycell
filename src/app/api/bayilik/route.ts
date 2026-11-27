@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { guardRequest, isBot } from "@/lib/security";
+import { bodyErrorResponse, guardRequest, isBot, readJson } from "@/lib/security";
 import { validateDealer } from "@/lib/dealer";
 import { saveLead } from "@/lib/leads";
 import { env } from "@/lib/env";
@@ -10,9 +10,9 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
+    body = await readJson(req, 8_000);
+  } catch (err) {
+    return bodyErrorResponse(err);
   }
   if (isBot(body)) return NextResponse.json({ ok: true }); // quietly swallow
   const v = validateDealer(body);
