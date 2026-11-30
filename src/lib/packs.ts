@@ -4,10 +4,13 @@
  */
 import type { Product } from "./types";
 
-/** Every CR and AG model is offered in 1–5 cards. */
+/** Every model (CR, AG and the special sizes 23A, 27A, LR1, 4LR44) is offered in 1–5 cards; the mixed sets are not. */
 export const PACK_CARDS = [1, 2, 3, 4, 5] as const;
 
-/** Bundled prices per card count (KDV dahil), the store's own ladder on 27 Kasım 2026. Live prices override them. */
+/**
+ * Bundled prices per card count (KDV dahil) of the CR and AG models, the store's own ladder on 27 Kasım 2026. The
+ * special sizes have their own seed prices (PACK_SEED_PRICES in data/products.ts). Live prices override them all.
+ */
 export const PACK_PRICE_LADDER: Record<number, number> = { 1: 90, 2: 140, 3: 190, 4: 240, 5: 290 };
 
 type Named = Pick<Product, "model" | "packSize"> & Partial<Pick<Product, "cards" | "countUnknown">>;
@@ -37,7 +40,7 @@ export function countSuffix(n: number): string {
 export const withSuffix = (n: number) => `${n}'${countSuffix(n)}`;
 
 /**
- * "3 kart (18 adet)" for a pack, "6'lı" for a single card, a special size or a set, "karışık set" for a set whose
+ * "3 kart (18 adet)" for a pack, "6'lı" for a single card or a set, "karışık set" for a set whose
  * piece count nobody has confirmed (`countUnknown`: its `packSize` is a placeholder and is never shown).
  */
 export const packLabel = (p: Named) =>
@@ -60,7 +63,7 @@ export function cardRange(cards: number[]): string {
 
 /**
  * The model page with this very pack preselected. Pack models always carry `?kart=N`, `?kart=1` included: without it
- * the page opens on its default option, which is a bigger pack when the single card is out of stock. The special sizes
+ * the page opens on its default option, which is a bigger pack when the single card is out of stock. The mixed sets
  * (one option) keep the bare URL.
  */
 export const productHref = (p: Pick<Product, "slug"> & Partial<Pick<Product, "cards" | "group">>) =>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSellableCatalog } from "@/lib/catalog";
 import { guardRequest } from "@/lib/security";
+import { STORE_REVALIDATE_SECONDS } from "@/lib/woocommerce";
 
 /**
  * Public price and stock feed. Only what the shop window already shows: no internal ids, no backend details,
@@ -17,6 +18,7 @@ export async function GET(req: Request) {
       models: new Set(products.map((p) => p.slug)).size,
       products: products.map((p) => ({ sku: p.sku, slug: p.slug, name: p.name, cards: p.cards ?? 1, price: p.price, inStock: p.inStock, maxQuantity: p.maxQuantity ?? null, comingSoon: p.comingSoon ?? false })),
     },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900" } },
+    // Fresh for as long as a store read is reused (STORE_REVALIDATE_SECONDS in lib/woocommerce.ts): a price change shows within a minute.
+    { headers: { "Cache-Control": `public, s-maxage=${STORE_REVALIDATE_SECONDS}, stale-while-revalidate=300` } },
   );
 }

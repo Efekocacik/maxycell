@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   description: `Maxycell bayilik başvurusu: saatçi, anahtarcı, elektronik ve market işletmeleri için toptan fiyat teklifi ve koli bazlı sipariş; ${DISPATCH_SHORT}.`,
 };
 
-// The model figure counts what the store sells ("Yakında" models left out): rebuilt with the catalogue every 5 minutes.
-export const revalidate = 300;
+// The model figure counts what the store sells ("Yakında" models left out): rebuilt with the catalogue every minute.
+export const revalidate = 60; // = STORE_REVALIDATE_SECONDS (must be a literal)
 
 const benefitsFor = (models: number) => [
   { icon: Percent, title: "Toptan fiyat teklifi", text: "Aylık alım miktarınıza göre size özel fiyat teklifi hazırlıyoruz." },

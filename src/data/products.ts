@@ -9,8 +9,9 @@ const img = (slug: string) => ({
 
 /**
  * Fiyatlar (KDV dahil, paket başına) 27 Kasım 2026'da teknokalite.com'daki Maxycell listesinden alındı (tek kart 90 TL,
- * 4LR44 140 TL). Mağaza okunabildiği sürece canlı fiyat bunları ezer; bunlar yalnızca mağaza hiç cevap vermemişken
- * görünür. Mağazada ürünü olmayan model "Yakında" gösterilir (fiyat, teklif ve arama indeksi olmadan, bkz. lib/catalog.ts).
+ * 4LR44 140 TL; özel boyların çoklu kart paketleri 30 Kasım 2026, bkz. PACK_SEED_PRICES). Mağaza okunabildiği sürece
+ * canlı fiyat bunları ezer; bunlar yalnızca mağaza hiç cevap vermemişken görünür. Mağazada ürünü olmayan model "Yakında"
+ * gösterilir (fiyat, teklif ve arama indeksi olmadan, bkz. lib/catalog.ts).
  */
 const TEMP_LITHIUM = "-30°C … +60°C";
 const TEMP_ALKALINE = "-10°C … +50°C";
@@ -95,14 +96,23 @@ const alkalineButton = (
 });
 
 /**
- * Elle bağlama: yerel SKU -> mağaza ürün kimliği. Bir kimlik adla eşleştirmeden önce devreye girer, başlık ne derse desin.
- * Tek kartlar (MXC-<model>-6 / -12) başlıktan bağlanır (lib/woocommerce.ts matchRemote); mağaza başlığı düzenlenir ve
- * bağlantı koparsa kimliği buraya yazmak yeter.
+ * Elle bağlama: yerel SKU -> mağaza ürün kimliği. Bir kimlik her şeyden önce devreye girer, mağaza SKU'su ya da başlık
+ * ne derse desin.
  *
- * Çoklu kart paketleri (2–5 kart) YALNIZCA buradan bağlanır: "36'lı (3 Kart)" gibi başlıklar paket boyunu güvenilir
- * söylemez, yanlış pakete bağlanmak yanlış ürünü satmak demektir. Burada kimliği olmayan paket seçicide "Yakında"
- * görünür. Yeni bir paket mağazaya eklenince kimliğini buraya yazın. Bir kimlik iki SKU'ya yazılamaz (testte ve
- * bağlarken denetlenir: ikinci SKU bağlanmaz, /api/health raporunda görünür).
+ * Bağlama sırası (lib/woocommerce.ts bindCatalog / matchRemote):
+ *  1. buradaki kimlik;
+ *  2. mağaza SKU'su: KD-MAXY-<MODEL>-<ADET> (ör. KD-MAXY-CR2450-12, KD-MAXY-23A-10) kendiliğinden MXC-<MODEL>-<ADET>
+ *     ürününe bağlanır. Sentos panelinden bu SKU düzeniyle açılan yeni paket için buraya HİÇBİR ŞEY yazmak gerekmez;
+ *  3. tek kartlar (MXC-<model>-6 / -12 / -5) başlıktan bağlanır; mağaza başlığı düzenlenir ve bağlantı koparsa kimliği
+ *     buraya yazmak yeter.
+ *
+ * Çoklu kart paketleri (2–5 kart) başlıktan ASLA bağlanmaz: yalnızca buradaki kimlikle ya da KD-MAXY SKU'suyla. Mağaza
+ * başlığı SKU'dan farklı bir adet söylüyorsa (ör. SKU …-12, başlık "18'li") ürün bağlanmaz ve /api/health raporunda
+ * `storeSkuIssues` altında görünür. İkisi de olmayan paket seçicide "Yakında" görünür. Bir kimlik iki SKU'ya yazılamaz
+ * (testte ve bağlarken denetlenir: ikinci SKU bağlanmaz, /api/health raporunda görünür).
+ *
+ * Mağaza bağlı değilken (yerel geliştirme, testler) yalnızca burada kimliği olan paketler satışta görünür; KD-MAXY
+ * SKU'suyla bağlanan paketler mağaza cevap verince açılır.
  *
  * Kimlikler teknokalite.com Store API'sinden 27 Kasım 2026'da okundu (başlık, fiyat ve parça sayısı doğrulandı).
  */
@@ -122,23 +132,36 @@ export const WOO_ID_OVERRIDES: Record<string, number> = {
   "MXC-AG6-24": 10552, "MXC-AG6-36": 10554,
 
   // 27 Kasım 2026 listesinde (maxycell-eksik-piller PDF) eklenen modeller
-  "MXC-CR927-6": 8329, "MXC-CR1225-6": 8970,
+  "MXC-CR927-6": 8329,
   "MXC-AG5-12": 9187, "MXC-AG5-24": 10548, "MXC-AG5-36": 10550,
   "MXC-AG4-12": 8949, "MXC-AG4-36": 10542, "MXC-AG4-48": 10544, "MXC-AG4-60": 10546, // tek kart başlığı "Maxycell 377 AG4 …"
   "MXC-AG3-12": 8956, "MXC-AG3-24": 8419, "MXC-AG3-36": 10536, "MXC-AG3-48": 10538, "MXC-AG3-60": 10540,
   "MXC-AG1-12": 9150, "MXC-AG1-36": 10532,
   "MXC-SET-CR2032-CR2025-CR2016-6": 9386, // "Maxycell CR2032 CR2025 CR2016 Karışık … – 6 Adet": karışık başlıklar adla bağlanmaz
-  // CR2016 tek kart ve 27A + CR2430 seti mağazada yok: "Yakında" görünürler, mağazaya eklenince kimliklerini buraya yazın.
+  // CR2016 ve CR1225 tek kartları ile 27A + CR2430 seti mağazada yok: "Yakında" görünürler. CR1225'in eski ürünü (8970)
+  // 30 Kasım 2026'da mağazadan kalkmıştı; yeniden eklenince başlığından ("Maxycell CR1225 … – 6 Adet") ya da
+  // KD-MAXY-CR1225-6 SKU'suyla kendiliğinden bağlanır, başlık tutmazsa yeni kimliğini buraya yazın.
 };
 
 /**
- * Mağazada ürünü olmadığı bilinen tek seçenekler (tek kart ya da set; 27 Kasım 2026). Yalnızca mağaza bağlı değilken
+ * Mağazada ürünü olmadığı bilinen tek seçenekler (tek kart ya da set; 30 Kasım 2026). Yalnızca mağaza bağlı değilken
  * (yerel geliştirme, testler, mağaza hiç cevap vermemişken) kullanılır: paketlenmiş katalog bunları da "Yakında" gösterir,
  * tıpkı kimliği olmayan paketler gibi. Mağaza cevap verdiğinde bu liste okunmaz: ürünü olmayan her şey zaten "Yakında"
- * olur, mağazaya eklenen ürün başlığından ya da WOO_ID_OVERRIDES kimliğinden bağlanıp satışa açılır. Ürün mağazaya
- * eklenince buradan silin. Kimliği WOO_ID_OVERRIDES'ta olan bir SKU burada olamaz (testte denetlenir).
+ * olur, mağazaya eklenen ürün başlığından, KD-MAXY SKU'sundan ya da WOO_ID_OVERRIDES kimliğinden bağlanıp satışa açılır.
+ * Ürün mağazaya eklenince buradan silin. Kimliği WOO_ID_OVERRIDES'ta olan bir SKU burada olamaz (testte denetlenir).
  */
-export const NOT_ON_STORE: ReadonlySet<string> = new Set(["MXC-CR2016-6", "MXC-SET-27A-CR2430"]);
+export const NOT_ON_STORE: ReadonlySet<string> = new Set(["MXC-CR2016-6", "MXC-CR1225-6", "MXC-SET-27A-CR2430"]);
+
+/**
+ * Özel boyların (kartta 5 adet) 2–5 kartlık paket fiyatları (KDV dahil), teknokalite.com'da 30 Kasım 2026'da okundu.
+ * CR ve AG paketleri PACK_PRICE_LADDER'ı kullanır. Paket mağazaya bağlandığında canlı fiyat bunları ezer.
+ */
+export const PACK_SEED_PRICES: Record<string, Record<number, number>> = {
+  "23A": { 2: 175, 3: 265, 4: 355, 5: 445 },
+  "27A": { 2: 180, 3: 270, 4: 360, 5: 450 },
+  LR1: { 2: 190, 3: 280, 4: 370, 5: 460 },
+  "4LR44": { 2: 220, 3: 310, 4: 400, 5: 490 },
+};
 
 /** Modeller whose photos are a drawn stand-in until the real Front/Back shots arrive (docs/gorseller.md). */
 const REPRESENTATIVE = { representativeImage: true } as const;
@@ -373,8 +396,8 @@ const seeds: Seed[] = [
   },
 ];
 
-/** CR and AG models come in 1–5 cards; the special sizes keep their single option. */
-const hasPacks = (s: Seed) => !s.set && (s.category === "lityum-dugme" || s.category === "alkalin-dugme");
+/** Every model comes in 1–5 cards (CR 6, AG 12, the special sizes 5 pieces a card); a mixed set keeps its single option. */
+const hasPacks = (s: Seed) => !s.set;
 
 /** Every model, each as its single card (1 kart): the face of the model in every listing. */
 export const products: Product[] = seeds.map((s) => {
@@ -391,8 +414,8 @@ export const products: Product[] = seeds.map((s) => {
 });
 
 /**
- * 2–5 card packs of every CR and AG model: own SKU (MXC-<model>-<pieces>), own store id (WOO_ID_OVERRIDES), the
- * model's slug, photos and texts. Not listed on their own: the model page offers them in its pack selector.
+ * 2–5 card packs of every model: own SKU (MXC-<model>-<pieces>), own store product (the store's KD-MAXY-<model>-<pieces>
+ * SKU or a hand-set id in WOO_ID_OVERRIDES), the model's slug, photos and texts. Not listed on their own: the model page offers them in its pack selector.
  */
 export const packProducts: Product[] = products
   .filter((p) => p.group)
@@ -406,7 +429,7 @@ export const packProducts: Product[] = products
         name: `Maxycell ${p.model} ${p.voltage} ${p.chemistry} Pil · ${cards} kart (${pieces} adet)`,
         packSize: pieces,
         cards,
-        price: PACK_PRICE_LADDER[cards],
+        price: PACK_SEED_PRICES[p.model]?.[cards] ?? PACK_PRICE_LADDER[cards],
         featured: undefined,
       };
     }),
@@ -419,7 +442,7 @@ export const allProducts: Product[] = [...products, ...packProducts];
 export const getProduct = (slug: string) => products.find((p) => p.slug === slug);
 /** Any sellable product, packs included. */
 export const getProductBySku = (sku: string) => allProducts.find((p) => p.sku === sku);
-/** All options of a model ordered by cards (just the model itself for the special sizes). */
+/** All options of a model ordered by cards (just the model itself for a mixed set). */
 export const packsOf = (slug: string) =>
   allProducts.filter((p) => p.slug === slug).sort((a, b) => (a.cards ?? 1) - (b.cards ?? 1));
 export const productsInCategory = (category: string) => products.filter((p) => p.category === category);

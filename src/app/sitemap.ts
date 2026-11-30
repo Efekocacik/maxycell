@@ -6,8 +6,8 @@ import { modelListed } from "@/lib/packs";
 
 const base = SITE_URL;
 
-// Follows the store: a model drops out of (or joins) the list within 5 minutes, also when the build had no store connection.
-export const revalidate = 300;
+// Follows the store: a model drops out of (or joins) the list within a minute, also when the build had no store connection.
+export const revalidate = 60; // = STORE_REVALIDATE_SECONDS (must be a literal)
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();

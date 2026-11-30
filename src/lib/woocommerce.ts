@@ -73,9 +73,15 @@ export const wooConfigured = Boolean(base && key && secret);
 /** Prices and stock can be read from the public Store API with just the URL. */
 export const wooReadable = Boolean(base);
 
+/**
+ * How long a store read (products, prices, stock) is reused before it is fetched again: a price changed on the store
+ * shows on the site within a minute. Keep the page `revalidate` values and /api/products' s-maxage in step with it.
+ */
+export const STORE_REVALIDATE_SECONDS = 60;
+
 const authHeader = () => "Basic " + Buffer.from(`${key}:${secret}`).toString("base64");
 
-async function woo<T>(path: string, init: RequestInit = {}, revalidate = 300): Promise<T> {
+async function woo<T>(path: string, init: RequestInit = {}, revalidate = STORE_REVALIDATE_SECONDS): Promise<T> {
   if (!wooConfigured) throw new Error("WooCommerce is not configured");
   const res = await fetch(`${base}/wp-json/wc/v3${path}`, {
     ...init,
@@ -94,10 +100,6 @@ async function woo<T>(path: string, init: RequestInit = {}, revalidate = 300): P
   return res.json() as Promise<T>;
 }
 
-/**
- * Only the Maxycell range: the shop sells other brands too, and a plain list stops at 100 products.
- * `ids` are products bound by hand (WOO_ID_OVERRIDES); they are fetched even when their title no longer says "Maxycell".
- */
 /** Pages of 100 until a short page (at most `max` pages): the range must never be cut at the first hundred. */
 async function allPages<T>(page: (n: number) => Promise<T[]>, max = 5): Promise<T[]> {
   const out: T[] = [];
@@ -109,6 +111,10 @@ async function allPages<T>(page: (n: number) => Promise<T[]>, max = 5): Promise<
   return out;
 }
 
+/**
+ * Only the Maxycell range: the shop sells other brands too, and a plain list stops at 100 products.
+ * `ids` are products bound by hand (WOO_ID_OVERRIDES); they are fetched even when their title no longer says "Maxycell".
+ */
 export async function fetchWooProducts(ids: number[] = []): Promise<WooProduct[]> {
   const list = await allPages((n) => woo<WooProduct[]>(`/products?per_page=100&page=${n}&status=publish&search=maxycell`));
   const missing = ids.filter((id) => !list.some((p) => p.id === id));
@@ -133,7 +139,7 @@ interface StoreProduct {
 export async function fetchStoreProducts(ids: number[] = [], search = "maxycell"): Promise<WooProduct[]> {
   if (!base) throw new Error("WOO_URL missing");
   const get = async (query: string) => {
-    const res = await fetch(`${base}/wp-json/wc/store/v1/products?${query}&per_page=100`, { next: { revalidate: 300 } });
+    const res = await fetch(`${base}/wp-json/wc/store/v1/products?${query}&per_page=100`, { next: { revalidate: STORE_REVALIDATE_SECONDS } });
     if (!res.ok) throw new Error(`Store API ${res.status}`);
     return (await res.json()) as StoreProduct[];
   };
@@ -182,16 +188,81 @@ export const titlePackSize = (raw: string) => {
 };
 const namesCards = (raw: string) => /\(\s*\d+\s*kart\s*\)/i.test(decodeTitle(raw));
 
+/** Cards a store title announces ("… 36’lı (3 Kart) …"), or undefined. */
+const titleCards = (raw: string) => {
+  const m = decodeTitle(raw).match(/\(\s*(\d+)\s*kart\s*\)/i);
+  return m ? Number(m[1]) : undefined;
+};
+
+/**
+ * The store's own SKU scheme for Maxycell products made in the Sentos panel: KD-MAXY-<MODEL>-<PIECES>
+ * (KD-MAXY-CR2450-12, KD-MAXY-23A-10, KD-MAXY-4LR44-25). It names the site SKU MXC-<MODEL>-<PIECES> outright.
+ */
+const STORE_SKU = /^KD-MAXY-(.+)-(\d+)$/i;
+
+/** The site SKU a store SKU of the KD-MAXY scheme names (upper-cased), or undefined for any other store SKU. */
+export const siteSkuOfStoreSku = (storeSku: string | undefined) => {
+  const m = STORE_SKU.exec((storeSku ?? "").trim());
+  return m ? `MXC-${m[1].toUpperCase()}-${Number(m[2])}` : undefined;
+};
+
+const isSchemeSku = (r: Pick<WooProduct, "sku">) => siteSkuOfStoreSku(r.sku) !== undefined;
+const namesSku = (r: Pick<WooProduct, "sku">, local: Pick<Product, "sku">) => siteSkuOfStoreSku(r.sku) === local.sku.toUpperCase();
+
+/**
+ * Why a store product whose KD-MAXY SKU names `local` must still not be bound to it: its title states another piece
+ * count or another card count than the SKU. One of the two is a typo, and guessing which would sell the wrong pack.
+ * A title that states neither is fine (the SKU is the statement).
+ */
+export function storeSkuContradiction(local: Pick<Product, "packSize" | "cards" | "countUnknown">, r: Pick<WooProduct, "name" | "sku">) {
+  const skuPieces = Number(STORE_SKU.exec((r.sku ?? "").trim())?.[2]);
+  const titlePieces = titlePackSize(r.name);
+  const cards = titleCards(r.name);
+  if (local.countUnknown || skuPieces !== local.packSize) return { skuPieces, titlePieces };
+  if (titlePieces !== undefined && titlePieces !== skuPieces) return { skuPieces, titlePieces };
+  if (cards !== undefined && cards !== (local.cards ?? 1)) return { skuPieces, titlePieces, titleCards: cards };
+  return undefined;
+}
+
+/** Step 4 of matchRemote: the title. Never for a multi-card pack, never a store product that carries a KD-MAXY SKU. */
+function matchByTitle(local: Product, pool: WooProduct[]): WooProduct | undefined {
+  if ((local.cards ?? 1) > 1) return undefined;
+  const code = local.model.toLowerCase();
+  const re = new RegExp(`(^|[^a-z0-9])${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i");
+  const candidates = pool.filter((r) => {
+    if (isSchemeSku(r)) return false;
+    const n = r.name.toLowerCase();
+    if (!n.includes("maxycell") || !re.test(n)) return false;
+    return !/kar[ıi]ş[ıi]k|mixed/.test(n);
+  });
+  // A count-less title may bind, but never one that names a card count: "(3 Kart)" is a multi-card pack, not this one.
+  return (
+    candidates.find((r) => titlePackSize(r.name) === local.packSize) ??
+    candidates.find((r) => titlePackSize(r.name) === undefined && !namesCards(r.name))
+  );
+}
+
+/** Step 3 of matchRemote: the store product whose KD-MAXY SKU names this one (lowest store id when several do). */
+const matchByStoreSku = (local: Product, pool: WooProduct[]) =>
+  pool
+    .filter((r) => namesSku(r, local) && !storeSkuContradiction(local, r))
+    .sort((a, b) => a.id - b.id)[0];
+
 /**
  * Match a remote product to a local one:
  *  1. a hand-set store id (`overrides`, by local SKU) always wins, whatever the title says;
- *  2. the SKU;
- *  3. otherwise the title must contain "Maxycell" and the model code as a whole token (e.g. "Maxycell CR2032 3V … – 6 Adet"),
+ *  2. the very same SKU;
+ *  3. the store's SKU scheme: KD-MAXY-<MODEL>-<PIECES> (any letter case) is MXC-<MODEL>-<PIECES>. This is how the
+ *     multi-card packs bind without a hand-set id. Refused when the store title states another piece or card count
+ *     than the SKU (see storeSkuContradiction): the product stays unbound and is reported;
+ *  4. otherwise the title must contain "Maxycell" and the model code as a whole token (e.g. "Maxycell CR2032 3V … – 6 Adet"),
  *     must not be a mixed pack, and its "N Adet" must equal the local pack size. A title without a count may bind;
  *     a different count never does (a 5-piece store product must not sell a 6-pack), the product stays unbound instead.
- * Multi-card packs (`cards` > 1) stop after step 2: they bind by their hand-set id only, never by a title.
+ * Multi-card packs (`cards` > 1) stop after step 3: they bind by a hand-set id or by the store SKU, never by a title.
+ * A store product that carries a KD-MAXY SKU binds through steps 1–3 only: its SKU says which product it is, so its
+ * title is never used to hand it to another one.
  * `claimed`: store ids already bound to another SKU; they are never handed out a second time.
- * Store SKUs are Amazon/barcode numbers that never equal ours, so in practice single cards bind by step 3.
+ * The older store SKUs are Amazon/barcode numbers that never equal ours, so those single cards bind by step 4.
  */
 export function matchRemote(
   local: Product,
@@ -205,21 +276,7 @@ export function matchRemote(
     const byId = free.find((r) => r.id === forced);
     if (byId) return byId;
   }
-  const bySku = free.find((r) => r.sku === local.sku);
-  if (bySku) return bySku;
-  if ((local.cards ?? 1) > 1) return undefined;
-  const code = local.model.toLowerCase();
-  const re = new RegExp(`(^|[^a-z0-9])${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i");
-  const candidates = free.filter((r) => {
-    const n = r.name.toLowerCase();
-    if (!n.includes("maxycell") || !re.test(n)) return false;
-    return !/kar[ıi]ş[ıi]k|mixed/.test(n);
-  });
-  // A count-less title may bind, but never one that names a card count: "(3 Kart)" is a multi-card pack, not this one.
-  return (
-    candidates.find((r) => titlePackSize(r.name) === local.packSize) ??
-    candidates.find((r) => titlePackSize(r.name) === undefined && !namesCards(r.name))
-  );
+  return free.find((r) => r.sku === local.sku) ?? matchByStoreSku(local, free) ?? matchByTitle(local, free);
 }
 
 /** Store ids written for more than one SKU in the hand-set table: a mistake that must never sell one product as two. */
@@ -229,17 +286,49 @@ export function duplicateOverrideIds(overrides: Record<string, number>): { id: n
   return [...bySku].filter(([, skus]) => skus.length > 1).map(([id, skus]) => ({ id, skus }));
 }
 
+/** How a site SKU found its store product (see matchRemote). */
+export type BoundVia = "override" | "sku" | "storeSku" | "title";
+
+/**
+ * A store product whose KD-MAXY SKU names a site SKU but was not bound to it:
+ *  - `title_contradicts`: its title states another piece / card count than its SKU (nothing is bound, fix the store);
+ *  - `override`: the site SKU is bound by hand (WOO_ID_OVERRIDES) to another store product, which wins;
+ *  - `duplicate`: another store product names the same site SKU; the lowest store id was bound (`boundTo`).
+ */
+export interface StoreSkuIssue {
+  id: number;
+  storeSku: string;
+  name: string;
+  /** The site SKU the store SKU names. */
+  sku: string;
+  reason: "title_contradicts" | "override" | "duplicate";
+  /** The store id that holds the site SKU instead. */
+  boundTo?: number;
+  /** Pieces the title states, when it contradicts the SKU. */
+  titlePieces?: number;
+}
+
 /**
  * Binds the whole catalog at once, so one store product can never be bound to two SKUs:
  *  1. hand-set ids first (in catalog order; a second SKU naming an id that is already taken stays unbound and is
  *     reported in `conflicts`);
- *  2. then everything else by SKU / title, skipping store products already taken.
+ *  2. then SKUs: the very same SKU, then the store's KD-MAXY-<MODEL>-<PIECES> scheme (store products in id order, so
+ *     two that name one site SKU always resolve the same way; the loser is reported in `skuIssues`);
+ *  3. then the single cards that are left, by title, skipping store products already taken or carrying a KD-MAXY SKU.
  */
 export function bindCatalog(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}) {
   const bound = new Map<string, WooProduct>();
+  const via = new Map<string, BoundVia>();
   const claimed = new Set<number>();
   const conflicts: { sku: string; id: number; boundTo: string }[] = [];
+  const skuIssues: StoreSkuIssue[] = [];
   const owner = new Map<number, string>();
+  const take = (p: Product, r: WooProduct, how: BoundVia) => {
+    bound.set(p.sku, r);
+    via.set(p.sku, how);
+    claimed.add(r.id);
+    owner.set(r.id, p.sku);
+  };
   for (const p of local) {
     const id = overrides[p.sku];
     if (!id) continue;
@@ -249,21 +338,33 @@ export function bindCatalog(local: Product[], remote: WooProduct[], overrides: R
       conflicts.push({ sku: p.sku, id, boundTo: owner.get(id)! });
       continue;
     }
-    bound.set(p.sku, r);
-    claimed.add(id);
-    owner.set(id, p.sku);
+    take(p, r, "override");
+  }
+  // A SKU whose own id lost to another SKU must not fall back to a SKU or a title: the table says which product it is.
+  const blocked = new Set(conflicts.map((c) => c.sku));
+  for (const p of local) {
+    if (bound.has(p.sku) || blocked.has(p.sku)) continue;
+    const r = remote.find((x) => !claimed.has(x.id) && x.sku === p.sku);
+    if (r) take(p, r, "sku");
+  }
+  const bySiteSku = new Map(local.map((p) => [p.sku.toUpperCase(), p]));
+  for (const r of [...remote].sort((a, b) => a.id - b.id)) {
+    const target = siteSkuOfStoreSku(r.sku);
+    const p = target ? bySiteSku.get(target) : undefined;
+    if (!p || claimed.has(r.id)) continue; // not this scheme, a model the site does not list, or already bound by hand
+    const issue = { id: r.id, storeSku: r.sku, name: decodeTitle(r.name), sku: p.sku };
+    const contradiction = storeSkuContradiction(p, r);
+    if (contradiction) skuIssues.push({ ...issue, reason: "title_contradicts", titlePieces: contradiction.titlePieces });
+    else if (blocked.has(p.sku)) skuIssues.push({ ...issue, reason: "override" });
+    else if (bound.has(p.sku)) skuIssues.push({ ...issue, reason: via.get(p.sku) === "override" ? "override" : "duplicate", boundTo: bound.get(p.sku)!.id });
+    else take(p, r, "storeSku");
   }
   for (const p of local) {
-    if (bound.has(p.sku)) continue;
-    // A SKU whose own id lost to another SKU must not fall back to a title: the table says which product it is.
-    if (conflicts.some((c) => c.sku === p.sku)) continue;
-    const r = matchRemote(p, remote, {}, claimed);
-    if (!r) continue;
-    bound.set(p.sku, r);
-    claimed.add(r.id);
-    owner.set(r.id, p.sku);
+    if (bound.has(p.sku) || blocked.has(p.sku)) continue;
+    const r = matchByTitle(p, remote.filter((x) => !claimed.has(x.id)));
+    if (r) take(p, r, "title");
   }
-  return { bound, conflicts };
+  return { bound, conflicts, skuIssues, via };
 }
 
 export const fetchWooProductBySku = async (sku: string) => {
@@ -296,18 +397,24 @@ export function mergeWooIntoCatalog(local: Product[], remote: WooProduct[], over
 }
 
 /**
- * Which local products found a store product, and which store products nobody claimed (a renamed title or a model
- * the site does not list yet). Feeds the log line and the token-protected health report. `conflicts`: SKUs left
- * unbound because their hand-set id already belongs to another SKU.
+ * Which local products found a store product, and which store products nobody claimed (a renamed title, a model the
+ * site does not list yet, or a new product whose SKU is not of the KD-MAXY scheme). Feeds the log line and the
+ * token-protected health report. `conflicts`: SKUs left unbound because their hand-set id already belongs to another
+ * SKU. `skuIssues`: store products whose KD-MAXY SKU names a site SKU but could not be bound to it (see StoreSkuIssue).
  */
 export function bindingReport(local: Product[], remote: WooProduct[], overrides: Record<string, number> = {}) {
-  const { bound, conflicts } = bindCatalog(local, remote, overrides);
+  const { bound, conflicts, skuIssues, via } = bindCatalog(local, remote, overrides);
   const claimed = new Set([...bound.values()].map((r) => r.id));
   return {
     boundSkus: [...bound.keys()],
+    /** Site SKUs bound through the store's KD-MAXY SKU (no hand-set id needed). */
+    boundByStoreSku: [...via].filter(([, how]) => how === "storeSku").map(([sku]) => sku),
     unboundSkus: local.filter((p) => !bound.has(p.sku)).map((p) => p.sku),
-    unmatchedStore: remote.filter((r) => !claimed.has(r.id)).map((r) => ({ id: r.id, name: r.name, inStock: r.stock_status !== "outofstock" })),
+    unmatchedStore: remote
+      .filter((r) => !claimed.has(r.id))
+      .map((r) => ({ id: r.id, sku: r.sku, name: decodeTitle(r.name), inStock: r.stock_status !== "outofstock" })),
     conflicts,
+    skuIssues,
   };
 }
 

@@ -155,15 +155,17 @@ test.describe("API", () => {
   test("products endpoint exposes the shop window and nothing behind it", async ({ request }) => {
     const res = await request.get("/api/products");
     const body = await res.json();
-    // Every SKU a cart can hold (single cards, sets and the 2–5 card packs of every CR and AG model), one page per model
-    // or set. The exact figures (111 SKUs on 27 pages) are pinned by the unit tests on the same data.
+    // Every SKU a cart can hold (single cards, sets and the 2–5 card packs of every model), one page per model
+    // or set. The exact figures (127 SKUs on 27 pages) are pinned by the unit tests on the same data.
     expect(body.count).toBe(allProducts.length);
     expect(body.models).toBe(products.length);
     expect(body.source).toBeUndefined();
     expect(Object.keys(body.products[0]).sort()).toEqual(["cards", "comingSoon", "inStock", "maxQuantity", "name", "price", "sku", "slug"]);
     expect(body.products.find((p: { sku: string }) => p.sku === "MXC-CR2032-18")).toMatchObject({ slug: "cr2032", cards: 3, price: 190, comingSoon: false });
     expect(body.products.find((p: { sku: string }) => p.sku === "MXC-CR2450-12")).toMatchObject({ cards: 2, comingSoon: true, inStock: false });
-    // Not on the store: CR2016 in every pack and the 27A + CR2430 set. The CR2032 + CR2025 + CR2016 set is on sale.
+    expect(body.products.find((p: { sku: string }) => p.sku === "MXC-23A-10")).toMatchObject({ slug: "23a", cards: 2, price: 175, comingSoon: true });
+    // Not on the store: CR2016 and CR1225 in every pack and the 27A + CR2430 set. The CR2032 + CR2025 + CR2016 set is on sale.
+    expect(body.products.find((p: { sku: string }) => p.sku === "MXC-CR1225-6")).toMatchObject({ cards: 1, comingSoon: true, inStock: false });
     expect(body.products.find((p: { sku: string }) => p.sku === "MXC-CR2016-6")).toMatchObject({ cards: 1, comingSoon: true, inStock: false });
     expect(body.products.find((p: { sku: string }) => p.sku === "MXC-SET-27A-CR2430")).toMatchObject({ cards: 1, comingSoon: true, inStock: false });
     expect(body.products.find((p: { sku: string }) => p.sku === "MXC-SET-CR2032-CR2025-CR2016-6")).toMatchObject({ cards: 1, comingSoon: false, inStock: true });

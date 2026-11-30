@@ -2,29 +2,37 @@ import "server-only";
 import { allProducts, NOT_ON_STORE, products as models, WOO_ID_OVERRIDES } from "@/data/products";
 import type { Product } from "./types";
 import { summarizePacks } from "./packs";
-import { bindingReport, fetchStoreProducts, fetchWooProducts, mergeWooIntoCatalog, wooConfigured, wooReadable, type WooProduct } from "./woocommerce";
+import { bindingReport, fetchStoreProducts, fetchWooProducts, mergeWooIntoCatalog, wooConfigured, wooReadable, type StoreSkuIssue, type WooProduct } from "./woocommerce";
 
-const REPORT_EVERY_MS = 300_000; // the store list is cached for 5 minutes: one line per revalidation, not per request
+const REPORT_EVERY_MS = 300_000; // an unchanged finding is repeated in the log every 5 minutes at most, not on every request or store read
 let lastLogged = { key: "", at: 0 };
 
 const isPack = (p: Product) => (p.cards ?? 1) > 1;
 
+type Unmatched = { id: number; sku: string; name: string };
+
 /**
  * Unbound products are easy to miss (a renamed store title unbinds silently), so they are named in the log: single
- * cards without a store product, and packs whose hand-set store id the store did not return. Packs that have no id
- * at all are simply not on the store yet ("Yakında" in the selector) and are not worth a warning.
+ * cards without a store product, packs whose hand-set store id the store did not return, store products whose
+ * KD-MAXY SKU could not be bound (`skuIssues`) and store Maxycell products no site SKU claimed (`unmatched`: a newly
+ * added product the site does not know). Packs that have neither an id nor a store SKU are simply not on the store yet
+ * ("Yakında" in the selector) and are not worth a warning.
  */
-function logUnbound(unboundModels: string[], missingPacks: string[], conflicted: string[]) {
-  const key = [...unboundModels, "|", ...missingPacks, "|", ...conflicted].join(",");
+function logUnbound(unboundModels: string[], missingPacks: string[], conflicted: string[], skuIssues: StoreSkuIssue[] = [], unmatched: Unmatched[] = []) {
+  const issueKeys = skuIssues.map((i) => `${i.id}:${i.reason}`);
+  const unmatchedKeys = unmatched.map((u) => String(u.id));
+  const key = [...unboundModels, "|", ...missingPacks, "|", ...conflicted, "|", ...issueKeys, "|", ...unmatchedKeys].join(",");
   const now = Date.now();
   if (key === lastLogged.key && now - lastLogged.at < REPORT_EVERY_MS) return;
-  const clean = "|,|";
+  const clean = "|,|,|,|";
   const recovered = key === clean && lastLogged.key && lastLogged.key !== clean;
   lastLogged = { key, at: now };
   if (unboundModels.length) console.warn(`[catalog] ${unboundModels.length} models have no store product for their single card: ${unboundModels.join(",")}`);
   if (missingPacks.length) console.warn(`[catalog] ${missingPacks.length} packs have a store id the store did not return, shown as "Yakında": ${missingPacks.join(",")}`);
   if (conflicted.length) console.warn(`[catalog] ${conflicted.length} SKUs have a store id another SKU already took (fix WOO_ID_OVERRIDES), shown as "Yakında": ${conflicted.join(",")}`);
-  if (recovered) console.info("[catalog] every model and every pack with a store id is bound to a store product");
+  if (skuIssues.length) console.warn(`[catalog] ${skuIssues.length} store products carry a KD-MAXY SKU that was not bound: ${skuIssues.map((i) => `${i.id} ${i.storeSku} -> ${i.sku} (${i.reason})`).join(", ")}`);
+  if (unmatched.length) console.warn(`[catalog] ${unmatched.length} store Maxycell products are not bound to any site SKU: ${unmatched.map((u) => `${u.id} ${u.sku || "(no SKU)"}`).join(", ")}`);
+  if (recovered) console.info("[catalog] every model and every pack with a store id is bound, and every store Maxycell product has a site SKU");
 }
 
 /**
@@ -42,9 +50,10 @@ export function unboundWithId(all: Product[], remote: Pick<WooProduct, "id">[], 
 }
 
 /**
- * The bundled data, before the store said anything: packs without a store id (WOO_ID_OVERRIDES) and the single options
- * listed in NOT_ON_STORE are known not to exist on the store, so they are "Yakında" here too. Every other single card,
- * special size and set stays as it is (bundled prices).
+ * The bundled data, before the store said anything (local development, tests): packs without a hand-set store id
+ * (WOO_ID_OVERRIDES) and the single options listed in NOT_ON_STORE are "Yakında" here. Packs the store sells under its
+ * KD-MAXY SKU scheme have no id in the table, so they open only once the store answers (the binding needs its answer).
+ * Every other single card and set stays as it is (bundled prices).
  */
 const knownAbsent = (p: Product) => (isPack(p) ? !WOO_ID_OVERRIDES[p.sku] : NOT_ON_STORE.has(p.sku));
 const bundled = (): Product[] => allProducts.map((p) => (knownAbsent(p) ? { ...p, inStock: false, comingSoon: true } : p));
@@ -71,10 +80,13 @@ async function loadCatalog(): Promise<Loaded> {
     // answered, so a product without one is not sold (yet): "comingSoon", never a plain "Stokta yok".
     const all = merged.map((p) => (p.wooId ? p : { ...p, inStock: false, comingSoon: true }));
     const withId = unboundWithId(all, remote, WOO_ID_OVERRIDES);
+    const binding = bindingReport(allProducts, remote, WOO_ID_OVERRIDES);
     logUnbound(
       all.filter((p) => p.comingSoon && !isPack(p)).map((p) => p.sku),
       withId.missing.filter((sku) => all.some((p) => p.sku === sku && isPack(p))),
       withId.conflicted,
+      binding.skuIssues,
+      binding.unmatchedStore,
     );
     const loaded = { all, remote };
     lastGood = { ...loaded, at: Date.now() };
@@ -91,7 +103,7 @@ async function loadCatalog(): Promise<Loaded> {
   }
 }
 
-/** All options of one model in `all`, ordered by cards (just the product itself for a special size). */
+/** All options of one model in `all`, ordered by cards (just the product itself for a mixed set). */
 const optionsOf = (all: Product[], slug: string) => all.filter((p) => p.slug === slug).sort((a, b) => (a.cards ?? 1) - (b.cards ?? 1));
 
 /**
@@ -124,7 +136,7 @@ export async function getSellableCatalog(): Promise<Product[]> {
   return (await loadCatalog()).all;
 }
 
-/** A model for its product page: the listing face and every pack option (1–5 cards, "Yakında" ones included). */
+/** A model for its product page: the listing face and every pack option (1–5 cards, "Yakında" ones included; one option for a set). */
 export async function getCatalogModel(slug: string): Promise<{ face: Product; options: Product[] } | undefined> {
   const all = (await loadCatalog()).all;
   const face = faces(all).find((p) => p.slug === slug);
@@ -163,12 +175,19 @@ export async function getCatalogReport() {
     inStock: remote ? list.filter(modelInStock).length : list.filter((p) => modelInStock(p)).length,
     /** Single cards (and specials) without a store product. */
     unboundSkus: binding ? binding.unboundSkus.filter((sku) => !packs.some((p) => p.sku === sku)) : [],
-    /** Store products no SKU claimed: a renamed title, a model the site does not list, or a pack without a hand-set id. */
+    /**
+     * Store Maxycell products bound to no site SKU (id, store SKU, title): a renamed title, a model the site does not
+     * list, or a new product whose SKU is not KD-MAXY-<MODEL>-<PIECES>. A newly added product shows up here.
+     */
     unmatchedStoreProducts: binding?.unmatchedStore ?? [],
+    /** Store products whose KD-MAXY SKU names a site SKU but were not bound: title contradicts the SKU, a hand-set id won, or a duplicate. */
+    storeSkuIssues: binding?.skuIssues ?? [],
     packs: {
-      /** Pack SKUs the site offers (2–5 cards of every CR and AG model). */
+      /** Pack SKUs the site offers (2–5 cards of every model). */
       total: packs.length,
       bound: remote ? boundPacks.length : 0,
+      /** Of those, packs bound through the store's KD-MAXY SKU (no hand-set id). */
+      boundByStoreSku: binding ? binding.boundByStoreSku.filter((sku) => packs.some((p) => p.sku === sku)).length : 0,
       inStock: remote ? boundPacks.filter((p) => p.inStock).length : packs.filter((p) => p.inStock && !p.comingSoon).length,
       /** Packs with a hand-set store id that the store did not return: they show as "Yakında" until fixed. */
       missing: remote ? unboundWithId(packs, remote, WOO_ID_OVERRIDES).missing : [],

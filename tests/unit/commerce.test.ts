@@ -117,7 +117,8 @@ describe("WooCommerce matching", () => {
     const r = bindingReport(products, [woo(1, "Maxycell CR2032 3V Lityum Düğme Pil – 6 Adet"), woo(2, "Maxycell CR1130 3V Lityum Düğme Pil – 6 Adet")]); // CR1130: a model the site does not list
     expect(r.boundSkus).toEqual(["MXC-CR2032-6"]);
     expect(r.unboundSkus).toHaveLength(products.length - 1);
-    expect(r.unmatchedStore).toEqual([{ id: 2, name: "Maxycell CR1130 3V Lityum Düğme Pil – 6 Adet", inStock: true }]);
+    // id, store SKU and title: enough to find a newly added product on the store.
+    expect(r.unmatchedStore).toEqual([{ id: 2, sku: "S2", name: "Maxycell CR1130 3V Lityum Düğme Pil – 6 Adet", inStock: true }]);
   });
 });
 

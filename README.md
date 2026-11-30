@@ -101,9 +101,9 @@ Tek gerçek boşluk **Privé davet kayıtları**: serverless ortamlarda (Vercel)
 
 | Yol | Açıklama |
 | --- | --- |
-| `src/data/products.ts` | Katalog: 25 model (her CR/AG modeli 1–5 kart) ve 2 karışık set; SKU, fiyat, eşdeğer kodlar, teknik özellikler, kullanım alanları, mağaza kimlikleri (`WOO_ID_OVERRIDES`) |
+| `src/data/products.ts` | Katalog: 25 model (her model 1–5 kart: CR kartta 6, AG kartta 12, 23A/27A/LR1/4LR44 kartta 5 adet) ve 2 karışık set; SKU, fiyat, eşdeğer kodlar, teknik özellikler, kullanım alanları, elle yazılan mağaza kimlikleri (`WOO_ID_OVERRIDES`) |
 | `src/data/categories.ts` | 3 kategori: Lityum CR, Alkalin AG, Özel Boy |
-| `src/lib/woocommerce.ts` | WooCommerce `wc/v3` istemcisi (ürün okuma, sipariş oluşturma) |
+| `src/lib/woocommerce.ts` | WooCommerce `wc/v3` istemcisi (ürün okuma, sipariş oluşturma) ve mağaza ürünlerini site SKU'larına bağlama (`bindCatalog`) |
 | `src/lib/catalog.ts` | Yerel katalog üzerine canlı Woo fiyat/stok bindirme |
 | `src/lib/orders.ts` | Sipariş oluşturma: Woo varsa Woo, yoksa `.data/orders.json` |
 | `src/lib/shipping.ts` | Kargo eşiği, kapıda ödeme bedeli, ödeme yöntemleri |
@@ -130,7 +130,15 @@ Sayfalar: `/` · `/urunler` · `/urunler/[slug]` · `/kategori/[slug]` · `/sepe
 | **1 · Store API (anahtarsız)** | `WOO_URL` | Canlı fiyat ve stok, herkese açık `wc/store/v1` uç noktasından (ör. `https://magazaniz.example.com`) |
 | **2 · REST (anahtarlı)** | `WOO_URL` + `WOO_CONSUMER_KEY` + `WOO_CONSUMER_SECRET` | Siparişler WooCommerce'e `cod` / `bacs` / `iyzico` olarak düşer, kart ödemesi onaylanınca `set_paid` yapılır |
 
-Uzak mağazadaki ürünler önce SKU ile, yoksa ürün adındaki model koduyla (ör. "Maxycell CR2032 … – 6 Adet") eşleştirilir; mevcut bir mağazanın kendi SKU'ları çalışmaya devam eder.
+Uzak mağazadaki ürünler site SKU'larına (`MXC-<MODEL>-<ADET>`) şu sırayla bağlanır (`src/lib/woocommerce.ts`, `bindCatalog`):
+
+1. **Elle yazılan kimlik** (`WOO_ID_OVERRIDES`, `src/data/products.ts`): her zaman kazanır.
+2. **Mağaza SKU'su**: site SKU'sunun aynısı ya da mağazanın kendi düzeni `KD-MAXY-<MODEL>-<ADET>` (büyük/küçük harf fark etmez; ör. `KD-MAXY-CR2450-12` → `MXC-CR2450-12`, `KD-MAXY-23A-10` → `MXC-23A-10`). Sentos panelinden bu SKU ile açılan yeni paket, kodda hiçbir değişiklik gerekmeden en geç bir dakikada sitede satışa açılır.
+3. **Başlık** (yalnızca tek kartlar): ürün adındaki model kodu ve adet (ör. "Maxycell CR2032 … – 6 Adet").
+
+Çoklu kart paketleri (2–5 kart) başlıktan asla bağlanmaz. Güvenlik kuralları: bir mağaza ürünü iki site SKU'suna bağlanamaz; `KD-MAXY` SKU'lu bir ürünün başlığı başka bir adet ya da kart sayısı söylüyorsa (SKU `…-12`, başlık "18'li (3 Kart)") ürün **bağlanmaz**; aynı site SKU'sunu iki mağaza ürünü gösteriyorsa elle yazılan kimlik, o yoksa en küçük mağaza kimliği bağlanır. Bağlanmayan her şey sitede "Yakında" görünür.
+
+`npm run health` raporunda `catalog` altında izlenir: `unmatchedStoreProducts` (hiçbir site SKU'suna bağlanmamış mağaza Maxycell ürünleri: kimlik, SKU, başlık; mağazaya yeni eklenen ve sitenin tanımadığı ürün burada görünür), `storeSkuIssues` (`KD-MAXY` SKU'su olduğu hâlde bağlanmayanlar: `title_contradicts`, `override`, `duplicate`), `packs.boundByStoreSku`, `packs.missing`, `packs.conflicts`. Aynı bulgular sunucu günlüğüne `[catalog]` satırlarıyla yazılır.
 
 ### Kurulum
 
@@ -144,7 +152,7 @@ Uzak mağazadaki ürünler önce SKU ile, yoksa ürün adındaki model koduyla (
    node scripts/sync-woocommerce.mjs             # kategorileri ve katalogdaki ürünleri (2'şer görselle) oluştur/güncelle
    ```
 
-Fiyat ve stok 5 dakikalık önbellekle WooCommerce'den okunur; WooCommerce'in kendi sipariş e-postaları çalışır.
+Fiyat ve stok 60 saniyelik önbellekle WooCommerce'den okunur (`STORE_REVALIDATE_SECONDS`, `src/lib/woocommerce.ts`): mağazada değişen fiyat en geç bir dakikada sitede görünür. Mağaza kısa süre cevap vermezse son geçerli cevap kullanılmaya devam eder. WooCommerce'in kendi sipariş e-postaları çalışır.
 
 ### WordPress nerede barınmalı?
 

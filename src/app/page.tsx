@@ -16,8 +16,8 @@ import { company, isRealValue } from "@/data/company";
 import { countListedModels, countModels, modelFromPrice, modelListed, withSuffix } from "@/lib/packs";
 
 // Prices, stock and the model count come from the store. Without this the page was a one-year static copy: it kept
-// selling models that had sold out. Rebuilt at most every 5 minutes (also when the build had no store connection).
-export const revalidate = 300;
+// selling models that had sold out. Rebuilt at most every minute (also when the build had no store connection).
+export const revalidate = 60; // = STORE_REVALIDATE_SECONDS (must be a literal)
 
 /** Hero image of each family chapter. */
 const FAMILY_IMAGE = { "lityum-dugme": "cr2450", "alkalin-dugme": "ag10", "ozel-alkalin": "4lr44" } as const;

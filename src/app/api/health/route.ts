@@ -38,13 +38,15 @@ export async function GET(req: Request) {
   if (!authorized) return NextResponse.json(storeMissing ? { ok: false, orders: "unavailable" } : { ok: true }, { status: storeMissing ? 503 : 200, headers: noStore });
 
   type Report = Awaited<ReturnType<typeof getCatalogReport>>;
-  let catalog: { count: number; live: number; inStock: number; source: string; unboundSkus: string[]; unmatchedStoreProducts: Report["unmatchedStoreProducts"]; packs: Report["packs"] } | { error: string };
+  let catalog: { count: number; live: number; inStock: number; source: string; unboundSkus: string[]; unmatchedStoreCount: number; unmatchedStoreProducts: Report["unmatchedStoreProducts"]; storeSkuIssues: Report["storeSkuIssues"]; packs: Report["packs"] } | { error: string };
   try {
     // `live` = models bound to a store product (sold out or not), `inStock` = what a customer can buy right now,
-    // `unboundSkus` = single cards without a store product, `unmatchedStoreProducts` = store products no SKU claimed,
-    // `packs` = the 2–5 card packs (total, bound, inStock, `missing`: hand-set id not returned, `conflicts`: id used twice).
+    // `unboundSkus` = single cards without a store product, `unmatchedStoreProducts` = store Maxycell products bound to
+    // no site SKU (id, store SKU, title; first 50, `unmatchedStoreCount` = all of them): a newly added product shows here,
+    // `storeSkuIssues` = store products whose KD-MAXY SKU was not bound (title contradicts it, hand-set id won, duplicate),
+    // `packs` = the 2–5 card packs (total, bound, boundByStoreSku, inStock, `missing`: hand-set id not returned, `conflicts`: id used twice).
     const r = await getCatalogReport();
-    catalog = { count: r.total, live: r.bound, inStock: r.inStock, source: r.source, unboundSkus: r.unboundSkus, unmatchedStoreProducts: r.unmatchedStoreProducts.slice(0, 20), packs: r.packs };
+    catalog = { count: r.total, live: r.bound, inStock: r.inStock, source: r.source, unboundSkus: r.unboundSkus, unmatchedStoreCount: r.unmatchedStoreProducts.length, unmatchedStoreProducts: r.unmatchedStoreProducts.slice(0, 50), storeSkuIssues: r.storeSkuIssues.slice(0, 50), packs: r.packs };
   } catch (err) {
     catalog = { error: (err as Error).message.slice(0, 120) };
   }

@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { products, productsInCategory } from "../../src/data/products";
 
-// The test server runs without a store (bundled catalog): packs with a store id are on sale at the ladder prices
-// (1 kart 90, 2 kart 140, 3 kart 190, 4 kart 240, 5 kart 290), packs without one are "Yakında".
+// The test server runs without a store (bundled catalog): packs with a hand-set store id are on sale at the ladder
+// prices (1 kart 90, 2 kart 140, 3 kart 190, 4 kart 240, 5 kart 290), packs without one are "Yakında" (on the live site
+// those bind through the store's KD-MAXY SKU once the store answers; the unit tests cover that).
 const freshPhone = () => `0555${Math.floor(Math.random() * 9e6 + 1e6)}`;
 const freshEmail = () => `p${Date.now()}${Math.floor(Math.random() * 1e6)}@example.com`;
 
@@ -76,12 +77,23 @@ test.describe("multi-card packs", () => {
     await expect(group.locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
   });
 
-  test("a model without packs on the store shows them all as Yakında; special sizes have no selector", async ({ page }) => {
+  test("a model without packs on the store shows them all as Yakında; special sizes offer 5-piece cards; sets have no selector", async ({ page }) => {
     await page.goto("/urunler/cr2450");
     const group = page.getByRole("radiogroup", { name: "Paket seçimi" });
     await expect(group.getByRole("radio", { disabled: true })).toHaveCount(4);
+    // 23A: 5 pieces a card, packs of 10 / 15 / 20 / 25 ("Yakında" here: no store behind the test server).
     await page.goto("/urunler/23a");
     await expect(page.getByRole("heading", { name: "23A", exact: true })).toBeVisible();
+    const special = page.getByRole("radiogroup", { name: "Paket seçimi" });
+    await expect(special.getByRole("radio")).toHaveCount(5);
+    await expect(special.getByRole("radio", { name: /^1 kart/ })).toHaveAttribute("aria-checked", "true");
+    await expect(special.getByRole("radio", { name: /^2 kart/ })).toContainText("10 adet");
+    await expect(special.getByRole("radio", { name: /^5 kart/ })).toContainText("25 adet");
+    await expect(special.getByRole("radio", { disabled: true })).toHaveCount(4);
+    await expect(page.locator("#buy-box")).toContainText("kart başına 5 adet");
+    await expect(page.locator("#buy-box")).toContainText("1 kart, 5 adet pil");
+    await page.goto("/urunler/karisik-cr2032-cr2025-cr2016");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "Paket seçimi" })).toHaveCount(0);
   });
 

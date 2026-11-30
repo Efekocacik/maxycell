@@ -8,8 +8,8 @@ import { countListedModels, countListedSets } from "@/lib/packs";
 
 export const metadata: Metadata = { title: "Hakkımızda", description: "Maxycell düğme pil koleksiyonu: lityum CR, alkalin AG ve özel boy piller; satıcı bilgileri." };
 
-// The figures count what the store sells ("Yakında" models and sets left out): rebuilt with the catalogue every 5 minutes.
-export const revalidate = 300;
+// The figures count what the store sells ("Yakında" models and sets left out): rebuilt with the catalogue every minute.
+export const revalidate = 60; // = STORE_REVALIDATE_SECONDS (must be a literal)
 
 export default async function AboutPage() {
   const products = await getCatalog();

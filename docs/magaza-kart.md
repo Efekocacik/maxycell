@@ -36,7 +36,7 @@ yapar. Site bu modda iyzico'nun çektiği tutarı göremez, bu yüzden kontrolü
 1. WordPress paneli → **Ürünler**. Arama kutusuna `Maxycell` yazın, ürünler listelensin.
 2. Üstteki kutudan tüm ürünleri seçin (gerekirse "tüm ürünleri seç"), **Toplu işlemler → Düzenle → Uygula**.
 3. **Fiyat** alanında "Mevcut fiyatı şu kadar artır (sabit tutar veya %)" seçip `10` yazın. İndirimli fiyat kullanıyorsanız **İndirimli fiyat** için de aynısını yapın. **Güncelle**.
-4. Bitince siteyi açıp birkaç ürünün fiyatına bakın. Site fiyatları en geç 5 dakikada, yeni derlemede hemen yansıtır.
+4. Bitince siteyi açıp birkaç ürünün fiyatına bakın. Site fiyatları en geç 1 dakikada, yeni derlemede hemen yansıtır.
 
 Mağazadaki bu ürünler mağazanın kendi sitesinde de +10 TL görünür. Fiyatı iki sitede ayırmak istiyorsanız Maxycell için ayrı ürünler açın.
 Mağazada fiyat kuralları eklentisi (dinamik fiyatlandırma) varsa kural sonrası fiyat geçerlidir; site de ödeme sayfası da bunu kullanır.

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // The models and mixed sets added on 27 Kasım 2026. The test server has no store (bundled catalog): what the store sells
-// is on sale at the bundled prices, CR2016 (every pack) and the 27A + CR2430 set are "Yakında" (NOT_ON_STORE).
+// is on sale at the bundled prices; CR2016 and CR1225 (every pack) and the 27A + CR2430 set are "Yakında" (NOT_ON_STORE).
 const SET = "CR2032 + CR2025 + CR2016";
 const SET_URL = "/urunler/karisik-cr2032-cr2025-cr2016";
 const SET27_URL = "/urunler/karisik-27a-cr2430";
@@ -112,8 +112,8 @@ test.describe("models added on 27 Kasım 2026", () => {
     await expect(page.getByRole("dialog", { name: "Sepet" })).toContainText(SET);
   });
 
-  test("CR2016 and the 27A + CR2430 set are Yakında: listed, not orderable, kept out of search", async ({ page }) => {
-    for (const url of ["/urunler/cr2016", SET27_URL]) {
+  test("CR2016, CR1225 and the 27A + CR2430 set are Yakında: listed, not orderable, kept out of search", async ({ page }) => {
+    for (const url of ["/urunler/cr2016", "/urunler/cr1225", SET27_URL]) {
       await page.goto(url);
       const box = page.locator("#buy-box");
       await expect(box, url).toContainText("Yakında");
@@ -123,15 +123,15 @@ test.describe("models added on 27 Kasım 2026", () => {
     }
     await page.goto("/urunler");
     const list = page.getByRole("list", { name: "Ürünler" });
-    for (const model of ["CR2016", "27A + CR2430"]) {
+    for (const model of ["CR2016", "CR1225", "27A + CR2430"]) {
       const card = list.getByRole("listitem").filter({ has: page.getByRole("heading", { name: model, exact: true }) });
       await expect(card, model).toContainText("Yakında");
       await expect(card.getByRole("button", { name: "Yakında" }), model).toBeDisabled();
     }
   });
 
-  test("the API refuses CR2016 and the 27A + CR2430 set like every other Yakında item", async ({ request }, info) => {
-    for (const [sku, name] of [["MXC-CR2016-6", "CR2016 · 6'lı"], ["MXC-CR2016-30", "CR2016 · 5 kart (30 adet)"], ["MXC-SET-27A-CR2430", "27A + CR2430 · karışık set"]]) {
+  test("the API refuses CR2016, CR1225 and the 27A + CR2430 set like every other Yakında item", async ({ request }, info) => {
+    for (const [sku, name] of [["MXC-CR2016-6", "CR2016 · 6'lı"], ["MXC-CR2016-30", "CR2016 · 5 kart (30 adet)"], ["MXC-CR1225-6", "CR1225 · 6'lı"], ["MXC-SET-27A-CR2430", "27A + CR2430 · karışık set"]]) {
       const quote = await request.post("/api/quote", { data: { lines: [{ sku, quantity: 1 }], payment: "cod" } });
       expect(quote.status(), sku).toBe(409);
       expect((await quote.json()).unavailable, sku).toEqual([{ sku, name, reason: "not_sold" }]);

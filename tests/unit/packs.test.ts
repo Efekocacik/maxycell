@@ -6,12 +6,15 @@ import { findUnavailable } from "@/lib/availability";
 import type { Product } from "@/lib/types";
 
 const sku = (s: string) => allProducts.find((p) => p.sku === s)!;
+/** The special sizes: 5 pieces a card, packs of 10 / 15 / 20 / 25. */
+const FIVE_PER_CARD = ["23A", "27A", "4LR44", "LR1"];
 const MODELS_WITH_PACKS = [
   "CR2032", "CR2025", "CR2450", "CR2430", "CR1632", "CR1620", "CR1616", "CR1220", "CR1225", "CR2016", "CR927",
   "AG13", "AG10", "AG12", "AG9", "AG7", "AG6", "AG5", "AG4", "AG3", "AG1",
+  ...FIVE_PER_CARD,
 ];
-/** One option each, no pack selector. */
-const SINGLE_OPTION = ["23a", "27a", "4lr44", "lr1", "karisik-cr2032-cr2025-cr2016", "karisik-27a-cr2430"];
+/** One option each, no pack selector: the mixed sets. */
+const SINGLE_OPTION = ["karisik-cr2032-cr2025-cr2016", "karisik-27a-cr2430"];
 
 describe("pack data", () => {
   it("keeps the 18 original models and their single-card SKUs exactly as they were, with the 27 Kasım models and sets added", () => {
@@ -23,14 +26,14 @@ describe("pack data", () => {
       "MXC-23A-5", "MXC-27A-5", "MXC-4LR44-5", "MXC-LR1-5",
       "MXC-SET-CR2032-CR2025-CR2016-6", "MXC-SET-27A-CR2430",
     ]);
-    expect(countModels(products)).toBe(MODELS_WITH_PACKS.length + 4);
+    expect(countModels(products)).toBe(MODELS_WITH_PACKS.length);
   });
-  it("offers 2–5 cards of every CR and AG model, none of the special sizes", () => {
+  it("offers 2–5 cards of every model (CR 6, AG 12, special sizes 5 pieces a card), none of the sets", () => {
     expect(packProducts).toHaveLength(MODELS_WITH_PACKS.length * 4);
     for (const model of MODELS_WITH_PACKS) {
       const options = packsOf(model.toLowerCase());
       expect(options.map((o) => o.cards)).toEqual([1, 2, 3, 4, 5]);
-      const perCard = model.startsWith("CR") ? 6 : 12;
+      const perCard = FIVE_PER_CARD.includes(model) ? 5 : model.startsWith("CR") ? 6 : 12;
       for (const o of options) {
         expect(o.piecesPerCard).toBe(perCard);
         expect(o.packSize).toBe(perCard * o.cards!);
@@ -55,8 +58,8 @@ describe("pack data", () => {
   });
   it("has unique SKUs across single cards and packs", () => {
     expect(new Set(allProducts.map((p) => p.sku)).size).toBe(allProducts.length);
-    // 27 listing faces (25 models, 2 sets) + 4 packs (2–5 cards) of each of the 21 CR and AG models.
-    expect(allProducts).toHaveLength(27 + 84);
+    // 27 listing faces (25 models, 2 sets) + 4 packs (2–5 cards) of each of the 25 models.
+    expect(allProducts).toHaveLength(27 + 100);
   });
   it("reuses the model's slug and photos for its packs (one product page, no new image files)", () => {
     for (const p of packProducts) {
@@ -68,6 +71,35 @@ describe("pack data", () => {
   it("prices packs on the store's ladder until the store answers", () => {
     expect(packsOf("cr2032").map((o) => o.price)).toEqual([90, 140, 190, 240, 290]);
     expect(packsOf("ag13").map((o) => o.price)).toEqual([90, 140, 190, 240, 290]);
+  });
+  it("gives the 5-per-card models packs of 10 / 15 / 20 / 25 with their own SKUs, names and links", () => {
+    for (const model of FIVE_PER_CARD) {
+      const options = packsOf(model.toLowerCase());
+      expect(options.map((o) => o.sku), model).toEqual([5, 10, 15, 20, 25].map((n) => `MXC-${model}-${n}`));
+      expect(options.map((o) => o.packSize), model).toEqual([5, 10, 15, 20, 25]);
+      expect(options.every((o) => o.piecesPerCard === 5 && o.category === "ozel-alkalin"), model).toBe(true);
+    }
+    expect(sku("MXC-23A-10").name).toBe("Maxycell 23A 12V Alkalin Pil · 2 kart (10 adet)");
+    expect(shortName(sku("MXC-4LR44-25"))).toBe("4LR44 · 5 kart (25 adet)");
+    expect(packLabel(sku("MXC-LR1-15"))).toBe("3 kart (15 adet)");
+    expect(productHref(sku("MXC-27A-20"))).toBe("/urunler/27a?kart=4");
+    // The single card keeps its old SKU and name.
+    expect(sku("MXC-23A-5")).toMatchObject({ cards: 1, group: "23a", name: "Maxycell 23A 12V Alkalin Pil · 5'li" });
+  });
+  it("seeds the 5-per-card packs with the store's prices of 30 Kasım 2026, not the CR / AG ladder", () => {
+    const packPrices = (slug: string) => packsOf(slug).slice(1).map((o) => o.price);
+    expect(packPrices("23a")).toEqual([175, 265, 355, 445]);
+    expect(packPrices("27a")).toEqual([180, 270, 360, 450]);
+    expect(packPrices("lr1")).toEqual([190, 280, 370, 460]);
+    expect(packPrices("4lr44")).toEqual([220, 310, 400, 490]);
+    // The single cards keep their own bundled prices.
+    expect(packsOf("4lr44")[0].price).toBe(140);
+    // A bigger pack never costs less than a smaller one. (Per piece the store's 23A packs get slightly dearer with every
+    // card, 17,50 → 17,80 TL: these are the store's figures, copied as they are.)
+    for (const model of MODELS_WITH_PACKS) {
+      const options = packsOf(model.toLowerCase());
+      for (let i = 1; i < options.length; i++) expect(options[i].price, options[i].sku).toBeGreaterThan(options[i - 1].price);
+    }
   });
 });
 
@@ -82,7 +114,7 @@ describe("hand-set store ids", () => {
     expect(Object.keys(WOO_ID_OVERRIDES).filter((s) => (sku(s).cards ?? 1) > 1)).toHaveLength(35);
     expect(Object.fromEntries(Object.entries(WOO_ID_OVERRIDES).filter(([s]) => (sku(s).cards ?? 1) === 1))).toEqual({
       "MXC-AG13-12": 8379,
-      "MXC-CR927-6": 8329, "MXC-CR1225-6": 8970,
+      "MXC-CR927-6": 8329, // CR1225's 8970 left the store (404) and is no longer named here
       "MXC-AG5-12": 9187, "MXC-AG4-12": 8949, "MXC-AG3-12": 8956, "MXC-AG1-12": 9150,
       "MXC-SET-CR2032-CR2025-CR2016-6": 9386,
     });
@@ -316,7 +348,9 @@ describe("pack names", () => {
     expect(productHref(sku("MXC-CR2032-18"))).toBe("/urunler/cr2032?kart=3");
     // The single card of a pack model is named too: the page's default can be a bigger pack (out-of-stock single card).
     expect(productHref(sku("MXC-CR2032-6"))).toBe("/urunler/cr2032?kart=1");
-    expect(productHref(sku("MXC-23A-5"))).toBe("/urunler/23a");
+    expect(productHref(sku("MXC-23A-5"))).toBe("/urunler/23a?kart=1");
+    // A mixed set has one option: the bare URL.
+    expect(productHref(sku("MXC-SET-CR2032-CR2025-CR2016-6"))).toBe("/urunler/karisik-cr2032-cr2025-cr2016");
   });
   it("names the pack when a line cannot be bought", () => {
     const soon = { ...sku("MXC-CR2450-12"), comingSoon: true, inStock: false };
@@ -390,11 +424,12 @@ describe("server catalog with packs", () => {
     expect(cr2032.packInfo).toEqual({ options: 5, sellable: 5, inStock: true, fromPrice: 90 });
     // CR2450 has no packs on the store: one option to sell, four "Yakında".
     expect(list.find((p) => p.slug === "cr2450")!.packInfo).toMatchObject({ options: 5, sellable: 1 });
-    expect(list.find((p) => p.slug === "23a")!.packInfo).toBeUndefined();
+    // The special sizes have packs too; without a store none of them has a hand-set id, so only the single card sells.
+    expect(list.find((p) => p.slug === "23a")!.packInfo).toMatchObject({ options: 5, sellable: 1, fromPrice: 90 });
     // A set is one option: no pack summary.
     expect(list.find((p) => p.slug === "karisik-cr2032-cr2025-cr2016")!.packInfo).toBeUndefined();
   });
-  it("shows CR2016 and the 27A + CR2430 set as Yakında even without a store, and lists them last", async () => {
+  it("shows CR2016, CR1225 and the 27A + CR2430 set as Yakında even without a store, and lists them last", async () => {
     const list = await catalog.getCatalog();
     const cr2016 = list.find((p) => p.slug === "cr2016")!;
     expect(cr2016.packInfo).toMatchObject({ options: 5, sellable: 0, inStock: false });
@@ -402,9 +437,11 @@ describe("server catalog with packs", () => {
     const set27 = list.find((p) => p.slug === "karisik-27a-cr2430")!;
     expect(set27).toMatchObject({ comingSoon: true, inStock: false });
     expect(modelListed(set27)).toBe(false);
-    expect(list.slice(-2).map((p) => p.slug).sort()).toEqual(["cr2016", "karisik-27a-cr2430"]);
+    // CR1225's single card left the store and it never had a pack there: the whole model is "Yakında" until it is back.
+    expect(list.find((p) => p.slug === "cr1225")!.packInfo).toMatchObject({ options: 5, sellable: 0, inStock: false });
+    expect(list.slice(-3).map((p) => p.slug).sort()).toEqual(["cr1225", "cr2016", "karisik-27a-cr2430"]);
     // The CR set and the new models the store sells are on sale at the bundled prices.
-    for (const slug of ["karisik-cr2032-cr2025-cr2016", "cr927", "cr1225", "ag5", "ag4", "ag3", "ag1"]) {
+    for (const slug of ["karisik-cr2032-cr2025-cr2016", "cr927", "ag5", "ag4", "ag3", "ag1"]) {
       expect(modelListed(list.find((p) => p.slug === slug)!), slug).toBe(true);
     }
   });
@@ -412,7 +449,8 @@ describe("server catalog with packs", () => {
     const model = await catalog.getCatalogModel("cr1220");
     expect(model!.face.sku).toBe("MXC-CR1220-6");
     expect(model!.options.map((o) => [o.cards, Boolean(o.comingSoon)])).toEqual([[1, false], [2, false], [3, false], [4, true], [5, true]]);
-    expect((await catalog.getCatalogModel("4lr44"))!.options).toHaveLength(1);
+    expect((await catalog.getCatalogModel("4lr44"))!.options.map((o) => [o.cards, o.packSize, Boolean(o.comingSoon)])).toEqual([[1, 5, false], [2, 10, true], [3, 15, true], [4, 20, true], [5, 25, true]]);
+    expect((await catalog.getCatalogModel("karisik-cr2032-cr2025-cr2016"))!.options).toHaveLength(1);
     expect(await catalog.getCatalogModel("cr2032-3k")).toBeUndefined();
   });
   it("keeps every pack SKU orderable through the SKU lookup", async () => {
@@ -466,15 +504,15 @@ describe("server catalog with packs", () => {
   it("counts only what the store sells for marketing figures, the whole range for listings", async () => {
     const list = await catalog.getCatalog();
     expect(countModels(list)).toBe(25); // /urunler shows CR2016 too, as "Yakında"
-    expect(countListedModels(list)).toBe(24); // "24 model, tek tedarikçi": CR2016 cannot be ordered
+    expect(countListedModels(list)).toBe(23); // "23 model, tek tedarikçi": CR2016 and CR1225 cannot be ordered
     expect(countListedSets(list)).toBe(1); // the 27A + CR2430 set is not on the store
   });
   it("puts one URL per model in the sitemap, no pack URLs", async () => {
     const urls = (await sitemap.default()).map((e) => e.url).filter((u) => u.includes("/urunler/"));
-    // Every model and set on sale: all 27 but CR2016 and the 27A + CR2430 set, which are "Yakında".
-    expect(urls).toHaveLength(25);
-    expect(new Set(urls).size).toBe(25);
-    expect(urls.some((u) => /\/urunler\/(cr2016|karisik-27a-cr2430)$/.test(u))).toBe(false);
+    // Every model and set on sale: all 27 but CR2016, CR1225 and the 27A + CR2430 set, which are "Yakında".
+    expect(urls).toHaveLength(24);
+    expect(new Set(urls).size).toBe(24);
+    expect(urls.some((u) => /\/urunler\/(cr2016|cr1225|karisik-27a-cr2430)$/.test(u))).toBe(false);
     expect(urls.some((u) => u.endsWith("/urunler/karisik-cr2032-cr2025-cr2016"))).toBe(true);
     expect(urls.some((u) => /kart|-\dk$|\?/.test(u))).toBe(false);
   });
@@ -482,10 +520,14 @@ describe("server catalog with packs", () => {
     const r = await catalog.getCatalogReport();
     expect(r.source).toBe("bundled");
     expect(r.total).toBe(27);
-    expect(r.packs.total).toBe(84);
+    expect(r.packs.total).toBe(100);
     // Bundled: the packs with a store id are on sale, the rest are "Yakında".
     expect(r.packs.inStock).toBe(Object.keys(WOO_ID_OVERRIDES).filter((s) => (sku(s).cards ?? 1) > 1).length);
     expect(r.packs.inStock).toBe(35);
     expect(r.packs.conflicts).toEqual([]);
+    // Nothing can be said about the store without its answer.
+    expect(r.packs.boundByStoreSku).toBe(0);
+    expect(r.unmatchedStoreProducts).toEqual([]);
+    expect(r.storeSkuIssues).toEqual([]);
   });
 });

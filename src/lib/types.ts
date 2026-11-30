@@ -68,14 +68,15 @@ export interface Product {
    */
   comingSoon?: boolean;
   /**
-   * Multi-card packs (CR and AG models only). Every pack of a model is its own product with its own SKU and store id,
-   * shares the model's slug (one product page, one set of photos) and carries the model slug in `group`.
-   * Special sizes (23A, 27A, 4LR44, LR1) have none of these fields: one option, no selector.
+   * Multi-card packs (every model; the mixed sets have none). Every pack of a model is its own product with its own
+   * SKU and its own store product (bound by the store's KD-MAXY SKU or a hand-set id), shares the model's slug (one
+   * product page, one set of photos) and carries the model slug in `group`. A set has none of these fields: one
+   * option, no selector.
    */
   group?: string;
   /** Cards in this pack: 1 is the single card the model always had, 2–5 are the packs. */
   cards?: number;
-  /** Pieces on one card (6 for CR, 12 for AG); `packSize` = cards × piecesPerCard. */
+  /** Pieces on one card (6 for CR, 12 for AG, 5 for 23A / 27A / LR1 / 4LR44); `packSize` = cards × piecesPerCard. */
   piecesPerCard?: number;
   /** Set by getCatalog() on a model's listing face (its 1-card product) when the model comes in several packs. */
   packInfo?: PackInfo;

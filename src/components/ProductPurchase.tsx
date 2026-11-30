@@ -10,7 +10,7 @@ import { DISPATCH_SHORT, FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
 import { PackSelector, WithPack } from "./PackSelector";
 
 /**
- * Buy box of a model page. `options` are the model's packs ordered by cards (a single entry for the special sizes):
+ * Buy box of a model page. `options` are the model's packs ordered by cards (a single entry for a mixed set):
  * the selected one (`?kart=N`, see WithPack) sets the price, the stock line and what "Sepete Ekle" adds.
  */
 export function ProductPurchase({ options }: { options: Product[] }) {

@@ -19,8 +19,8 @@ import { familyTint } from "@/lib/family";
 import { SITE_URL } from "@/lib/site";
 import { jsonLd as jsonLdString } from "@/lib/jsonld";
 
-// Stock and prices come from the store: rebuild the page at most every 5 minutes (also when the build had no store connection).
-export const revalidate = 300;
+// Stock and prices come from the store: rebuild the page at most every minute (also when the build had no store connection).
+export const revalidate = 60; // = STORE_REVALIDATE_SECONDS (must be a literal)
 
 export const generateStaticParams = () => products.map((p) => ({ slug: p.slug }));
 
@@ -72,8 +72,8 @@ export default async function ProductPage({ params }: PageProps<"/urunler/[slug]
   const { slug } = await params;
   const model = await getCatalogModel(slug);
   if (!model) notFound();
-  // `product` is the model (its single card, the face of every listing); `options` are its packs, 1–5 cards for CR and
-  // AG models, just the product itself for the special sizes. The buy box sells the one `?kart=N` selects.
+  // `product` is the model (its single card, the face of every listing); `options` are its packs, 1–5 cards for every
+  // model, just the product itself for a mixed set. The buy box sells the one `?kart=N` selects.
   const { face: product, options } = model;
   const packs = options.length > 1;
   const range = packs ? sellableRange(options) : undefined;

@@ -3,7 +3,7 @@ import { NOT_ON_STORE, products } from "../../src/data/products";
 import { countModels } from "../../src/lib/packs";
 
 // The model figure is counted from the catalogue (packs and mixed sets are not models), never typed into the copy, and
-// counts what can be ordered: the test server has no store, so the models in NOT_ON_STORE (CR2016) are "Yakında".
+// counts what can be ordered: the test server has no store, so the models in NOT_ON_STORE (CR2016, CR1225) are "Yakında".
 const MODELS = countModels(products.filter((p) => !NOT_ON_STORE.has(p.sku)));
 const figures = ["10 yıl", "14 gün", String(MODELS), "81 il"];
 

@@ -79,13 +79,15 @@ describe("models added on 27 Kasım 2026", () => {
     expect(getProduct("karisik-27a-cr2430")!.sku).toBe("MXC-SET-27A-CR2430");
   });
   it("marks only what the store does not have as known-absent, never a SKU with a store id", () => {
-    expect([...NOT_ON_STORE].sort()).toEqual(["MXC-CR2016-6", "MXC-SET-27A-CR2430"]);
+    // CR1225's single card left the store on 30 Kasım 2026 (product 8970 answers 404): no dead id is kept for it.
+    expect([...NOT_ON_STORE].sort()).toEqual(["MXC-CR1225-6", "MXC-CR2016-6", "MXC-SET-27A-CR2430"]);
     for (const sku of NOT_ON_STORE) {
       expect(allProducts.some((p) => p.sku === sku), sku).toBe(true);
       expect(WOO_ID_OVERRIDES[sku], sku).toBeUndefined();
     }
     // CR2016 is not on the store in any pack, so none of its packs has an id either.
     expect(Object.keys(WOO_ID_OVERRIDES).filter((s) => s.startsWith("MXC-CR2016-"))).toEqual([]);
+    expect(Object.values(WOO_ID_OVERRIDES)).not.toContain(8970);
   });
 });
 
@@ -160,7 +162,6 @@ describe("hand-set store ids against their store titles", () => {
     10552: "MaxyCell AG6 LR920 Alkalin Düğme Pil 1.5V 24&#8217;lü (2 Kart) LR69 371 SR920",
     10554: "MaxyCell AG6 LR920 Alkalin Düğme Pil 1.5V 36&#8217;lı (3 Kart) LR69 371 SR920",
     8329: "Maxycell CR927 3V Lityum Düğme Pil – 6 Adet",
-    8970: "Maxycell CR1225 3V Lityum Düğme Pil – 6 Adet",
     9187: "Maxycell LR754 AG5 1.5V Alkalin Düğme Pil – 12 Adet",
     10548: "MaxyCell AG5 LR754 Alkalin Düğme Pil 1.5V 24&#8217;lü (2 Kart) LR48 393 SR754",
     10550: "MaxyCell AG5 LR754 Alkalin Düğme Pil 1.5V 36&#8217;lı (3 Kart) LR48 393 SR754",
