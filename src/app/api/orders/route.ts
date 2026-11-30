@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { isIP } from "node:net";
 import { resolveLines } from "@/lib/resolveLines";
-import { placeOrder } from "@/lib/orders";
+import { placeOrder, priceOrder } from "@/lib/orders";
+import { orderRecordFrom, scheduleOrderLog } from "@/lib/orderLog";
 import { validateCheckout } from "@/lib/validate";
 import { attachOrderCookie } from "@/lib/orderCookie";
 import { orderMode } from "@/lib/orders";
@@ -43,6 +44,8 @@ export async function POST(req: Request) {
 
   try {
     const order = await placeOrder(v.payload, lines, { ip: isIP(clientIp) ? clientIp : undefined });
+    // The owner screen's copy (/yonetim), written after the response: never slows down or fails the checkout.
+    scheduleOrderLog(() => orderRecordFrom(order, lines, v.payload, priceOrder(lines, v.payload.payment)));
     const res = NextResponse.json({ order: { ...order, redirectUrl: undefined }, paymentPageUrl: order.redirectUrl ?? null }, { status: 201 });
     attachOrderCookie(res, order);
     return res;

@@ -10,7 +10,11 @@ const PAY_COD = "Ödeme Yükümlülüğü ile Siparişi Onayla";
 /** Puts one pack of a model in the cart through the product page and opens the checkout. */
 const openCheckout = async (page: Page, slug = "ag6", url = "/odeme") => {
   await page.goto(`/urunler/${slug}`);
-  await page.getByRole("button", { name: "Sepete Ekle" }).first().click();
+  // A click before React hydrates the button adds nothing: repeat until the cart counts the line.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Sepete Ekle" }).first().click();
+    await expect(page.getByRole("button", { name: /^Sepet, [1-9]/ })).toBeVisible({ timeout: 3000 });
+  }).toPass();
   await page.keyboard.press("Escape");
   await page.goto(url);
   await expect(page.getByRole("heading", { name: "Siparişi tamamla" })).toBeVisible();

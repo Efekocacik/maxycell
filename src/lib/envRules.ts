@@ -154,6 +154,32 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
   if (has(e.DATA_DIR) && !e.DATA_DIR!.trim().startsWith("/")) add("error", "DATA_DIR", "Mutlak klasör yolu olmalı, örn. /home/kullanici/maxycell-data");
   if (!hook && !has(e.DATA_DIR) && live) add("warn", "MEMBERSHIP_WEBHOOK_URL", "Tanımlı değil: Privé davet kayıtları kalıcı saklanmaz. Bir webhook (Google Sheets, Zapier…) tanımlayın ya da paylaşımlı hostingde uygulama klasörünün DIŞINDA bir DATA_DIR verin.");
 
+  // 6b. Owner screen (/yonetim) and its optional store key
+  const adminUsers = e.ADMIN_USERS?.trim() ?? "";
+  const adminSecret = e.ADMIN_SESSION_SECRET?.trim() ?? "";
+  if (adminUsers) {
+    const entries = adminUsers.split(",").map((s) => s.trim()).filter(Boolean);
+    const bad = entries.filter((x) => !/^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+:scrypt\.\d+\.\d+\.\d+\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{32,}$/.test(x));
+    if (!entries.length || bad.length) add("error", "ADMIN_USERS", `${bad.length || 1} kayıt okunamadı. Her kayıt "e-posta:scrypt…" biçiminde olmalı; satırı \`npm run admin:sifre\` çıktısından olduğu gibi kopyalayın.`);
+    if (!adminSecret) add("error", "ADMIN_SESSION_SECRET", "ADMIN_USERS var ama oturum anahtarı yok: yönetim ekranı kapalı kalır. `openssl rand -hex 32` ile üretin.");
+  }
+  if (adminSecret) {
+    if (adminSecret.length < 32) add("error", "ADMIN_SESSION_SECRET", "En az 32 karakter olmalı (`openssl rand -hex 32`).");
+    else if (weakSecret(adminSecret)) add(live ? "error" : "warn", "ADMIN_SESSION_SECRET", "Tahmin edilebilir görünüyor; `openssl rand -hex 32` ile üretin.");
+    for (const other of ["ORDER_COOKIE_SECRET", "HEALTH_TOKEN", "RECONCILE_TOKEN", "WOO_CONSUMER_SECRET", "WOO_ADMIN_SECRET", "IYZICO_SECRET_KEY"]) {
+      if (has(e[other]) && e[other]!.trim() === adminSecret) add("error", "ADMIN_SESSION_SECRET", `${other} ile aynı değer: birinin sızması ikisini birden açar. Farklı değerler kullanın.`);
+    }
+  }
+  const adminKey = e.WOO_ADMIN_KEY?.trim();
+  const adminKeySecret = e.WOO_ADMIN_SECRET?.trim();
+  if (Boolean(adminKey) !== Boolean(adminKeySecret)) add("error", "WOO_ADMIN_KEY", "WOO_ADMIN_KEY ve WOO_ADMIN_SECRET birlikte girilmeli.");
+  if (adminKey && !adminKey.startsWith("ck_")) add("warn", "WOO_ADMIN_KEY", "ck_ ile başlamalı.");
+  if (adminKeySecret && !adminKeySecret.startsWith("cs_")) add("warn", "WOO_ADMIN_SECRET", "cs_ ile başlamalı.");
+  if ((adminKey || adminKeySecret) && !wooUrl) add("error", "WOO_URL", "Yönetim ekranı mağaza anahtarı var ama WOO_URL yok.");
+  if ((adminKey || adminKeySecret) && !adminUsers) add("warn", "WOO_ADMIN_KEY", "Yönetim mağaza anahtarı var ama ADMIN_USERS yok: anahtar hiçbir yerde kullanılmaz.");
+  if (has(e.WOO_ADMIN_WRITE) && !["0", "1"].includes(e.WOO_ADMIN_WRITE!.trim())) add("error", "WOO_ADMIN_WRITE", "0 ya da 1 olmalı.");
+  if (e.WOO_ADMIN_WRITE?.trim() === "1" && !adminKey && !(wooKey && wooSecret)) add("warn", "WOO_ADMIN_WRITE", "Butonlar açık ama mağaza anahtarı yok (WOO_ADMIN_KEY/SECRET): butonlar görünmez.");
+
   // 7. Prices / numbers
   for (const key of ["NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_COD_FEE"]) {
     if (has(e[key]) && !Number.isFinite(Number(e[key]))) add("error", key, "Sayı olmalı (örn. 59.9).");

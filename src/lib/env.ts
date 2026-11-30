@@ -84,6 +84,21 @@ export const env = {
    */
   dataDir: read("DATA_DIR") ?? path.join(process.cwd(), ".data"),
   dataDirIsCustom: Boolean(read("DATA_DIR")),
+
+  /**
+   * Owner screen (/yonetim). ADMIN_USERS = "email:scrypt…" entries (npm run admin:sifre); empty = the area does not exist (404).
+   * ADMIN_SESSION_SECRET signs its session cookie and must differ from every other secret.
+   */
+  adminUsers: read("ADMIN_USERS"),
+  adminSessionSecret: read("ADMIN_SESSION_SECRET"),
+  /**
+   * WooCommerce REST key for the owner screen ONLY (live status, notes, buttons). Deliberately separate from
+   * WOO_CONSUMER_KEY/SECRET: these never change orderMode, wooConfigured or checkout.
+   */
+  wooAdminKey: read("WOO_ADMIN_KEY"),
+  wooAdminSecret: read("WOO_ADMIN_SECRET"),
+  /** "1" = show the action buttons (the key must have Read/Write permission). */
+  wooAdminWrite: read("WOO_ADMIN_WRITE") === "1",
 } as const;
 
 /** Problems with the running configuration (names and messages only, never values). */

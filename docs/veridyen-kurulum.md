@@ -96,7 +96,7 @@ Ayarları cPanel ekranına tek tek yazmak gerekmez:
 
 1. File Manager'ı açın; ilk açılan klasör ana klasördür (`/home/KULLANICI`, içinde `public_html` ve `maxycell` görünür).
 2. `dist/maxycell-ayarlar.env` dosyasını **buraya**, adını değiştirmeden yükleyin. Tarayıcı adın sonuna `.txt` eklerse de olur (`maxycell-ayarlar.env.txt`).
-3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri ve **bayilik başvuruları** burada kalıcı durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi. Kullanıcı adınız dosyadakinden farklıysa `DATA_DIR` satırını düzeltin.
+3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri, **bayilik başvuruları** ve sipariş ekranının kayıtları (`admin-orders.jsonl`, 365 gün; `admin-audit.jsonl`) burada kalıcı durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi. Kullanıcı adınız dosyadakinden farklıysa `DATA_DIR` satırını düzeltin.
 
 Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). File Manager'da dosyaya sağ tık > **Change Permissions** ile izni **600** yapın (yalnızca siz okuyup yazın). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
 
@@ -107,6 +107,8 @@ Dosyaya sonradan ekleyebileceğiniz isteğe bağlı değişkenler (ayrıntı: `.
 | --- | --- | --- |
 | `RECONCILE_TOKEN` | Ödeme uzlaştırma görevinin (bölüm 9) parolası | İsteğe bağlı. Boşsa `HEALTH_TOKEN` kullanılır; ikisi de yoksa uç nokta yoktur. `openssl rand -hex 24`, diğer parolalardan farklı |
 | `IYZICO_ALLOW_SANDBOX_ON_LIVE` | Canlıda **bilerek** test anahtarı denemek | Varsayılan **kapalı** (boş). Kapalıyken canlıda `sandbox-` anahtarı yok sayılır (sitede iyzico devre dışı kalır). `1` yazarsanız kart açılır ama her kart siparişi askıda kalır, **gönderilmemelidir**. İş bitince silin ([kart-odeme.md](kart-odeme.md) bölüm 2) |
+| `ADMIN_USERS`, `ADMIN_SESSION_SECRET` | Sipariş ekranı (`/yonetim`) hesapları ve oturum anahtarı | İsteğe bağlı; boşken ekran yoktur (404). Satırı bilgisayarda `npm run admin:sifre` üretir, anahtar `openssl rand -hex 32` (diğer parolalardan farklı). Adımlar: [yonetim.md](yonetim.md) |
+| `WOO_ADMIN_KEY`, `WOO_ADMIN_SECRET`, `WOO_ADMIN_WRITE` | Sipariş ekranında güncel durum ve butonlar | İsteğe bağlı; yalnızca bu ekranda kullanılır, ödeme akışını değiştirmez. teknokalite'de Okuma ya da Okuma/Yazma REST anahtarı; `WOO_ADMIN_WRITE=1` butonları açar ([yonetim.md](yonetim.md) bölüm 2) |
 | `COMPANY_IBAN`, `COMPANY_IBAN_HOLDER`, `COMPANY_BANK_NAME` | Havale/EFT seçeneğinde sipariş onay sayfasında görünen banka bilgisi | İsteğe bağlı. Blok yalnızca `COMPANY_IBAN` geçerli bir TR IBAN ise görünür; değerleri banka dekontundan alın, hesap sahibi unvanı vergi levhasıyla aynı olmalı |
 
 Bayilik başvurularının e-postayla da size gelmesi için `docs/bayilik-formu.md` adımlarını yapıp çıkan adresi bu dosyaya `DEALER_WEBHOOK_URL=...` satırı olarak ekleyin (File Manager'da dosyayı düzenleyin) ve uygulamayı Restart edin.

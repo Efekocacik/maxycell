@@ -7,6 +7,8 @@ import { attachOrderCookie } from "@/lib/orderCookie";
 import { bodyErrorResponse, guardRequest, isBot, readJson, resolveClient } from "@/lib/security";
 import { basketKey, orderAbuse, rememberPendingOrder, reusablePendingOrder } from "@/lib/orderGuard";
 import { returnOrigin } from "@/lib/site";
+import { orderRecordFrom, scheduleOrderLog } from "@/lib/orderLog";
+import type { OrderSummary } from "@/lib/types";
 
 /** Creates a pending order and returns the iyzico hosted payment page URL. */
 export async function POST(req: Request) {
@@ -55,20 +57,27 @@ export async function POST(req: Request) {
   if (!ip) console.warn("[iyzico] no usable buyer ip (source:", client.source, ") — check TRUSTED_PROXY_HOPS / proxy headers");
 
   let orderId: string | undefined;
+  let placed: OrderSummary | undefined;
+  let logStatus = "pending";
   try {
     const order = await placeOrder(v.payload, lines, { status: "pending", ip });
     orderId = order.id;
+    placed = order;
     // Prices can change inside the catalog cache window, and the store may round or tax differently: never open a
     // payment page for an amount other than what the customer was shown.
     if (Math.abs(order.total - priced.total) > 0.01) {
       console.error("[iyzico] store total differs from quoted total", order.id, order.total, priced.total);
       await markOrderFailed(order.id, `Fiyat uyuşmazlığı: mağaza ${order.total}, gösterilen ${priced.total}`);
+      logStatus = "failed";
       return NextResponse.json({ error: "Fiyatlar güncellendi, lütfen sepeti yenileyip tekrar deneyin." }, { status: 409 });
     }
     const res = await initializeCheckoutForm({ order, payload: v.payload, lines, shipping: priced.shipping, callbackUrl: `${origin}/api/payments/iyzico/callback`, ip });
     if (res.status !== "success" || !res.paymentPageUrl || !res.token) {
       console.error("[iyzico] init refused:", res.errorMessage);
-      await markOrderCancelled(order.id, "iyzico ödeme sayfasını açmadı").catch((e) => console.error("[iyzico] could not cancel order", order.id, e?.message));
+      await markOrderCancelled(order.id, "iyzico ödeme sayfasını açmadı").then(
+        () => void (logStatus = "cancelled"),
+        (e) => console.error("[iyzico] could not cancel order", order.id, e?.message),
+      );
       return NextResponse.json({ error: PAYMENT_START_ERROR }, { status: 502 });
     }
     // Lets the reconcile run finish this order if the customer pays and never returns. Without it the payment still works.
@@ -80,7 +89,20 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[iyzico] init failed", err);
     // An order was opened but no payment page exists for it: release it instead of leaving it pending forever.
-    if (orderId) await markOrderCancelled(orderId, "Ödeme başlatılamadı").catch((e) => console.error("[iyzico] could not cancel order", orderId, e?.message));
+    if (orderId)
+      await markOrderCancelled(orderId, "Ödeme başlatılamadı").then(
+        () => void (logStatus = "cancelled"),
+        (e) => console.error("[iyzico] could not cancel order", orderId, e?.message),
+      );
     return NextResponse.json({ error: "Ödeme başlatılamadı, lütfen tekrar deneyin." }, { status: 502 });
+  } finally {
+    // The owner screen's copy (/yonetim), written after the response: never slows down or fails the payment start.
+    // Scheduled here so it carries the status this request left the order in (failed / cancelled above), not the
+    // "pending" it was created with: without a store key the screen has nothing else to go by.
+    if (placed) {
+      const order = placed;
+      const status = logStatus;
+      scheduleOrderLog(() => ({ ...orderRecordFrom(order, lines, v.payload, priced), status }));
+    }
   }
 }

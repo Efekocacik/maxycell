@@ -12,7 +12,7 @@ const rows: { data: string; purpose: string; basis: string; recipients: string; 
     purpose: "Siparişin alınması, teslimi, faturalandırılması, cayma ve iade işlemleri, müşteri desteği",
     basis: "Sözleşmenin kurulması ve ifası; hukuki yükümlülüğün yerine getirilmesi (fatura, vergi mevzuatı)",
     recipients: "Kargo firması, mağaza altyapısı sağlayıcısı, yetkili kamu kurumları",
-    keep: "Sipariş ve fatura kayıtları için yasal süre (10 yıl)",
+    keep: "Sipariş ve fatura kayıtları için yasal süre (10 yıl). Siparişlerin hazırlanıp takip edilmesi için sitenin sunucusunda tutulan ayrı sipariş kopyası en çok 1 yıl saklanır, sonra silinir",
   },
   {
     data: "Ödeme bilgisi: ödeme yöntemi ve ödeme sonucu. Kart bilgileri bu sitede saklanmaz; doğrudan lisanslı ödeme kuruluşuna (iyzico) iletilir",

@@ -82,7 +82,13 @@ npm run health -- http://localhost:3000
 | Gerçek değer dosyaya, sohbete, issue'ya yazılmaz | `.env.local` git'e girmez; `.env.example` yalnızca boş şablon içerir. |
 | Anahtar sızdıysa **hemen yenile** | Git geçmişinden silmek yetmez; iyzico/WooCommerce panelinden anahtarı iptal edip yenisini girin. |
 
-Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `WOO_URL`, `WOO_CONSUMER_KEY/SECRET`, `IYZICO_API_KEY/SECRET_KEY`, `MEMBERSHIP_WEBHOOK_URL`. Yeni bir değer üretmek: `openssl rand -hex 32`.
+Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `WOO_URL`, `WOO_CONSUMER_KEY/SECRET`, `IYZICO_API_KEY/SECRET_KEY`, `MEMBERSHIP_WEBHOOK_URL`, sipariş ekranı için `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, `WOO_ADMIN_KEY/SECRET`, `WOO_ADMIN_WRITE`. Yeni bir değer üretmek: `openssl rand -hex 32`.
+
+### Sipariş ekranı (/yonetim)
+
+Mağaza sahibi için siparişleri listeleyen, süzen ve (mağaza anahtarıyla) durum değiştiren ekran: `/yonetim`. `ADMIN_USERS` boşken yoktur (404).
+Hesap: `npm run admin:sifre` → çıkan satır + `ADMIN_SESSION_SECRET` ayar dosyasına. Siparişler sitenin kendi kaydından (`DATA_DIR/admin-orders.jsonl`,
+365 gün) gelir; güncel durum ve butonlar için yalnızca bu ekrana ait `WOO_ADMIN_KEY/SECRET` (ödeme akışını değiştirmez). Kurulum ve butonlar: [docs/yonetim.md](docs/yonetim.md).
 
 ## Veritabanı gerekir mi?
 
@@ -248,6 +254,7 @@ Ayarların nereden okunduğu:
 | `COMPANY_*` | Derleme (yasal sayfalar statik üretilir) | `.env.production.local` ya da kabuk |
 | `WOO_URL` | Derleme + çalışma (fiyat/stok) | `.env.production.local`, cPanel ortam değişkeni |
 | `ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, `WOO_CONSUMER_*`, `IYZICO_*`, `MEMBERSHIP_WEBHOOK_URL`, `DATA_DIR` | Çalışma | `.env.production.local` → `RUNTIME-ENV.txt` → cPanel |
+| `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, `WOO_ADMIN_*` | Yalnızca çalışma (derlemeye verilmez) | `maxycell-ayarlar.env` (hostta, docs/yonetim.md) |
 
 `.env.production.local` git'e girmez. Canlıya hazırlık doğrulaması: `npm run env:check -- --prod`.
 

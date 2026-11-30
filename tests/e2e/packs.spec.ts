@@ -62,9 +62,12 @@ test.describe("multi-card packs", () => {
   test("the selector is a keyboard radio group that skips Yakında packs", async ({ page }) => {
     await page.goto("/urunler/cr1220");
     const group = page.getByRole("radiogroup", { name: "Paket seçimi" });
-    await group.getByRole("radio", { name: /^1 kart/ }).focus();
-    await page.keyboard.press("ArrowDown");
-    await expect(group.getByRole("radio", { name: /^2 kart/ })).toHaveAttribute("aria-checked", "true");
+    // A key pressed before React hydrates the selector does nothing: repeat until the page answers (1 → 2 either way).
+    await expect(async () => {
+      await group.getByRole("radio", { name: /^1 kart/ }).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(group.getByRole("radio", { name: /^2 kart/ })).toHaveAttribute("aria-checked", "true", { timeout: 1000 });
+    }).toPass();
     await expect(group.getByRole("radio", { name: /^2 kart/ })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(group.getByRole("radio", { name: /^3 kart/ })).toHaveAttribute("aria-checked", "true");

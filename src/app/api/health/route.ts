@@ -7,6 +7,9 @@ import { env, envIssues } from "@/lib/env";
 import { safeEqual } from "@/lib/signed";
 import { SITE_URL } from "@/lib/site";
 import { clientIpSource, guardRequest } from "@/lib/security";
+import { adminEnabled } from "@/lib/adminAuth";
+import { probeStoreRead, storeCapability } from "@/lib/wooAdmin";
+import { orderLogWritable } from "@/lib/orderLog";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +54,9 @@ export async function GET(req: Request) {
     catalog = { error: (err as Error).message.slice(0, 120) };
   }
   const prodHost = env.iyzicoBaseUrl.includes("://api.iyzipay.com");
+  // Owner screen (/yonetim): yes/no and capabilities only, never a key, a user or an order.
+  const storeRead = adminEnabled() ? await probeStoreRead() : "unknown";
+  const cap = storeCapability();
   const issues = envIssues();
   return NextResponse.json(
     {
@@ -76,6 +82,11 @@ export async function GET(req: Request) {
       legalInfoComplete: !companyIsPlaceholder,
       orderCookieSecret: Boolean(env.orderCookieSecret),
       membershipStorage: env.membershipWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
+      admin: {
+        enabled: adminEnabled(),
+        storeKey: { configured: cap.configured, read: cap.configured ? storeRead : null, write: cap.write, writeDenied: cap.writeDenied },
+        orderLogWritable: await orderLogWritable(),
+      },
       dealerStorage: env.dealerWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
       catalog,
       // Which header carries the visitor address on this host (rate limits depend on it). "none" = see TRUSTED_PROXY_HOPS in docs/guvenlik.md.

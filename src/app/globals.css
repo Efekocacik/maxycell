@@ -164,6 +164,17 @@ body {
   .chip-blue { background: var(--color-blue-soft); color: var(--color-blue-600); border-color: transparent; }
   .chip-red { background: var(--color-red-soft); color: #b32a1f; border-color: transparent; }
   .chip-green { background: var(--color-green-soft); color: #0b7a44; border-color: transparent; }
+  .chip-amber { background: rgb(214 140 20 / 0.12); color: #8a5300; border-color: transparent; }
+
+  /* ─── Owner screen (/yonetim) ─────────────────────────────────── */
+  .admin-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .admin-table th { text-align: left; font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); font-weight: 500; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--color-line); white-space: nowrap; }
+  .admin-table td { padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--color-line); vertical-align: top; }
+  .admin-table tr[data-diff="true"] td { background: var(--color-tint-red); }
+  .admin-note { border-radius: 1rem; border: 1px solid var(--color-line); background: var(--color-surface-2); padding: 0.9rem 1rem; font-size: 0.875rem; color: var(--color-ink-2); }
+  .admin-note[data-tone="warn"] { background: rgb(214 140 20 / 0.1); border-color: rgb(214 140 20 / 0.35); color: #5c3a00; }
+  .admin-note[data-tone="error"] { background: var(--color-red-soft); border-color: rgb(214 58 45 / 0.3); color: #8f2117; }
+  .admin-note[data-tone="ok"] { background: var(--color-green-soft); border-color: rgb(15 157 88 / 0.3); color: #0b5e35; }
 
   .label-mono, .eyebrow {
     font-family: var(--font-mono);

@@ -39,7 +39,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      // Owner screen: never indexed, never cached by a proxy (pages are dynamic and send no-store themselves as well).
+      { source: "/yonetim/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "no-store, max-age=0" }] },
+      { source: "/yonetim", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "no-store, max-age=0" }] },
+    ];
   },
   // Canonical host is www.maxycell.com.tr; send the bare domain there.
   // Deliberately NO http -> https rule here: behind LiteSpeed/Passenger we cannot prove which x-forwarded-proto the app sees

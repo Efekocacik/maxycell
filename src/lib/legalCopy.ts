@@ -9,9 +9,9 @@
  * /mesafeli-satis-sozlesmesi, /gizlilik-ve-kvkk, /iade-ve-iptal or /teslimat changes: it is stored with each
  * consent, so an old order can be matched to the text the customer actually accepted.
  */
-export const CONSENT_VERSION = "2026-11-04";
+export const CONSENT_VERSION = "2026-12-01";
 /** The same date, as printed under the title of every legal page. */
-export const LEGAL_LAST_UPDATED = "4 Kasım 2026";
+export const LEGAL_LAST_UPDATED = "1 Aralık 2026";
 
 export const CONTRACT_TITLE = "Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi";
 export const CONTRACT_PATH = "/mesafeli-satis-sozlesmesi";

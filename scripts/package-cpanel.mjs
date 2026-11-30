@@ -64,9 +64,11 @@ layered.HEALTH_TOKEN = healthToken;
 
 // ── validate with the same rules the live site applies
 const runtimeKeys = ["WOO_URL", "WOO_CONSUMER_KEY", "WOO_CONSUMER_SECRET", "WOO_STORE_CARD_GATEWAY", "TRUSTED_PROXY_HOPS", "TRUST_X_REAL_IP", "ORDER_HOURLY_CAP", "WOO_CHECKOUT_PATH", "DEALER_WEBHOOK_URL", "IYZICO_API_KEY", "IYZICO_SECRET_KEY", "IYZICO_BASE_URL", "IYZICO_CHECKOUT", "IYZICO_ALLOW_SANDBOX_ON_LIVE", "RECONCILE_TOKEN", "MEMBERSHIP_WEBHOOK_URL", "DATA_DIR", "COMPANY_LEGAL_NAME", "COMPANY_TAX_OFFICE", "COMPANY_TAX_NO", "COMPANY_MERSIS", "COMPANY_ADDRESS", "COMPANY_EMAIL", "COMPANY_PHONE", "COMPANY_WHATSAPP", "COMPANY_KEP", "COMPANY_IBAN", "COMPANY_IBAN_HOLDER", "COMPANY_BANK_NAME"];
+// Owner screen (/yonetim) settings: runtime only, deliberately NOT passed to `next build` (nothing at build time needs them).
+const adminKeys = ["ADMIN_USERS", "ADMIN_SESSION_SECRET", "WOO_ADMIN_KEY", "WOO_ADMIN_SECRET", "WOO_ADMIN_WRITE"];
 const buildKeys = ["NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_COD_FEE"];
 const effective = {};
-for (const k of [...buildKeys, ...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (get(k) !== undefined) effective[k] = get(k);
+for (const k of [...buildKeys, ...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (get(k) !== undefined) effective[k] = get(k);
 
 const rules = await import(new URL("../src/lib/envRules.ts", import.meta.url));
 // The same rules and the same values `npm run env:check -- --prod` sees, in live mode (everything except a --test-build):
@@ -167,14 +169,14 @@ const lines = [
   "# DATA_DIR=/home/KULLANICI_ADINIZ/maxycell-data",
   "",
 ];
-for (const k of [...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (effective[k] !== undefined) lines.push(`${k}=${effective[k]}`);
+for (const k of [...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (effective[k] !== undefined) lines.push(`${k}=${effective[k]}`);
 writeFileSync(join(dist, "RUNTIME-ENV.txt"), lines.join("\n") + "\n", { mode: 0o600 });
 chmodSync(join(dist, "RUNTIME-ENV.txt"), 0o600);
 
 // The same settings as ONE file. Upload it once to the home folder (/home/<user>/maxycell-ayarlar.env, next to the
 // app folder, not inside it): app.js reads it at start-up and no update ever deletes it. No need to type each
 // variable into the cPanel screen. CPANEL_USER (not a secret) lets us point DATA_DIR outside the app folder.
-const envFile = [...runtimeKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"].filter((k) => effective[k] !== undefined).map((k) => `${k}=${effective[k]}`);
+const envFile = [...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"].filter((k) => effective[k] !== undefined).map((k) => `${k}=${effective[k]}`);
 const cpanelUser = get("CPANEL_USER");
 if (cpanelUser && effective.DATA_DIR === undefined) envFile.push(`DATA_DIR=/home/${cpanelUser}/maxycell-data`);
 writeFileSync(join(dist, "maxycell-ayarlar.env"), envFile.join("\n") + "\n", { mode: 0o600 });

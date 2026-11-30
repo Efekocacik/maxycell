@@ -9,6 +9,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 type Json = Record<string, unknown>;
 type Outcome = { status: string; paymentStatus?: string; paidPrice?: string; currency?: string; fraudStatus?: number; errorMessage?: string };
@@ -127,6 +130,8 @@ let ordersLib: typeof import("@/lib/orders");
 const RECONCILE_TOKEN = "c1e5a7f0b92d4e6a8c3f1b5d7e9a0c24f6b8d1e3";
 const wooEnv = { WOO_CONSUMER_KEY: "ck_test_0000000000000000000000000000000000000000", WOO_CONSUMER_SECRET: "cs_test_0000000000000000000000000000000000000000" };
 let baseEnv: Record<string, string>;
+/** Local files (the owner screen's order log among them) go to a throw-away folder, not the repo's .data. */
+const dataDir = mkdtempSync(path.join(os.tmpdir(), "mxc-card-"));
 
 beforeAll(async () => {
   const [iyzicoPort, wooPort] = await Promise.all([listen(iyzico), listen(woo)]);
@@ -139,6 +144,7 @@ beforeAll(async () => {
     NEXT_PUBLIC_SITE_URL: "https://www.maxycell.com.tr",
     ORDER_COOKIE_SECRET: "9f3c1ab2e47d58606b7cf4d1a2e9830b5c46d7e18f0a2b3c4d5e6f708192a3b4",
     RECONCILE_TOKEN,
+    DATA_DIR: dataDir,
   };
   Object.assign(process.env, baseEnv);
   initRoute = await import("@/app/api/payments/iyzico/init/route");
@@ -153,6 +159,7 @@ beforeAll(async () => {
 afterAll(() => {
   iyzico.close();
   woo.close();
+  rmSync(dataDir, { recursive: true, force: true });
 });
 beforeEach(() => {
   paymentOutcome = SUCCESS;
@@ -493,6 +500,36 @@ describe("starting a payment", () => {
     const res = await checkout();
     expect(res.status).toBe(502);
     expect(orders.get(before)!.status).toBe("cancelled");
+  });
+
+  it("the owner screen's order log records the status the order was left in (failed / cancelled), not 'pending'", async () => {
+    const { readOrderLog } = await import("@/lib/orderLog");
+    const logged = async (id: number) => {
+      let rec: { status: string } | undefined;
+      await vi.waitFor(async () => {
+        rec = (await readOrderLog(dataDir)).find((r) => r.id === String(id));
+        expect(rec).toBeDefined();
+      });
+      return rec!.status;
+    };
+    silenceErrors();
+    flags.priceSkew = 5;
+    let id = nextOrderId;
+    expect((await checkout()).status).toBe(409);
+    expect(await logged(id)).toBe("failed");
+    flags.priceSkew = 0;
+    flags.iyzicoInit = "failure";
+    id = nextOrderId;
+    expect((await checkout()).status).toBe(502);
+    expect(await logged(id)).toBe("cancelled");
+    flags.iyzicoInit = "error";
+    id = nextOrderId;
+    expect((await checkout()).status).toBe(502);
+    expect(await logged(id)).toBe("cancelled");
+    flags.iyzicoInit = "ok";
+    id = nextOrderId;
+    expect((await checkout()).status).toBe(200);
+    expect(await logged(id)).toBe("pending");
   });
 
   it("stores the token, the init time and the consent record on the order", async () => {

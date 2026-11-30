@@ -1,0 +1,727 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { dummyHash, hashPassword, parseAdminUsers, parseHash, passwordProblem, verifyPassword } from "@/lib/adminPassword";
+import { createSession, csrfToken, csrfValid, readSession, revokeSession, SESSION_TTL_SECONDS } from "@/lib/adminSession";
+import { LoginGuard, LOCK_MS, loginKeys, MAX_FAILS } from "@/lib/adminLoginGuard";
+import { allowedActions, nextRequestId, paymentFromGateway, planAction, trackingUrl, validateActionInput, type ActionInput } from "@/lib/adminActions";
+import { cardPaid, filterRows, istanbulDay, paginate, parseFilters, prefilter, shortLines, statusLabel, toRows, totals } from "@/lib/adminView";
+import { checkEnv } from "@/lib/envRules";
+import { createWooAdminClient, WooAdminError } from "@/lib/wooAdminClient";
+import type { OrderLogRecord } from "@/lib/orderLog";
+
+const SECRET = "4c1f9a7e2b8d03e6f5a4c7b9d1e2f30a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e";
+
+describe("owner passwords", () => {
+  const hash = hashPassword("Kz8-vq2!mRt7wp");
+
+  it("verifies the right password only, and the stored form is self-describing and env-file safe", () => {
+    expect(hash).toMatch(/^scrypt\.16384\.8\.1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    expect(hash).not.toMatch(/[$#,:=\s"']/);
+    expect(verifyPassword("Kz8-vq2!mRt7wp", hash)).toBe(true);
+    expect(verifyPassword("Kz8-vq2!mRt7wP", hash)).toBe(false);
+    expect(verifyPassword("", hash)).toBe(false);
+    expect(verifyPassword("x".repeat(500), hash)).toBe(false);
+  });
+
+  it("salts every hash and never accepts a malformed or too cheap one", () => {
+    expect(hashPassword("Kz8-vq2!mRt7wp")).not.toBe(hash);
+    expect(parseHash("scrypt.1024.8.1.AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).toBeUndefined();
+    expect(verifyPassword("anything", "plain-text-password")).toBe(false);
+    expect(verifyPassword("anything", hash.replace("scrypt.16384", "scrypt.1024"))).toBe(false);
+    expect(verifyPassword("anything", dummyHash())).toBe(false);
+  });
+
+  it("reads ADMIN_USERS, lower-casing e-mails and skipping broken or duplicate entries", () => {
+    const { users, invalid } = parseAdminUsers(` Baba@Example.com:${hash} , broken , x@y.co:nothash, baba@example.com:${hash}`);
+    expect(users).toEqual([{ email: "baba@example.com", hash }]);
+    expect(invalid).toHaveLength(3);
+    expect(parseAdminUsers(undefined).users).toEqual([]);
+  });
+
+  it("refuses short, repetitive or e-mail-like passwords", () => {
+    expect(passwordProblem("kısa")).toBeTruthy();
+    expect(passwordProblem("aaaaaaaaaaaa")).toBeTruthy();
+    expect(passwordProblem("mehmet-2026-guvenli", "mehmet@example.com")).toBeTruthy();
+    expect(passwordProblem("Kz8-vq2!mRt7wp", "baba@example.com")).toBeUndefined();
+  });
+});
+
+describe("owner sessions and CSRF", () => {
+  const user = { email: "baba@example.com", hash: hashPassword("Kz8-vq2!mRt7wp") };
+  const users = [user];
+
+  it("round-trips, expires after 12 hours and rejects a tampered or foreign token", () => {
+    const now = Date.now();
+    const { token } = createSession(user, SECRET, now);
+    expect(readSession(token, SECRET, users, now + 1000)?.email).toBe("baba@example.com");
+    expect(readSession(token, SECRET, users, now + (SESSION_TTL_SECONDS - 5) * 1000)).toBeDefined();
+    expect(readSession(token, SECRET, users, now + (SESSION_TTL_SECONDS + 5) * 1000)).toBeUndefined();
+    expect(readSession(token, "another-secret-another-secret-another-secret", users, now)).toBeUndefined();
+    const [body, tag] = token.split(".");
+    const forged = Buffer.from(Buffer.from(body, "base64url").toString().replace("baba@", "evil@")).toString("base64url");
+    expect(readSession(`${forged}.${tag}`, SECRET, users, now)).toBeUndefined();
+    expect(readSession(undefined, SECRET, users, now)).toBeUndefined();
+  });
+
+  it("ends when the user is removed or the password changes, and on logout", () => {
+    const { token, session } = createSession(user, SECRET);
+    expect(readSession(token, SECRET, [])).toBeUndefined();
+    expect(readSession(token, SECRET, [{ ...user, hash: hashPassword("another-Pass-99") }])).toBeUndefined();
+    expect(readSession(token, SECRET, users)).toBeDefined();
+    revokeSession(session);
+    expect(readSession(token, SECRET, users)).toBeUndefined();
+  });
+
+  it("CSRF tokens belong to one session", () => {
+    const a = createSession(user, SECRET).session;
+    const b = createSession(user, SECRET).session;
+    expect(csrfValid(a, SECRET, csrfToken(a, SECRET))).toBe(true);
+    expect(csrfValid(a, SECRET, csrfToken(b, SECRET))).toBe(false);
+    expect(csrfValid(a, SECRET, null)).toBe(false);
+    expect(csrfValid(a, SECRET, "")).toBe(false);
+  });
+});
+
+describe("login throttling", () => {
+  it(`locks an e-mail after ${MAX_FAILS} failures from any address, for 15 minutes`, () => {
+    const g = new LoginGuard();
+    const t0 = 1_000_000_000;
+    for (let i = 0; i < MAX_FAILS; i++) {
+      expect(g.check(loginKeys(`10.0.0.${i}`, "baba@example.com"), t0 + i)).toBe(0);
+      g.fail(loginKeys(`10.0.0.${i}`, "baba@example.com"), t0 + i);
+    }
+    expect(g.check(loginKeys("10.9.9.9", "baba@example.com"), t0 + 10)).toBeGreaterThan(0);
+    expect(g.check(loginKeys("10.9.9.9", "other@example.com"), t0 + 10)).toBe(0);
+    expect(g.check(loginKeys("10.9.9.9", "baba@example.com"), t0 + MAX_FAILS + LOCK_MS)).toBe(0);
+  });
+
+  it("a flood of failures with made-up e-mails cannot evict the owner account's lock", () => {
+    const owner = "email:baba@example.com";
+    const g = new LoginGuard(undefined, undefined, undefined, { maxKeys: 50, keep: (k) => k === owner });
+    const t0 = 5_000_000;
+    for (let i = 0; i < MAX_FAILS; i++) g.fail(loginKeys(`10.0.0.${i}`, "baba@example.com"), t0 + i);
+    expect(g.lockedFor(owner, t0 + 10)).toBeGreaterThan(0);
+    for (let i = 0; i < 500; i++) g.fail(loginKeys(`ua:${i}`, `rnd${i}@example.com`), t0 + 20 + i);
+    expect(g.lockedFor(owner, t0 + 600)).toBeGreaterThan(0);
+    // other keys are still capped (the owner's key is the only one kept beyond the limit)
+    expect(g.lockedFor("email:rnd0@example.com", t0 + 600)).toBe(0);
+    // without `keep` the same flood wipes it: the bug this guards against
+    const plain = new LoginGuard(undefined, undefined, undefined, { maxKeys: 50 });
+    for (let i = 0; i < MAX_FAILS; i++) plain.fail(loginKeys(`10.0.0.${i}`, "baba@example.com"), t0 + i);
+    for (let i = 0; i < 500; i++) plain.fail(loginKeys(`ua:${i}`, `rnd${i}@example.com`), t0 + 20 + i);
+    expect(plain.lockedFor(owner, t0 + 600)).toBe(0);
+  });
+
+  it("locks an address that tries many e-mails, and a success clears only the e-mail", () => {
+    const g = new LoginGuard();
+    for (let i = 0; i < MAX_FAILS; i++) g.fail(loginKeys("10.1.1.1", `u${i}@example.com`), 1000 + i);
+    expect(g.check(loginKeys("10.1.1.1", "new@example.com"), 2000)).toBeGreaterThan(0);
+    g.succeed("email:u0@example.com");
+    expect(g.check(loginKeys("10.1.1.1", "u0@example.com"), 2000)).toBeGreaterThan(0);
+  });
+});
+
+describe("environment rules for the owner screen", () => {
+  const base = { WOO_URL: "https://shop.example", ORDER_COOKIE_SECRET: SECRET.split("").reverse().join("") };
+  const users = `baba@example.com:${hashPassword("Kz8-vq2!mRt7wp")}`;
+  const keys = (e: Record<string, string>) => checkEnv({ ...base, ...e }, { production: false }).filter((i) => i.level === "error").map((i) => i.key);
+
+  it("needs a session secret next to ADMIN_USERS, of its own", () => {
+    expect(keys({ ADMIN_USERS: users })).toContain("ADMIN_SESSION_SECRET");
+    expect(keys({ ADMIN_USERS: users, ADMIN_SESSION_SECRET: SECRET })).not.toContain("ADMIN_SESSION_SECRET");
+    expect(keys({ ADMIN_USERS: users, ADMIN_SESSION_SECRET: base.ORDER_COOKIE_SECRET })).toContain("ADMIN_SESSION_SECRET");
+    expect(keys({ ADMIN_USERS: users, ADMIN_SESSION_SECRET: SECRET, HEALTH_TOKEN: SECRET })).toContain("ADMIN_SESSION_SECRET");
+    expect(keys({ ADMIN_USERS: users, ADMIN_SESSION_SECRET: "short" })).toContain("ADMIN_SESSION_SECRET");
+  });
+
+  it("flags a broken ADMIN_USERS line and a half-entered store key", () => {
+    expect(keys({ ADMIN_USERS: "baba@example.com:sifre123", ADMIN_SESSION_SECRET: SECRET })).toContain("ADMIN_USERS");
+    expect(keys({ WOO_ADMIN_KEY: "ck_x" })).toContain("WOO_ADMIN_KEY");
+    expect(keys({ WOO_ADMIN_WRITE: "evet" })).toContain("WOO_ADMIN_WRITE");
+  });
+});
+
+describe("admin store keys never touch checkout", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("orderMode stays store-api and wooConfigured stays false when only WOO_ADMIN_* are set", async () => {
+    vi.stubEnv("WOO_URL", "https://shop.example");
+    vi.stubEnv("WOO_CONSUMER_KEY", "");
+    vi.stubEnv("WOO_CONSUMER_SECRET", "");
+    vi.stubEnv("WOO_ADMIN_KEY", "ck_admin_only");
+    vi.stubEnv("WOO_ADMIN_SECRET", "cs_admin_only");
+    vi.stubEnv("WOO_ADMIN_WRITE", "1");
+    vi.resetModules();
+    const { orderMode } = await import("@/lib/orders");
+    const woo = await import("@/lib/woocommerce");
+    const { env } = await import("@/lib/env");
+    expect(orderMode()).toBe("store-api");
+    expect(woo.wooConfigured).toBe(false);
+    expect(env.wooKey).toBeUndefined();
+    expect(env.wooSecret).toBeUndefined();
+    const { cardMode } = await import("@/lib/iyzico");
+    expect(cardMode()).not.toBe("iyzico");
+  });
+});
+
+// ── order log ────────────────────────────────────────────────────────────────
+
+const rec = (over: Partial<OrderLogRecord> = {}): OrderLogRecord => ({
+  v: 1,
+  id: "41250",
+  number: "41250",
+  createdAt: new Date().toISOString(),
+  mode: "store-api",
+  payment: "cod",
+  status: "processing",
+  totals: { items: 180, shipping: 120, fees: 0, total: 300 },
+  lines: [{ sku: "MXC-CR2032-6", name: "Maxycell CR2032 Lityum Düğme Pil", cards: 1, pieces: 6, qty: 2, unitPrice: 90 }],
+  customer: { name: "Ayşe Yılmaz", phone: "05321234567", email: "ayse@example.com" },
+  address: { line1: "Bir Sok. 1", district: "Çankaya", city: "Ankara" },
+  ...over,
+});
+
+describe("order log", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "mxc-log-"));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("appends one line per order with file mode 0600 and reads them back", async () => {
+    const { appendOrderLog, readOrderLog, ORDER_LOG_FILE } = await import("@/lib/orderLog");
+    await appendOrderLog(rec({ id: "1", number: "1" }), dir);
+    await appendOrderLog(rec({ id: "2", number: "2" }), dir);
+    const file = path.join(dir, ORDER_LOG_FILE);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await readOrderLog(dir)).map((r) => r.id)).toEqual(["1", "2"]);
+    expect(await readFile(file, "utf8")).not.toMatch(/orderKey|wc_order_/);
+  });
+
+  it("drops records older than 365 days on write and skips broken lines", async () => {
+    const { appendOrderLog, pruneOrderLog, readOrderLog, resetPruneClock, ORDER_LOG_FILE } = await import("@/lib/orderLog");
+    const file = path.join(dir, ORDER_LOG_FILE);
+    const old = rec({ id: "old", createdAt: new Date(Date.now() - 400 * 86_400_000).toISOString() });
+    await writeFile(file, JSON.stringify(old) + "\n{broken\n" + JSON.stringify(rec({ id: "kept" })) + "\n", { mode: 0o644 });
+    expect((await readOrderLog(dir)).map((r) => r.id)).toEqual(["kept"]);
+    resetPruneClock();
+    await appendOrderLog(rec({ id: "new" }), dir);
+    const text = await readFile(file, "utf8");
+    expect(text).not.toContain('"old"');
+    expect(text).not.toContain("{broken");
+    expect((await readOrderLog(dir)).map((r) => r.id)).toEqual(["kept", "new"]);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await pruneOrderLog(dir)).toBe(0);
+  });
+
+  it("waits for another process's lock (a prune in progress) instead of appending under it, and breaks a stale lock", async () => {
+    const { appendOrderLog, readOrderLog, ORDER_LOG_FILE, LOCK_STALE_MS } = await import("@/lib/orderLog");
+    const file = path.join(dir, ORDER_LOG_FILE);
+    const lock = `${file}.lock`;
+    await writeFile(file, JSON.stringify(rec({ id: "a" })) + "\n", { mode: 0o600 });
+    // another process holds the lock: it has read the file and is about to rename its pruned copy over it
+    await writeFile(lock, "99999");
+    let finished = false;
+    const pending = appendOrderLog(rec({ id: "b" }), dir).then(() => (finished = true));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(finished).toBe(false);
+    expect(await readFile(file, "utf8")).not.toContain('"b"');
+    // ...its rename lands (with the snapshot it read), then it releases the lock
+    await writeFile(`${file}.other.tmp`, JSON.stringify(rec({ id: "a" })) + "\n");
+    await rename(`${file}.other.tmp`, file);
+    await rm(lock);
+    await pending;
+    expect((await readOrderLog(dir)).map((r) => r.id)).toEqual(["a", "b"]);
+    await expect(stat(lock)).rejects.toThrow();
+    // a lock left by a crashed process is broken after LOCK_STALE_MS
+    await writeFile(lock, "1");
+    const old = new Date(Date.now() - LOCK_STALE_MS - 5_000);
+    await utimes(lock, old, old);
+    await appendOrderLog(rec({ id: "c" }), dir);
+    expect((await readOrderLog(dir)).map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("a full log prunes expired records first and takes orders again instead of staying blocked", async () => {
+    const { appendOrderLog, readOrderLog, setOrderLogLimit, ORDER_LOG_FILE } = await import("@/lib/orderLog");
+    const file = path.join(dir, ORDER_LOG_FILE);
+    const expired = Array.from({ length: 20 }, (_, i) => JSON.stringify(rec({ id: `flood${i}`, createdAt: new Date(Date.now() - 400 * 86_400_000).toISOString() }))).join("\n") + "\n";
+    await writeFile(file, expired, { mode: 0o600 });
+    setOrderLogLimit(2_000);
+    try {
+      expect((await stat(file)).size).toBeGreaterThan(2_000);
+      await appendOrderLog(rec({ id: "real" }), dir);
+      expect((await readOrderLog(dir)).map((r) => r.id)).toEqual(["real"]);
+      expect(await readFile(file, "utf8")).not.toContain("flood");
+      // still full of fresh records: refused (and the caller only logs it)
+      await writeFile(file, Array.from({ length: 20 }, (_, i) => JSON.stringify(rec({ id: `fresh${i}` }))).join("\n") + "\n");
+      await expect(appendOrderLog(rec({ id: "late" }), dir)).rejects.toThrow(/full/);
+    } finally {
+      setOrderLogLimit();
+    }
+  });
+
+  it("builds the record without the order key and with cards / pieces per line", async () => {
+    const { orderRecordFrom } = await import("@/lib/orderLog");
+    const order = { id: "77", number: "77", status: "pending", total: 300, shipping: 120, fees: 0, payment: "card", createdAt: "2026-11-30T10:00:00.000Z", source: "store-api", orderKey: "wc_order_SECRET", redirectUrl: "https://x", lines: [], customer: {}, address: {} } as never;
+    const product = { sku: "MXC-CR2032-6-2K", name: "CR2032 2 kart", price: 90, cards: 2, packSize: 12 } as never;
+    const payload = { customer: { firstName: "Ada", lastName: "Kaya", email: "ada@example.com", phone: "05551112233" }, address: { line1: "Sok 1", district: "Çankaya", city: "Ankara", postcode: "", note: "Kapıya bırakın" }, payment: "card", lines: [] } as never;
+    const r = orderRecordFrom(order, [{ product, quantity: 2 }], payload);
+    expect(JSON.stringify(r)).not.toContain("wc_order_SECRET");
+    expect(r.lines[0]).toMatchObject({ cards: 2, pieces: 12, qty: 2, unitPrice: 90 });
+    expect(r.totals).toEqual({ items: 180, shipping: 120, fees: 0, total: 300 });
+    expect(r.customer.name).toBe("Ada Kaya");
+    expect(r.address.note).toBe("Kapıya bırakın");
+  });
+
+  it("a write failure is logged and never thrown at the checkout", async () => {
+    vi.stubEnv("DATA_DIR", "/dev/null/not-a-dir");
+    vi.resetModules();
+    const { scheduleOrderLog } = await import("@/lib/orderLog");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => scheduleOrderLog(() => rec({ id: "9" }))).not.toThrow();
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith("[order-log] could not record order", "9", expect.any(String)));
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("Ayşe");
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+});
+
+// ── actions ──────────────────────────────────────────────────────────────────
+
+describe("action state machine", () => {
+  const input = (over: Partial<ActionInput>): ActionInput => ({ action: "prepare", orderId: "41250", expectedStatus: "pending", requestId: "req-12345678", ...over });
+
+  it("offers only the buttons that fit the status and payment", () => {
+    expect(allowedActions("pending", "cod")).toEqual(["prepare", "cancel"]);
+    expect(allowedActions("pending", "card")).toEqual(["cancel"]);
+    expect(allowedActions("on-hold", "bacs")).toEqual(["bacs_paid", "cancel"]);
+    expect(allowedActions("on-hold", "card")).toEqual(["cancel"]);
+    expect(allowedActions("processing", "card")).toEqual(["shipped", "cancel"]);
+    expect(allowedActions("completed", "cod")).toEqual([]);
+    expect(allowedActions("refunded", "card")).toEqual([]);
+    expect(allowedActions("kargoda", "cod")).toEqual([]);
+  });
+
+  it("refuses when the order changed since the page was loaded", () => {
+    const r = planAction(input({ expectedStatus: "pending" }), { status: "processing", payment: "cod" }, "baba@example.com");
+    expect(r).toMatchObject({ ok: false, code: "stale" });
+  });
+
+  it("refuses an action that does not fit, even with a matching status", () => {
+    expect(planAction(input({ action: "bacs_paid", expectedStatus: "on-hold" }), { status: "on-hold", payment: "card" }, "x")).toMatchObject({ ok: false, code: "not_allowed" });
+    expect(planAction(input({ action: "prepare", expectedStatus: "pending" }), { status: "pending", payment: "card" }, "x")).toMatchObject({ ok: false, code: "not_allowed" });
+  });
+
+  it("shipping needs carrier and tracking number and writes a customer note with the link", () => {
+    expect(validateActionInput({ action: "shipped", orderId: "1", expectedStatus: "processing", requestId: "req-12345678" })).toMatchObject({ ok: false });
+    expect(validateActionInput({ action: "shipped", orderId: "1", expectedStatus: "processing", requestId: "req-12345678", carrier: "diger", tracking: "ABC12345" })).toMatchObject({ ok: false });
+    const v = validateActionInput({ action: "shipped", orderId: "1", expectedStatus: "processing", requestId: "req-12345678", carrier: "aras", tracking: " 1234 5678 90 " });
+    expect(v.ok).toBe(true);
+    const i = (v as { input: ActionInput }).input;
+    expect(i.tracking).toBe("1234567890");
+    const r = planAction(i, { status: "processing", payment: "cod" }, "baba@example.com");
+    expect(r.ok && r.plan.targetStatus).toBe("completed");
+    expect(r.ok && r.plan.customerNote).toContain("Aras Kargo");
+    expect(r.ok && r.plan.customerNote).toContain(trackingUrl(i)!);
+    expect(r.ok && r.plan.privateNote).toMatch(/^\[Maxycell yönetim\] baba@example\.com: Kargoya verildi/);
+  });
+
+  it("cancel needs a reason and only changes the status", () => {
+    expect(validateActionInput({ action: "cancel", orderId: "1", expectedStatus: "processing", requestId: "req-12345678", reason: " " })).toMatchObject({ ok: false });
+    const v = validateActionInput({ action: "cancel", orderId: "1", expectedStatus: "processing", requestId: "req-12345678", reason: "Müşteri <b>vazgeçti</b>" });
+    const r = planAction((v as { input: ActionInput }).input, { status: "processing", payment: "card" }, "x");
+    expect(r.ok && r.plan).toMatchObject({ targetStatus: "cancelled", customerNote: undefined });
+    expect(r.ok && r.plan.privateNote).not.toContain("<b>");
+  });
+
+  it("rejects unknown actions, ids and request ids", () => {
+    expect(validateActionInput({ action: "refund", orderId: "1", expectedStatus: "processing", requestId: "req-12345678" }).ok).toBe(false);
+    expect(validateActionInput({ action: "prepare", orderId: "1;drop", expectedStatus: "pending", requestId: "req-12345678" }).ok).toBe(false);
+    expect(validateActionInput({ action: "prepare", orderId: "1", expectedStatus: "pending", requestId: "x" }).ok).toBe(false);
+    expect(validateActionInput(null).ok).toBe(false);
+  });
+
+  it("maps the store gateway back to the storefront payment", () => {
+    expect(paymentFromGateway("bacs")).toBe("bacs");
+    expect(paymentFromGateway("cod", "cod_card")).toBe("cod_card");
+    expect(paymentFromGateway("cod", "cod")).toBe("cod");
+    expect(paymentFromGateway("iyzico", "cod")).toBe("card");
+    expect(paymentFromGateway(undefined, "bacs")).toBe("bacs");
+  });
+});
+
+describe("list view helpers", () => {
+  const records = [
+    rec({ id: "1", number: "1", payment: "card", status: "pending", customer: { name: "Ayşe Yılmaz", phone: "0532 123 45 67", email: "a@example.com" }, createdAt: "2026-11-29T22:30:00.000Z" }),
+    rec({ id: "2", number: "2", payment: "cod", status: "processing", customer: { name: "Mehmet Işık", phone: "05559998877", email: "m@example.com" }, createdAt: "2026-11-28T10:00:00.000Z" }),
+    rec({ id: "3", number: "3", payment: "bacs", status: "on-hold", customer: { name: "Can Er", phone: "05441110000", email: "c@example.com" }, totals: { items: 90, shipping: 120, fees: 0, total: 210 }, createdAt: "2026-11-27T10:00:00.000Z" }),
+  ];
+
+  it("filters by payment, Istanbul calendar day and search (number, name without accents, phone digits)", () => {
+    expect(istanbulDay("2026-11-29T22:30:00.000Z")).toBe("2026-11-30");
+    expect(prefilter(records, parseFilters({ odeme: "card" })).map((r) => r.id)).toEqual(["1"]);
+    expect(prefilter(records, parseFilters({ from: "2026-11-30" })).map((r) => r.id)).toEqual(["1"]);
+    expect(prefilter(records, parseFilters({ to: "2026-11-28" })).map((r) => r.id)).toEqual(["2", "3"]);
+    expect(prefilter(records, parseFilters({ q: "#2" })).map((r) => r.id)).toEqual(["2"]);
+    expect(prefilter(records, parseFilters({ q: "mehmet isik" })).map((r) => r.id)).toEqual(["2"]);
+    expect(prefilter(records, parseFilters({ q: "532 123" })).map((r) => r.id)).toEqual(["1"]);
+    expect(parseFilters({ odeme: "bitcoin", durum: "<x>", from: "dün", sayfa: "-4" })).toEqual({ odeme: undefined, durum: undefined, from: undefined, to: undefined, q: undefined, page: 1 });
+  });
+
+  it("prefers the live status, knows when a card order was paid, and sums revenue of paid/processing/completed", () => {
+    const live = new Map([["1", { status: "processing", date_paid: "2026-11-30T01:00:00" }], ["3", { status: "cancelled" }]]);
+    const rows = toRows(records, live);
+    expect(rows.map((r) => [r.status, r.from, r.paid])).toEqual([["processing", "store", "paid"], ["processing", "log", undefined], ["cancelled", "store", undefined]]);
+    expect(totals(rows)).toEqual({ count: 3, revenue: 600, revenueOrders: 2 });
+    expect(filterRows(rows, parseFilters({ durum: "cancelled" })).map((r) => r.rec.id)).toEqual(["3"]);
+    expect(cardPaid({ payment: "card" })).toBe("unknown");
+    expect(cardPaid({ payment: "card" }, { status: "pending" })).toBe("waiting");
+  });
+
+  it("labels known statuses in Turkish and shows custom ones verbatim; pages of 25; short product line", () => {
+    expect(statusLabel("on-hold")).toBe("Beklemede");
+    expect(statusLabel("kargoya-verildi")).toBe("kargoya-verildi");
+    const p = paginate(Array.from({ length: 60 }, (_, i) => i), 3);
+    expect(p).toMatchObject({ page: 3, pages: 3 });
+    expect(p.items).toHaveLength(10);
+    expect(shortLines(records[0])).toBe("CR2032 Lityum Düğme Pil ×2 kart");
+  });
+});
+
+// ── WooCommerce admin client against a fake REST server ─────────────────────
+
+interface FakeOrder {
+  id: number;
+  status: string;
+  payment_method: string;
+  date_paid: string | null;
+  notes: { id: number; note: string; customer_note: boolean; date_created: string }[];
+}
+const store = new Map<number, FakeOrder>();
+const writes: string[] = [];
+/** The next N status changes fail with a 500 (store hiccup). */
+const fake = { failPuts: 0 };
+let server: http.Server;
+let storeUrl = "";
+
+beforeAll(async () => {
+  server = http.createServer(async (req, res) => {
+    const auth = Buffer.from((req.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
+    const [key] = auth.split(":");
+    const send = (code: number, body: unknown) => {
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (!["ck_read", "ck_rw", "ck_ro403"].includes(key)) return send(401, { code: "woocommerce_rest_cannot_view" });
+    const url = new URL(req.url!, "http://x");
+    let body = "";
+    for await (const c of req) body += c;
+    const write = req.method !== "GET";
+    if (write && key === "ck_ro403") return send(403, { code: "woocommerce_rest_cannot_edit" });
+    if (write && key !== "ck_rw") return send(401, { code: "woocommerce_rest_authentication_error", message: "The API key provided does not have write permissions." });
+    const view = (o: FakeOrder) => ({ id: o.id, number: String(o.id), status: o.status, payment_method: o.payment_method, date_paid: o.date_paid, total: "300.00" });
+    const m = url.pathname.match(/^\/wp-json\/wc\/v3\/orders\/(\d+)(\/notes)?$/);
+    if (url.pathname === "/wp-json/wc/v3/orders") {
+      const ids = (url.searchParams.get("include") ?? "").split(",").filter(Boolean).map(Number);
+      return send(200, [...store.values()].filter((o) => !ids.length || ids.includes(o.id)).map(view));
+    }
+    if (!m || !store.has(Number(m[1]))) return send(404, { code: "woocommerce_rest_shop_order_invalid_id" });
+    const o = store.get(Number(m[1]))!;
+    if (m[2]) {
+      if (req.method === "POST") {
+        const b = JSON.parse(body);
+        const note = { id: o.notes.length + 1, note: b.note, customer_note: b.customer_note, date_created: "2026-11-30T12:00:00" };
+        o.notes.push(note);
+        writes.push(`note:${o.id}:${b.customer_note ? "customer" : "private"}`);
+        return send(201, note);
+      }
+      return send(200, o.notes);
+    }
+    if (req.method === "PUT") {
+      if (fake.failPuts > 0) {
+        fake.failPuts--;
+        return send(500, { code: "internal_server_error" });
+      }
+      const b = JSON.parse(body);
+      o.status = b.status;
+      writes.push(`status:${o.id}:${b.status}`);
+    }
+    return send(200, view(o));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  storeUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+const seed = () => {
+  store.clear();
+  writes.length = 0;
+  fake.failPuts = 0;
+  store.set(101, { id: 101, status: "processing", payment_method: "cod", date_paid: null, notes: [] });
+  store.set(102, { id: 102, status: "on-hold", payment_method: "bacs", date_paid: null, notes: [] });
+  store.set(103, { id: 103, status: "pending", payment_method: "iyzico", date_paid: null, notes: [] });
+};
+
+describe("WooCommerce admin client", () => {
+  beforeEach(seed);
+
+  it("reads orders and notes, and tells a read-only key from a broken one", async () => {
+    const ro = createWooAdminClient({ url: storeUrl, key: "ck_read", secret: "cs_x" });
+    expect((await ro.getOrder("101")).status).toBe("processing");
+    expect((await ro.listOrders(["101", "103", "x"])).map((o) => o.id).sort()).toEqual([101, 103]);
+    const err = await ro.setStatus("101", "completed").catch((e) => e);
+    expect(err).toBeInstanceOf(WooAdminError);
+    expect((err as WooAdminError).denied).toBe(true);
+    const bad = createWooAdminClient({ url: storeUrl, key: "ck_revoked", secret: "cs_x" });
+    expect(((await bad.probe().catch((e) => e)) as WooAdminError).status).toBe(401);
+    expect(store.get(101)!.status).toBe("processing");
+  });
+
+  it("never sends keys over plain http to a remote host, and refuses odd ids", async () => {
+    expect(() => createWooAdminClient({ url: "http://shop.example", key: "ck", secret: "cs" })).toThrow(/https/);
+    const c = createWooAdminClient({ url: storeUrl, key: "ck_rw", secret: "cs" });
+    await expect(c.getOrder("../products")).rejects.toThrow(/invalid order id/);
+  });
+});
+
+describe("owner actions end to end (fake store, temp DATA_DIR)", () => {
+  let dir: string;
+  const loadWith = async (key: string, write = "1") => {
+    vi.stubEnv("WOO_URL", storeUrl);
+    vi.stubEnv("WOO_CONSUMER_KEY", "");
+    vi.stubEnv("WOO_CONSUMER_SECRET", "");
+    vi.stubEnv("WOO_ADMIN_KEY", key);
+    vi.stubEnv("WOO_ADMIN_SECRET", "cs_test");
+    vi.stubEnv("WOO_ADMIN_WRITE", write);
+    vi.stubEnv("DATA_DIR", dir);
+    vi.resetModules();
+    const log = await import("@/lib/orderLog");
+    for (const [id, payment] of [["101", "cod"], ["102", "bacs"], ["103", "card"]] as const) await log.appendOrderLog(rec({ id, number: id, payment, status: "pending" }), dir);
+    return { orders: await import("@/lib/adminOrders"), woo: await import("@/lib/wooAdmin"), orderMode: (await import("@/lib/orders")).orderMode };
+  };
+  const input = (over: Partial<ActionInput>): ActionInput => ({ action: "shipped", orderId: "101", expectedStatus: "processing", requestId: `r${Math.random().toString(36).slice(2, 12)}`, carrier: "yurtici", tracking: "YK1234567", ...over });
+
+  beforeEach(async () => {
+    seed();
+    dir = await mkdtemp(path.join(os.tmpdir(), "mxc-act-"));
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("ships: customer note first, then completed, then a private note; audit-logged; a repeat does nothing", async () => {
+    const { orders, orderMode } = await loadWith("ck_rw");
+    expect(orderMode()).toBe("store-api");
+    const i = input({});
+    const out = await orders.executeAction(i, "baba@example.com");
+    expect(out).toMatchObject({ ok: true, newStatus: "completed" });
+    expect(writes).toEqual(["note:101:customer", "status:101:completed", "note:101:private"]);
+    expect(store.get(101)!.notes[1].note).toBe("[Maxycell yönetim] baba@example.com: Kargoya verildi (Yurtiçi Kargo, takip YK1234567)");
+    // the same click again: answered from memory, nothing sent
+    expect(await orders.executeAction(i, "baba@example.com")).toEqual(out);
+    // a new click from the stale page: refused by the optimistic check
+    expect(await orders.executeAction(input({}), "baba@example.com")).toMatchObject({ ok: false, status: 409 });
+    expect(writes).toHaveLength(3);
+    const audit = await readFile(path.join(dir, "admin-audit.jsonl"), "utf8");
+    expect(audit).toContain('"action":"shipped"');
+    expect(audit).toContain('"result":"ok"');
+    expect(audit).toContain('"result":"refused:409"');
+    expect((await stat(path.join(dir, "admin-audit.jsonl"))).mode & 0o777).toBe(0o600);
+  });
+
+  it("marks a bank transfer paid only from on-hold, and refuses a status changed elsewhere (e.g. by Sentos)", async () => {
+    const { orders } = await loadWith("ck_rw");
+    expect(await orders.executeAction(input({ action: "bacs_paid", orderId: "102", expectedStatus: "on-hold" }), "x@example.com")).toMatchObject({ ok: true, newStatus: "processing" });
+    store.get(101)!.status = "completed"; // changed on the store since the page was loaded
+    expect(await orders.executeAction(input({ action: "cancel", orderId: "101", expectedStatus: "processing", reason: "Müşteri vazgeçti" }), "x@example.com")).toMatchObject({ ok: false, status: 409 });
+    expect(store.get(101)!.status).toBe("completed");
+  });
+
+  it("a read-only key: the first write gets 401, the key is marked read-only and the buttons go away", async () => {
+    const { orders, woo } = await loadWith("ck_read");
+    expect(woo.storeCapability().write).toBe(true);
+    const out = await orders.executeAction(input({ action: "cancel", orderId: "103", expectedStatus: "pending", reason: "Test iptali" }), "x@example.com");
+    expect(out).toMatchObject({ ok: false, status: 403 });
+    expect(out.message).toMatch(/okuma/i);
+    expect(woo.storeCapability()).toMatchObject({ configured: true, read: "ok", write: false, writeDenied: true });
+    expect(store.get(103)!.status).toBe("pending");
+  });
+
+  it("a 403 on the first write is treated as a read-only key too", async () => {
+    const { orders, woo } = await loadWith("ck_ro403");
+    const out = await orders.executeAction(input({ action: "bacs_paid", orderId: "102", expectedStatus: "on-hold" }), "x@example.com");
+    expect(out).toMatchObject({ ok: false, status: 403 });
+    expect(woo.storeCapability().writeDenied).toBe(true);
+    expect(store.get(102)!.status).toBe("on-hold");
+  });
+
+  it("without WOO_ADMIN_WRITE=1 nothing is written", async () => {
+    const { orders, woo } = await loadWith("ck_rw", "");
+    expect(woo.storeCapability().write).toBe(false);
+    expect(await orders.executeAction(input({}), "x@example.com")).toMatchObject({ ok: false, status: 403 });
+    expect(writes).toEqual([]);
+  });
+
+  it("pressing 'Evet' again after a store error really tries again (failures are not replayed from memory)", async () => {
+    const { orders } = await loadWith("ck_rw");
+    const i = input({});
+    fake.failPuts = 1; // customer note goes out, then the status change fails
+    const first = await orders.executeAction(i, "baba@example.com");
+    expect(first).toMatchObject({ ok: false, status: 502 });
+    expect(first.message).toMatch(/tekrar deneyin/);
+    expect(store.get(101)!.status).toBe("processing");
+    // the same request id again (the button stays enabled): reaches the store, no second customer note
+    const retry = await orders.executeAction(i, "baba@example.com");
+    expect(retry).toMatchObject({ ok: true, newStatus: "completed" });
+    expect(store.get(101)!.notes.filter((n) => n.customer_note)).toHaveLength(1);
+    // a success is still answered once
+    expect(await orders.executeAction(i, "baba@example.com")).toEqual(retry);
+    expect(writes.filter((w) => w.startsWith("status:"))).toEqual(["status:101:completed"]);
+  });
+
+  it("the confirm button gets a new request id after a refusal, and keeps it when no answer came", () => {
+    const make = () => "fresh-id-123";
+    expect(nextRequestId("old-id-123", "refused", make)).toBe("fresh-id-123");
+    expect(nextRequestId("old-id-123", "none", make)).toBe("old-id-123");
+    expect(nextRequestId("old-id-123", "ok", make)).toBe("old-id-123");
+  });
+
+  it("orders the site never logged are not touched", async () => {
+    const { orders } = await loadWith("ck_rw");
+    store.set(999, { id: 999, status: "processing", payment_method: "cod", date_paid: null, notes: [] });
+    expect(await orders.executeAction(input({ orderId: "999" }), "x@example.com")).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe("login route", () => {
+  let dir: string;
+  const PASSWORD = "Kz8-vq2!mRt7wp";
+  const users = `baba@example.com:${hashPassword(PASSWORD)}`;
+  const load = async (extra: Record<string, string> = {}) => {
+    vi.stubEnv("ADMIN_USERS", users);
+    vi.stubEnv("ADMIN_SESSION_SECRET", SECRET);
+    vi.stubEnv("DATA_DIR", dir);
+    for (const [k, v] of Object.entries(extra)) vi.stubEnv(k, v);
+    vi.resetModules();
+    return import("@/app/yonetim/api/giris/route");
+  };
+  const post = (route: { POST: (r: Request) => Promise<Response> }, body: object, headers: Record<string, string> = {}) =>
+    route.POST(new Request("http://localhost:3000/yonetim/api/giris", { method: "POST", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", "x-forwarded-for": "203.0.113.7", ...headers }, body: JSON.stringify(body) }));
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "mxc-login-"));
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("is a 404 when the owner screen is not configured", async () => {
+    const route = await load({ ADMIN_USERS: "" });
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD })).status).toBe(404);
+  });
+
+  it("answers 404 to every other method when switched off (no 405 / Allow header revealing the area), 405 when on", async () => {
+    const methods = ["GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
+    const call = async (on: boolean) => {
+      vi.stubEnv("ADMIN_USERS", on ? users : "");
+      vi.stubEnv("ADMIN_SESSION_SECRET", SECRET);
+      vi.stubEnv("DATA_DIR", dir);
+      vi.resetModules();
+      const routes = [await import("@/app/yonetim/api/giris/route"), await import("@/app/yonetim/api/islem/route"), await import("@/app/yonetim/api/cikis/route")];
+      const out: number[] = [];
+      for (const r of routes) {
+        for (const m of methods) {
+          const res = await (r as unknown as Record<string, () => Promise<Response>>)[m]();
+          out.push(res.status);
+          expect(res.headers.get("cache-control")).toContain("no-store");
+          if (!on) expect(res.headers.get("allow")).toBeNull();
+        }
+      }
+      return out;
+    };
+    expect(new Set(await call(false))).toEqual(new Set([404]));
+    expect(new Set(await call(true))).toEqual(new Set([405]));
+  });
+
+  it("never writes what was typed into the e-mail field to the audit log unless it is an owner account", async () => {
+    const route = await load();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    // the password typed into the e-mail field (and "email password" pasted there), something in the password field
+    expect((await post(route, { email: PASSWORD, password: "x" })).status).toBe(401);
+    expect((await post(route, { email: `baba@example.com ${PASSWORD}`, password: "x" }, { "x-forwarded-for": "203.0.113.8" })).status).toBe(401);
+    // a well-formed but unknown e-mail is not logged either; the owner's own e-mail is
+    expect((await post(route, { email: "nobody@example.com", password: "Wrong-pass-1" }, { "x-forwarded-for": "203.0.113.9" })).status).toBe(401);
+    expect((await post(route, { email: "baba@example.com", password: "Wrong-pass-1" }, { "x-forwarded-for": "203.0.113.9" })).status).toBe(401);
+    // lockout of the address that typed the password: still not logged
+    for (let i = 0; i < 4; i++) await post(route, { email: `${PASSWORD}${i}`, password: "x" });
+    expect((await post(route, { email: PASSWORD, password: "x" })).status).toBe(429);
+    const audit = await readFile(path.join(dir, "admin-audit.jsonl"), "utf8");
+    expect(audit).not.toContain(PASSWORD.toLowerCase());
+    expect(audit).not.toContain("nobody@example.com");
+    expect(audit).toContain('"who":"(bilinmeyen)","action":"login","result":"fail"');
+    expect(audit).toContain('"who":"(bilinmeyen)","action":"login","result":"locked"');
+    expect(audit).toContain('"who":"baba@example.com","action":"login","result":"fail"');
+    expect(JSON.stringify(err.mock.calls)).not.toContain(PASSWORD.toLowerCase());
+    err.mockRestore();
+  });
+
+  it("is a 404 when the session secret is reused from another setting", async () => {
+    const route = await load({ ORDER_COOKIE_SECRET: SECRET });
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD })).status).toBe(404);
+  });
+
+  it("refuses a request from another site", async () => {
+    const route = await load();
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { origin: "" })).status).toBe(403);
+  });
+
+  it("logs in with a strict, HttpOnly, Secure session cookie for /yonetim only", async () => {
+    const route = await load();
+    const res = await post(route, { email: " Baba@Example.com ", password: PASSWORD });
+    expect(res.status).toBe(200);
+    const cookie = res.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/^mxc_admin=/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=strict/i);
+    expect(cookie).toMatch(/Path=\/yonetim/);
+    expect(cookie).toMatch(/Max-Age=43200/);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("answers the same generic error for a wrong password and an unknown user, locks after 5 failures, never logs the password", async () => {
+    const route = await load();
+    const unknown = await post(route, { email: "nobody@example.com", password: "Wrong-pass-1" });
+    const wrong = await post(route, { email: "baba@example.com", password: "Wrong-pass-1" });
+    expect(unknown.status).toBe(401);
+    expect(await wrong.json()).toEqual(await unknown.json());
+    for (let i = 0; i < 3; i++) expect((await post(route, { email: "baba@example.com", password: `Wrong-pass-${i}` })).status).toBe(401);
+    // this address has used its 5 guesses: locked for every e-mail
+    expect((await post(route, { email: "other@example.com", password: "Wrong-pass-9" })).status).toBe(429);
+    // the e-mail's 5th failure comes from elsewhere; then even the right password from a third address is locked out
+    expect((await post(route, { email: "baba@example.com", password: "Wrong-pass-8" }, { "x-forwarded-for": "198.51.100.9" })).status).toBe(401);
+    const locked = await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.44" });
+    expect(locked.status).toBe(429);
+    expect(locked.headers.get("retry-after")).toBeTruthy();
+    const audit = await readFile(path.join(dir, "admin-audit.jsonl"), "utf8");
+    expect(audit).toContain('"result":"fail"');
+    expect(audit).toContain('"result":"locked"');
+    expect(audit).not.toContain("Wrong-pass");
+    expect(audit).not.toContain(PASSWORD);
+  });
+});

@@ -1,0 +1,137 @@
+# Sipariş ekranı (/yonetim)
+
+Mağaza sahibinin siparişleri tek ekranda görmesi için: `https://www.maxycell.com.tr/yonetim`.
+Ayarlanmadıkça bu adres **yoktur** (404 verir); arama motorlarına kapalıdır (`noindex`, robots.txt), hiçbir yerden bağlantı verilmez.
+
+Ekranda iki sekme var:
+
+- **Siparişler**: sitede verilen her sipariş, en yenisi üstte, sayfada 25. Durum, ödeme yöntemi (kapıda nakit / kapıda kart / kart / havale),
+  tarih aralığı ve arama (sipariş no, ad, telefon) ile süzülür. Üstte süzülen siparişlerin sayısı ve cirosu (hazırlanan, tamamlanan ve ödemesi alınan).
+  Bir siparişe tıklayınca ürünler, tutarlar, müşteri, adres, sipariş notu ve geçmiş açılır.
+- **Fiyat kontrol**: sitedeki her ürün kodu (SKU) için sitenin kendi kayıtlı fiyatı, mağazanın (teknokalite) fiyatı, mağazaya bağlı mı / "Yakında" mı
+  ve stok. Farklı fiyatlar kırmızı. Altta mağazada olup sitede karşılığı olmayan Maxycell ürünleri. Sentos için yer ayrıldı (Sentos API bilgileri
+  şu an çalışmadığı için bağlı değil).
+
+## Bilgiler nereden geliyor?
+
+1. **Sitenin kendi sipariş kaydı** (anahtar gerekmez): her sipariş verildiği anda `DATA_DIR/admin-orders.jsonl` dosyasına bir satır yazılır
+   (sipariş no, tarih, ödeme yöntemi, o anki durum, tutarlar, ürünler, müşteri adı/telefon/e-posta, adres, not). Dosya yalnızca sunucu
+   kullanıcısının okuyabileceği izinle (600) tutulur. Bu kayıt sipariş cevabı gönderildikten sonra yazılır: yazılamazsa sipariş yine alınır,
+   yalnızca sunucu günlüğüne `[order-log]` satırı düşer.
+2. **Mağaza anahtarı** (isteğe bağlı, aşağıda): varsa güncel durum, kart ödemesinin alınıp alınmadığı, kargo satırı, mağaza notları ve butonlar.
+
+Anahtar yoksa ekranın üstünde sarı bir not görünür: durumlar siparişin **verildiği andaki** durumdur ve kartla ödemelerde "Ödeme: bilinmiyor" yazar
+(kart ödemesi teknokalite'nin kendi iyzico sayfasında yapılır; site sonucu öğrenmez).
+
+## 1. Babanın hesabını açmak (bir kez)
+
+Bilgisayarda (Mac), proje klasöründe:
+
+```bash
+npm run admin:sifre
+```
+
+E-postayı, sonra şifreyi iki kez sorar (en az 10 karakter; yazarken ekranda hiçbir şey görünmez). Çıktı **tek satırdır**:
+
+```
+ADMIN_USERS=baba@ornek.com:scrypt.16384.8.1.….…
+```
+
+Şifre hiçbir yere yazılmaz; satırda yalnızca şifreden türetilmiş, geri çevrilemeyen bir özet (scrypt) vardır. Şifreyi babanıza ayrıca söyleyin.
+
+Bir de oturum anahtarı gerekir (bir kez, kimseyle paylaşmayın):
+
+```bash
+openssl rand -hex 32
+```
+
+Sonra hostta:
+
+1. cPanel → **File Manager** → ana klasör (`/home/KULLANICI`) → `maxycell-ayarlar.env` → sağ tık **Edit**.
+2. En alta iki satır ekleyin:
+   ```
+   ADMIN_USERS=<npm run admin:sifre çıktısındaki değer>
+   ADMIN_SESSION_SECRET=<openssl çıktısı>
+   ```
+   Birden çok kişi: `ADMIN_USERS=kisi1@…:scrypt…,kisi2@…:scrypt…` (virgülle, boşluksuz). `ADMIN_SESSION_SECRET` diğer
+   parolalardan (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, …) **farklı** olmalı; aynıysa ekran açılmaz.
+3. Kaydedin. Dosyanın izni **600** kalmalı.
+4. Uygulamayı yeniden başlatın: File Manager → `maxycell/tmp/` klasöründe `restart.txt` dosyasını oluşturun ya da açıp kaydedin
+   (klasör yoksa oluşturun). Uygulama bir sonraki ziyarette yeniden başlar. (cPanel → Setup Node.js App → **Restart** de aynı işi yapar.)
+5. `https://www.maxycell.com.tr/yonetim` → giriş.
+
+Şifre unutulursa ya da değiştirilecekse 1. adımı tekrarlayıp `ADMIN_USERS` satırını değiştirin ve yeniden başlatın: o kişinin açık oturumları
+kendiliğinden kapanır. Birini çıkarmak için kaydını silin. `ADMIN_SESSION_SECRET` değişirse herkesin oturumu kapanır.
+
+Güvenlik: oturum 12 saat sürer (sonra yeniden giriş), çerez yalnızca bu sitede ve yalnızca `/yonetim` altında gönderilir. 15 dakikada 5 hatalı
+denemeden sonra o e-posta ve o adres 15 dakika kilitlenir. Her giriş, çıkış ve işlem `DATA_DIR/admin-audit.jsonl` dosyasına yazılır (kim, ne zaman,
+hangi sipariş, ne yaptı, sonuç; şifre asla). `npm run health` raporunda `admin.enabled` ekranın açık olup olmadığını gösterir.
+
+## 2. Mağaza anahtarı (isteğe bağlı: güncel durum ve butonlar)
+
+teknokalite.com yönetim paneli:
+
+1. **WooCommerce → Ayarlar → Gelişmiş → REST API → Anahtar ekle**.
+2. Açıklama: `Maxycell yönetim ekranı`. Kullanıcı: mağaza yöneticisi.
+3. İzin:
+   - **Okuma**: yalnızca güncel durum, ödeme bilgisi, mağaza notları. Butonlar çıkmaz.
+   - **Okuma/Yazma**: ayrıca butonlar (aşağıda).
+4. **API anahtarı oluştur**. Çıkan `ck_…` ve `cs_…` değerlerini **yalnızca** ayar dosyasına yazın (e-postaya, sohbete, başka dosyaya değil):
+   ```
+   WOO_ADMIN_KEY=ck_…
+   WOO_ADMIN_SECRET=cs_…
+   WOO_ADMIN_WRITE=1        # yalnızca Okuma/Yazma anahtarında, butonları açar
+   ```
+5. Yeniden başlatın (yukarıdaki `restart.txt`).
+
+Bu anahtar **yalnızca bu ekranda** kullanılır. Ödeme ve sipariş verme akışını değiştirmez: site siparişleri yine teknokalite'ye herkese açık
+Store API ile verir, kartla ödeme yine teknokalite'nin kendi ödeme sayfasındadır. (Ödeme akışını değiştiren anahtarlar `WOO_CONSUMER_KEY/SECRET`'tir;
+onlara dokunmayın.)
+
+Yalnızca Okuma izinli bir anahtarla `WOO_ADMIN_WRITE=1` yazılırsa ilk işlemde mağaza "izin yok" der; ekran bunu görür, butonları kapatır ve
+"anahtar yalnızca okuma izinli" yazar. Anahtarı iptal etmek için aynı ekrandan (REST API) **İptal et**.
+
+Sipariş sayfasındaki **teknokalite'de aç** bağlantısı siparişi mağaza panelinde açar (mağaza yeni sipariş ekranını, HPOS, kullanıyorsa yanındaki
+"yeni sipariş ekranı" bağlantısını kullanın). Panelde oturum açık olmalıdır.
+
+## 3. Butonlar ne yapar?
+
+Butonlar yalnızca Okuma/Yazma anahtarı ve `WOO_ADMIN_WRITE=1` ile, yalnızca uygun durumdaki siparişlerde görünür. Her biri önce "emin misiniz?" sorar.
+Sayfa açıldıktan sonra sipariş başka yerden (mağaza paneli, **Sentos**, başka bir sekme) değiştiyse işlem **yapılmaz**: "durum değişmiş, sayfayı
+yenileyin" uyarısı çıkar. Aynı tıklama iki kez gitse de işlem bir kez yapılır. Her işlem mağazadaki siparişe gizli bir not olarak da yazılır:
+`[Maxycell yönetim] <e-posta>: <işlem>`.
+
+| Buton | Hangi siparişte | Ne olur |
+| --- | --- | --- |
+| **Hazırlanıyor** | Kapıda ödeme, "Ödeme bekleniyor" ya da "Beklemede" | Durum *Hazırlanıyor* (processing). |
+| **Havale ödemesi alındı** | Havale/EFT, "Beklemede" | Para hesaba geçtiyse basın: durum *Hazırlanıyor*. |
+| **Kargoya verildi** | "Hazırlanıyor" | Kargo firması (Yurtiçi, Aras, MNG, PTT, Sürat, DHL, UPS, Diğer) ve takip numarası istenir. Müşteriye firma + takip numarası (bilinen firmalarda takip bağlantısı) içeren bir **müşteri notu** gider (WooCommerce bunu e-postayla iletir), durum *Tamamlandı* (completed) olur. |
+| **İptal et** | "Ödeme bekleniyor", "Beklemede", "Hazırlanıyor", "Başarısız" | Neden istenir; durum *İptal edildi*. **Para iadesi yapmaz**: kartla ödenmiş bir siparişin iadesini iyzico panelinden yapın. |
+
+Kartla verilmiş ama ödemesi görünmeyen siparişte "Hazırlanıyor" butonu bilerek yoktur (ödenmemiş bir siparişi yanlışlıkla göndermemek için).
+
+Not: Sentos da aynı siparişlerin durumunu değiştirebilir. Bir işlemden önce sayfayı yenileyip güncel durumu görün.
+
+Kargo takip bağlantıları `src/lib/adminActions.ts` içindeki tek tabloda; ilk gerçek gönderide bağlantının açıldığını bir kez kontrol edin.
+
+## 4. KVKK
+
+- Sipariş kaydı (`admin-orders.jsonl`) kişisel veri içerir (ad, telefon, e-posta, adres). Yalnızca bu ekran için tutulur, dosya izni 600'dür,
+  `DATA_DIR` web'den erişilemeyen bir klasördedir.
+- **365 günden eski kayıtlar** bir sonraki siparişte dosyadan kendiliğinden silinir (veri en aza indirme). Yasal saklama (fatura, 10 yıl) teknokalite /
+  muhasebe tarafındadır, bu dosyada değil. Gizlilik metninde bu süre belirtildi.
+- Siparişi mağazada açan sipariş anahtarı (order key) ve kart bilgisi bu dosyaya hiç yazılmaz.
+- Denetim kaydında (`admin-audit.jsonl`) müşteri verisi yoktur; giriş denemelerinde ziyaretçi IP adresi vardır.
+- Dosyaları bilgisayara indirmeyin, e-postayla göndermeyin.
+
+## Ayarlar özeti
+
+| Değişken | Zorunlu mu | Ne |
+| --- | --- | --- |
+| `ADMIN_USERS` | Ekranı açmak için | `e-posta:scrypt…` kayıtları, virgülle. `npm run admin:sifre` üretir. |
+| `ADMIN_SESSION_SECRET` | `ADMIN_USERS` varsa | En az 32 karakter, diğer parolalardan farklı. `openssl rand -hex 32`. |
+| `WOO_ADMIN_KEY`, `WOO_ADMIN_SECRET` | Hayır | Yalnızca bu ekran için WooCommerce REST anahtarı. |
+| `WOO_ADMIN_WRITE` | Hayır | `1` = butonlar açık (Okuma/Yazma anahtarı gerekir). |
+| `DATA_DIR` | Canlıda zaten var | Sipariş ve denetim kayıtlarının klasörü (uygulama klasörünün dışında). |
+
+`npm run env:check -- --prod` bu ayarları da denetler (eksik oturum anahtarı, aynı parola iki yerde, bozuk `ADMIN_USERS` satırı).
