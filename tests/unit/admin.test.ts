@@ -8,10 +8,11 @@ import { dummyHash, hashPassword, parseAdminUsers, parseHash, passwordProblem, v
 import { createSession, csrfToken, csrfValid, readSession, revokeSession, SESSION_TTL_SECONDS } from "@/lib/adminSession";
 import { LoginGuard, LOCK_MS, loginKeys, MAX_FAILS } from "@/lib/adminLoginGuard";
 import { allowedActions, nextRequestId, paymentFromGateway, planAction, trackingUrl, validateActionInput, type ActionInput } from "@/lib/adminActions";
-import { cardPaid, filterRows, istanbulDay, paginate, parseFilters, prefilter, shortLines, statusLabel, toRows, totals } from "@/lib/adminView";
+import { addDays, cardPaid, filterRows, istanbulDay, listHref, overview, paginate, parseFilters, paymentUnconfirmed, prefilter, shortLines, statusLabel, statusTone, toRows, totals } from "@/lib/adminView";
 import { checkEnv } from "@/lib/envRules";
 import { createWooAdminClient, WooAdminError } from "@/lib/wooAdminClient";
 import type { OrderLogRecord } from "@/lib/orderLog";
+import { overviewSeedRecords } from "../e2e/overviewSeed";
 
 const SECRET = "4c1f9a7e2b8d03e6f5a4c7b9d1e2f30a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e";
 
@@ -471,6 +472,73 @@ const seed = () => {
   store.set(102, { id: 102, status: "on-hold", payment_method: "bacs", date_paid: null, notes: [] });
   store.set(103, { id: 103, status: "pending", payment_method: "iyzico", date_paid: null, notes: [] });
 };
+
+describe("owner overview (Özet)", () => {
+  // 1 Dec 2026, 10:00 in Istanbul (UTC+3).
+  const now = new Date("2026-12-01T07:00:00.000Z");
+  const t = (total: number) => ({ items: total - 120, shipping: 120, fees: 0, total });
+  const log = [
+    // newest first, as orderRecords returns them
+    rec({ id: "9", payment: "cod", status: "processing", totals: t(300), createdAt: "2026-12-01T06:00:00.000Z" }),
+    rec({ id: "8", payment: "card", status: "pending", totals: t(450), createdAt: "2026-11-30T21:30:00.000Z" }), // 00:30 on 1 Dec in Istanbul
+    rec({ id: "7", payment: "bacs", status: "on-hold", totals: t(200), createdAt: "2026-11-30T20:00:00.000Z" }), // 23:00 on 30 Nov
+    rec({ id: "6", payment: "cod_card", status: "completed", totals: t(500), createdAt: "2026-11-25T09:00:00.000Z" }), // day 7 (inclusive)
+    rec({ id: "5", payment: "cod", status: "cancelled", totals: t(999), createdAt: "2026-11-24T09:00:00.000Z" }), // day 8: month only
+    rec({ id: "4", payment: "card", status: "pending", totals: t(260), createdAt: "2026-11-02T09:00:00.000Z" }), // day 30 (inclusive)
+    rec({ id: "3", payment: "cod", status: "processing", totals: t(310), createdAt: "2026-11-01T09:00:00.000Z" }), // day 31: outside every period
+  ];
+
+  it("counts orders and revenue for today, 7 and 30 Istanbul days, and the to-do figures", () => {
+    const o = overview(toRows(log), now);
+    expect(o.today).toEqual({ from: "2026-12-01", to: "2026-12-01", count: 2, revenue: 300 });
+    expect(o.week).toEqual({ from: "2026-11-25", to: "2026-12-01", count: 4, revenue: 800 });
+    expect(o.month).toEqual({ from: "2026-11-02", to: "2026-12-01", count: 6, revenue: 800 });
+    // without a store key both card orders are unconfirmed; one bank transfer waits; two orders are to ship
+    expect(o.cardUnconfirmed).toBe(2);
+    expect(o.onHold).toBe(1);
+    expect(o.toShip).toBe(2);
+    expect(o.latest.map((r) => r.rec.id)).toEqual(["9", "8", "7", "6", "5"]);
+  });
+
+  it("the e2e overview seed keeps both 'today' orders on the Istanbul day it is seeded, even right after midnight", () => {
+    // 00:00:30 and 00:01:30 Istanbul (minus 1–2 minutes would be yesterday), noon, and 23:59:59
+    for (const iso of ["2026-11-30T21:00:30.000Z", "2026-11-30T21:01:30.000Z", "2026-12-01T09:00:00.000Z", "2026-12-01T20:59:59.000Z"]) {
+      const at = Date.parse(iso);
+      const records = overviewSeedRecords(at) as OrderLogRecord[];
+      for (const r of records) expect(Date.parse(r.createdAt)).toBeLessThanOrEqual(at + 1);
+      const o = overview(toRows([...records].reverse()), new Date(at));
+      expect(o.today).toMatchObject({ count: 2, revenue: 300 });
+      expect(o.week).toMatchObject({ count: 3, revenue: 300 });
+      expect(o.month).toMatchObject({ count: 4, revenue: 800 });
+      expect(o.latest[0].rec.id).toBe("7004");
+    }
+  });
+
+  it("uses the live store status: a paid card order is confirmed and counts as revenue", () => {
+    const live = new Map([["8", { status: "processing", date_paid: "2026-12-01T00:00:00" }], ["4", { status: "cancelled" }], ["7", { status: "processing" }]]);
+    const o = overview(toRows(log, live), now);
+    expect(o.cardUnconfirmed).toBe(0);
+    expect(o.onHold).toBe(0);
+    expect(o.toShip).toBe(4);
+    expect(o.today.revenue).toBe(750);
+  });
+
+  it("flags only open card orders without a confirmed payment", () => {
+    const [row] = toRows([rec({ payment: "card", status: "pending" })]);
+    expect(paymentUnconfirmed(row)).toBe(true);
+    expect(paymentUnconfirmed({ ...row, status: "cancelled" })).toBe(false);
+    expect(paymentUnconfirmed({ ...row, paid: "paid", status: "on-hold" })).toBe(false);
+    expect(paymentUnconfirmed(toRows([rec({ payment: "cod", status: "pending" })])[0])).toBe(false);
+  });
+
+  it("has a colour for every known status and a distinct one for custom slugs; list links keep the filters", () => {
+    expect(["pending", "on-hold", "processing", "completed", "cancelled", "refunded", "failed"].map(statusTone)).toEqual(["pending", "hold", "processing", "completed", "cancelled", "refunded", "failed"]);
+    expect(statusTone("kargoya-verildi")).toBe("other");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    expect(listHref({})).toBe("/yonetim/siparisler");
+    expect(listHref({ durum: "on-hold", from: "2026-11-25" }, 2)).toBe("/yonetim/siparisler?durum=on-hold&from=2026-11-25&sayfa=2");
+  });
+});
 
 describe("WooCommerce admin client", () => {
   beforeEach(seed);

@@ -3,12 +3,25 @@
 Mağaza sahibinin siparişleri tek ekranda görmesi için: `https://www.maxycell.com.tr/yonetim`.
 Ayarlanmadıkça bu adres **yoktur** (404 verir); arama motorlarına kapalıdır (`noindex`, robots.txt), hiçbir yerden bağlantı verilmez.
 
-Ekranda iki sekme var:
+Ekran sitenin kendisinden ayrı, kendi çerçevesi olan bir yönetim panelidir: mağazanın üst menüsü, sepeti, alt bilgisi, açılış animasyonu
+burada **görünmez**. Bilgisayarda solda bir menü (Maxycell logosu + "Yönetim", Özet, Siparişler, Fiyat kontrol; en altta giriş yapan e-posta ve
+**Çıkış**), telefonda üstte logo + Çıkış, altta üç sekmeli bir çubuk vardır. Giriş sayfası (`/yonetim/giris`) düz zemin üzerinde tek bir karttır.
+Sekme başlıkları "… · Maxycell Yönetim" olarak görünür.
 
-- **Siparişler**: sitede verilen her sipariş, en yenisi üstte, sayfada 25. Durum, ödeme yöntemi (kapıda nakit / kapıda kart / kart / havale),
+Bölümler:
+
+- **Özet** (`/yonetim`, girişten sonra açılan sayfa): bugün, son 7 gün ve son 30 gün için sipariş sayısı ve ciro (Türkiye saatine göre takvim günü,
+  bugün dahil; ciro listedeki kuralla: hazırlanan, tamamlanan ve ödemesi alınan siparişler). "Yapılacaklar": **kargolanacak** (Hazırlanıyor),
+  **havale bekleyen** (Beklemede), **kart ödemesi doğrulanmamış** kart siparişleri ve fiyat kontrolündeki **"Yakında"** (satışta olmayan) ürün kodu
+  sayısı ile mağazada olup siteye bağlanmamış Maxycell ürünü sayısı. Her kutu ilgili süzülmüş listeyi açar. Altta son 5 sipariş. Mağaza anahtarı
+  yoksa üstte kısa bir sarı not görünür.
+- **Siparişler** (`/yonetim/siparisler`): sitede verilen her sipariş, en yenisi üstte, sayfada 25. Durum, ödeme yöntemi (kapıda nakit / kapıda kart / kart / havale),
   tarih aralığı ve arama (sipariş no, ad, telefon) ile süzülür. Üstte süzülen siparişlerin sayısı ve cirosu (hazırlanan, tamamlanan ve ödemesi alınan).
-  Bir siparişe tıklayınca ürünler, tutarlar, müşteri, adres, sipariş notu ve geçmiş açılır.
-- **Fiyat kontrol**: sitedeki her ürün kodu (SKU) için sitenin kendi kayıtlı fiyatı, mağazanın (teknokalite) fiyatı, mağazaya bağlı mı / "Yakında" mı
+  Her durumun kendi rengi vardır: sarı = ödeme bekleniyor, turuncu = beklemede (havale), mavi = hazırlanıyor, yeşil = tamamlandı, gri = iptal,
+  mor = iade, kırmızı = başarısız; mağazaya özel başka bir durum çizgili rozetle ve mağazadaki adıyla gösterilir. Ödemesi doğrulanmamış kart
+  siparişlerinin satırı solda sarı çizgiyle işaretlidir. Bir siparişe tıklayınca (`/yonetim/siparis/<no>`) ürünler, tutarlar, müşteri, adres,
+  sipariş notu ve geçmiş açılır. Eski `/yonetim?durum=…` gibi süzgeçli yer imleri aynı süzgeçle bu listeye yönlenir.
+- **Fiyat kontrol** (`/yonetim/fiyat`): sitedeki her ürün kodu (SKU) için sitenin kendi kayıtlı fiyatı, mağazanın (teknokalite) fiyatı, mağazaya bağlı mı / "Yakında" mı
   ve stok. Farklı fiyatlar kırmızı. Altta mağazada olup sitede karşılığı olmayan Maxycell ürünleri. Sentos için yer ayrıldı (Sentos API bilgileri
   şu an çalışmadığı için bağlı değil).
 
@@ -20,7 +33,7 @@ Ekranda iki sekme var:
    yalnızca sunucu günlüğüne `[order-log]` satırı düşer.
 2. **Mağaza anahtarı** (isteğe bağlı, aşağıda): varsa güncel durum, kart ödemesinin alınıp alınmadığı, kargo satırı, mağaza notları ve butonlar.
 
-Anahtar yoksa ekranın üstünde sarı bir not görünür: durumlar siparişin **verildiği andaki** durumdur ve kartla ödemelerde "Ödeme: bilinmiyor" yazar
+Anahtar yoksa Özet, Siparişler ve sipariş sayfalarının üstünde sarı bir not görünür: durumlar siparişin **verildiği andaki** durumdur ve kartla ödemelerde "Ödeme: bilinmiyor" yazar
 (kart ödemesi teknokalite'nin kendi iyzico sayfasında yapılır; site sonucu öğrenmez).
 
 ## 1. Babanın hesabını açmak (bir kez)

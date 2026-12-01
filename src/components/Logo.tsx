@@ -1,12 +1,12 @@
 import Link from "next/link";
 
 /** Wordmark inspired by the packaging: "maxy" in ink, a dotted swoosh, "Cell" in blue. */
-export function Logo({ className = "", light = false }: { className?: string; light?: boolean }) {
+export function Logo({ className = "", light = false, href = "/", label = "Maxycell ana sayfa" }: { className?: string; light?: boolean; href?: string; label?: string }) {
   // The header flips these through html[data-tone="dark"]; the footer passes light and keeps fixed colours.
   const ink = light ? "#ffffff" : "var(--logo-ink, #0b1324)";
   const sub = light ? "#9fb6d8" : "var(--logo-sub, #6b7484)";
   return (
-    <Link href="/" aria-label="Maxycell ana sayfa" className={`inline-flex items-center gap-0 select-none ${className}`}>
+    <Link href={href} aria-label={label} className={`inline-flex items-center gap-0 select-none ${className}`}>
       <svg viewBox="0 0 230 56" height="34" className="h-8 sm:h-9 w-auto" role="img" aria-hidden="true">
         <defs>
           <linearGradient id="mxc-swoosh" x1="0" x2="1" y1="0" y2="1">

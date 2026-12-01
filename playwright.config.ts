@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hashPassword } from "./src/lib/adminPassword";
+import { E2E_OZET_DIR, seedOverviewLog } from "./tests/e2e/overviewSeed";
 
 const port = Number(process.env.E2E_PORT ?? 3117);
 // Throw-away secrets for the test server only; the specs read the same values from the environment.
@@ -33,9 +34,13 @@ function seedOrderLog() {
   });
   writeFileSync(path.join(E2E_DATA_DIR, "admin-orders.jsonl"), lines.join("\n") + "\n", { mode: 0o600 });
 }
+// The overview (Özet) has its own small log, dated relative to now (tests/e2e/overviewSeed.ts); the spec re-seeds it.
 // The config is read again in every worker; only the main process seeds (and builds the hash).
 const mainProcess = !process.env.TEST_WORKER_INDEX;
-if (mainProcess) seedOrderLog();
+if (mainProcess) {
+  seedOrderLog();
+  seedOverviewLog(Date.now(), true);
+}
 const adminEnv: Record<string, string> = mainProcess
   ? { ADMIN_USERS: `${E2E_ADMIN_EMAIL}:${hashPassword(E2E_ADMIN_PASSWORD)}`, ADMIN_SESSION_SECRET: "e2e-admin-session-secret-9f8e7d6c5b4a39281706f5e4d3c2b1a0", DATA_DIR: E2E_DATA_DIR }
   : {};
@@ -69,6 +74,14 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
       env: { ...baseEnv, NEXT_PUBLIC_SITE_URL: `http://localhost:${port + 1}`, ADMIN_USERS: "", ADMIN_SESSION_SECRET: "", DATA_DIR: path.join(os.tmpdir(), "maxycell-e2e-data-off") },
+    },
+    {
+      // The same build with the owner screen on and its own small order log (seedOverviewLog): the overview's figures.
+      command: `npx next start -p ${port + 2}`,
+      port: port + 2,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: { ...baseEnv, ...adminEnv, NEXT_PUBLIC_SITE_URL: `http://localhost:${port + 2}`, ...(mainProcess ? { DATA_DIR: E2E_OZET_DIR } : {}) },
     },
   ],
 });

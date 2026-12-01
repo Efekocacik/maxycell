@@ -35,7 +35,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="card mt-6 grid gap-4 p-5" noValidate>
+    <form onSubmit={submit} className="mt-5 grid gap-4" noValidate>
       <label className="grid gap-1.5 text-sm font-medium">
         E-posta
         <input className="input" name="email" type="email" autoComplete="username" required maxLength={120} />

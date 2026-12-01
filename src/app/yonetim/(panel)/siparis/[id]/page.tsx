@@ -4,15 +4,18 @@ import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/adminAuth";
 import { findOrderRecord } from "@/lib/adminOrders";
 import { allowedActions, CARRIERS, paymentFromGateway } from "@/lib/adminActions";
-import { cardPaid, PAYMENT_LABEL, storeAdminLinks } from "@/lib/adminView";
+import { cardPaid, ORDERS_PATH, PAYMENT_LABEL, storeAdminLinks } from "@/lib/adminView";
 import { storeCapability, storeRead } from "@/lib/wooAdmin";
 import { formatPrice } from "@/lib/format";
 import { env } from "@/lib/env";
-import { AdminNav, StatusBadge, StoreBanner } from "@/components/admin/AdminChrome";
+import { PaidChip, StatusBadge, StoreBanner } from "@/components/admin/AdminChrome";
 import { ActionPanel } from "@/components/admin/ActionPanel";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Sipariş" };
+export async function generateMetadata({ params }: PageProps<"/yonetim/siparis/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  return { title: /^[A-Za-z0-9_-]{1,40}$/.test(id) ? `Sipariş #${id}` : "Sipariş" };
+}
 
 /** ISO with a zone, or a WooCommerce *_gmt value (UTC without a suffix). */
 const utc = (iso: string) => (iso.endsWith("Z") || /[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
@@ -25,7 +28,7 @@ const when = (iso: string) => {
 const plain = (s: string) => s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 export default async function Page({ params }: PageProps<"/yonetim/siparis/[id]">) {
-  const { session, csrf } = await requirePageSession();
+  const { csrf } = await requirePageSession();
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) notFound();
   const rec = await findOrderRecord(id);
@@ -48,18 +51,15 @@ export default async function Page({ params }: PageProps<"/yonetim/siparis/[id]"
 
   return (
     <>
-      <AdminNav email={session.email} csrf={csrf} tab="orders" />
-      <p className="mt-6 text-sm">
-        <Link href="/yonetim" className="text-muted hover:text-ink">
+      <p className="text-sm">
+        <Link href={ORDERS_PATH} className="text-muted hover:text-ink">
           ← Siparişler
         </Link>
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sipariş #{rec.number}</h1>
         <StatusBadge status={status} />
-        {paid === "paid" && <span className="chip chip-green">Ödeme alındı</span>}
-        {paid === "waiting" && <span className="chip chip-amber">Ödeme bekliyor</span>}
-        {paid === "unknown" && <span className="chip">Ödeme: bilinmiyor</span>}
+        <PaidChip paid={paid} />
       </div>
       <p className="mt-1 text-sm text-muted">
         {when(rec.createdAt)} · {PAYMENT_LABEL[rec.payment]}

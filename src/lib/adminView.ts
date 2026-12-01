@@ -23,8 +23,14 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 /** Unknown (custom) statuses are shown exactly as the store names them. */
 export const statusLabel = (s: string) => STATUS_LABEL[s] ?? s;
-export const statusTone = (s: string): "blue" | "green" | "red" | "amber" | "plain" =>
-  s === "processing" ? "blue" : s === "completed" ? "green" : ["cancelled", "failed", "refunded"].includes(s) ? "red" : ["pending", "on-hold"].includes(s) ? "amber" : "plain";
+/**
+ * One colour per status, so the owner reads the list by colour: amber = waiting for money, orange = waiting for a
+ * transfer/decision, blue = to pack and ship, green = done, grey = cancelled, violet = refunded, red = failed.
+ * Any other (custom) status gets its own striped "other" badge with the store's slug, never a misleading colour.
+ */
+export type StatusTone = "pending" | "hold" | "processing" | "completed" | "cancelled" | "refunded" | "failed" | "other";
+const TONES: Record<string, StatusTone> = { pending: "pending", "on-hold": "hold", processing: "processing", completed: "completed", cancelled: "cancelled", refunded: "refunded", failed: "failed" };
+export const statusTone = (s: string): StatusTone => TONES[s] ?? "other";
 
 export const PAYMENT_LABEL: Record<PaymentMethod, string> = { cod: "Kapıda nakit", cod_card: "Kapıda kart", card: "Kart", bacs: "Havale" };
 export const PAYMENT_FILTERS: { id: PaymentMethod; label: string }[] = [
@@ -153,3 +159,84 @@ export const storeAdminLinks = (wooUrl: string | undefined, id: string) =>
         hpos: `${wooUrl}/wp-admin/admin.php?page=wc-orders&action=edit&id=${id}`,
       }
     : undefined;
+
+/** Statuses after which nothing is owed or shipped any more. */
+const CLOSED = ["cancelled", "refunded", "failed", "completed"];
+
+/**
+ * A card order whose payment the store has not confirmed and that is still open: without a store key every card
+ * order placed "pending" stays here (the site never hears back from the store's payment page), with a key only the
+ * ones the store still has unpaid. Highlighted in the list and counted on the overview.
+ */
+export const paymentUnconfirmed = (r: Row) => r.rec.payment === "card" && r.paid !== "paid" && r.status !== "processing" && !CLOSED.includes(r.status);
+
+/** YYYY-MM-DD plus n days (calendar arithmetic, no time zone involved). */
+export const addDays = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+export interface PeriodFigures {
+  /** First Istanbul calendar day of the period (inclusive); the period ends today. */
+  from: string;
+  to: string;
+  count: number;
+  /** Same rule as the list's totals: processing / completed, or a card payment the store confirmed. */
+  revenue: number;
+}
+
+export interface Overview {
+  today: PeriodFigures;
+  week: PeriodFigures;
+  month: PeriodFigures;
+  /** Card orders with no confirmed payment (see paymentUnconfirmed). */
+  cardUnconfirmed: number;
+  /** "Beklemede" (on-hold): a bank transfer the owner still has to see arrive. */
+  onHold: number;
+  /** "Hazırlanıyor" (processing): to pack and hand to the carrier. */
+  toShip: number;
+  /** The newest orders, newest first. */
+  latest: Row[];
+}
+
+/**
+ * The owner's overview, from the same rows the order list shows (log + live store status when a key reads).
+ * Periods are Istanbul calendar days ending today: today, the last 7 days and the last 30 days (today included).
+ * `rows` must be newest first (as orderRecords returns them).
+ */
+export function overview(rows: Row[], now: Date = new Date(), latest = 5): Overview {
+  const today = istanbulDay(now.toISOString());
+  const period = (days: number): PeriodFigures => {
+    const from = addDays(today, -(days - 1));
+    const inside = rows.filter((r) => {
+      const d = istanbulDay(r.rec.createdAt);
+      return d >= from && d <= today;
+    });
+    const t = totals(inside);
+    return { from, to: today, count: t.count, revenue: t.revenue };
+  };
+  return {
+    today: period(1),
+    week: period(7),
+    month: period(30),
+    cardUnconfirmed: rows.filter(paymentUnconfirmed).length,
+    onHold: rows.filter((r) => r.status === "on-hold").length,
+    toShip: rows.filter((r) => r.status === "processing").length,
+    latest: rows.slice(0, latest),
+  };
+}
+
+export const ORDERS_PATH = "/yonetim/siparisler";
+
+/** Query string of the order list (/yonetim/siparisler) for a set of filters; page 1 is left out. */
+export function listHref(f: Partial<Filters>, page = 1): string {
+  const p = new URLSearchParams();
+  for (const k of ["durum", "odeme", "from", "to", "q"] as const) if (f[k]) p.set(k, f[k]!);
+  if (page > 1) p.set("sayfa", String(page));
+  const s = p.toString();
+  return s ? `${ORDERS_PATH}?${s}` : ORDERS_PATH;
+}
+
+/** Filter keys of the order list: an old /yonetim?… bookmark carrying any of them is sent on to the list. */
+export const LIST_KEYS = ["durum", "odeme", "from", "to", "q", "sayfa"] as const;

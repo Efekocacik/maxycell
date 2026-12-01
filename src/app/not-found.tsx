@@ -1,12 +1,15 @@
-import Link from "next/link";
+import { NotFoundContent } from "@/components/NotFoundContent";
+import { SiteChrome } from "@/components/SiteChrome";
 
+/**
+ * An address that matches no route renders here, inside the root layout only (no group layout), so it brings the
+ * storefront chrome itself. A switched-off owner area (/yonetim without ADMIN_USERS) lands here too: it looks like any
+ * other unknown page.
+ */
 export default function NotFound() {
   return (
-    <div className="container-x py-24 text-center">
-      <p className="label-mono">404</p>
-      <h1 className="mt-2 text-4xl font-medium tracking-tight">Sayfa bulunamadı</h1>
-      <p className="mt-3 text-muted">Aradığınız pil kodu değişmiş olabilir.</p>
-      <Link href="/urunler" className="btn btn-primary mt-8">Ürünlere dön</Link>
-    </div>
+    <SiteChrome>
+      <NotFoundContent />
+    </SiteChrome>
   );
 }

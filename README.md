@@ -86,7 +86,7 @@ Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `
 
 ### Sipariş ekranı (/yonetim)
 
-Mağaza sahibi için siparişleri listeleyen, süzen ve (mağaza anahtarıyla) durum değiştiren ekran: `/yonetim`. `ADMIN_USERS` boşken yoktur (404).
+Mağaza sahibi için mağaza görünümünden ayrı yönetim paneli: `/yonetim` (Özet), `/yonetim/siparisler` (liste, süzgeç, durum değiştirme), `/yonetim/fiyat`. `ADMIN_USERS` boşken yoktur (404).
 Hesap: `npm run admin:sifre` → çıkan satır + `ADMIN_SESSION_SECRET` ayar dosyasına. Siparişler sitenin kendi kaydından (`DATA_DIR/admin-orders.jsonl`,
 365 gün) gelir; güncel durum ve butonlar için yalnızca bu ekrana ait `WOO_ADMIN_KEY/SECRET` (ödeme akışını değiştirmez). Kurulum ve butonlar: [docs/yonetim.md](docs/yonetim.md).
 

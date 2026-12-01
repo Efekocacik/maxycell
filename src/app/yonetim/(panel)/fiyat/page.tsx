@@ -3,7 +3,7 @@ import { requirePageSession } from "@/lib/adminAuth";
 import { getCatalogReport, getSellableCatalog } from "@/lib/catalog";
 import { allProducts } from "@/data/products";
 import { formatPrice } from "@/lib/format";
-import { AdminNav } from "@/components/admin/AdminChrome";
+import { AdminHeading } from "@/components/admin/AdminChrome";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Fiyat kontrol" };
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Fiyat kontrol" };
  * that no site SKU claims. Same sources as the token-protected health report (src/lib/catalog.ts).
  */
 export default async function Page() {
-  const { session, csrf } = await requirePageSession();
+  await requirePageSession();
   const [live, report] = await Promise.all([getSellableCatalog(), getCatalogReport()]);
   const fromStore = report.source === "store";
   const rows = allProducts.map((p) => {
@@ -38,8 +38,7 @@ export default async function Page() {
 
   return (
     <>
-      <AdminNav email={session.email} csrf={csrf} tab="prices" />
-      <h1 className="mt-6 text-2xl font-semibold tracking-tight sm:text-3xl">Fiyat kontrol</h1>
+      <AdminHeading title="Fiyat kontrol" sub="Sitedeki her ürün kodu: kayıtlı fiyat, mağaza fiyatı, bağlantı ve stok." />
       {!fromStore ? (
         <p className="admin-note mt-5" data-tone="warn">
           Mağazaya şu an ulaşılamıyor ya da mağaza bağlı değil: aşağıdaki fiyatlar sitenin kendi kaydından, mağaza karşılaştırması yapılamadı.
