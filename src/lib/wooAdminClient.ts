@@ -43,6 +43,9 @@ export class WooAdminError extends Error {
 /** Only the fields the screen shows: the customer's personal data already lives in the order log. */
 const ORDER_FIELDS = "id,number,status,date_created,date_paid,date_paid_gmt,date_completed,payment_method,payment_method_title,transaction_id,total,shipping_total,shipping_lines";
 
+/** The backfill (orderImport.ts) also needs the buyer and the lines: the order log keeps them for every site order. */
+const IMPORT_FIELDS = "id,number,status,date_created,date_created_gmt,payment_method,customer_note,total,shipping_total,fee_lines,line_items,billing,shipping,meta_data";
+
 export interface WooAdminConfig {
   url: string;
   key: string;
@@ -105,6 +108,14 @@ export function createWooAdminClient(cfg: WooAdminConfig) {
       }
       return out;
     },
+    /**
+     * One page (100, oldest first) of every order created after `afterIso`, for the backfill; the caller keeps only the
+     * site's own (orderImport.isSiteOrder). No server-side source filter: one that guessed wrong would skip orders silently.
+     */
+    listOrdersSince: async (afterIso: string, page: number) =>
+      call<import("./orderImport").WooImportOrder[]>(
+        `/orders?after=${encodeURIComponent(afterIso)}&status=any&orderby=date&order=asc&per_page=100&page=${Math.max(1, Math.floor(page))}&_fields=${IMPORT_FIELDS}`,
+      ),
     listNotes: async (id: string) => call<WooAdminNote[]>(`/orders/${idOrThrow(id)}/notes?type=any`),
     setStatus: async (id: string, status: string) => call<WooAdminOrder>(`/orders/${idOrThrow(id)}?_fields=${ORDER_FIELDS}`, { method: "PUT", body: { status } }),
     /** customer=true: WooCommerce e-mails the note to the customer. */

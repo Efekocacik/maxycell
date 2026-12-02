@@ -1,7 +1,10 @@
 import "server-only";
 import { audit } from "./adminAudit";
 import { ACTION_LABEL, paymentFromGateway, planAction, type ActionInput } from "./adminActions";
-import { readOrderLog, type OrderLogRecord } from "./orderLog";
+import { mergeOrderLog, readOrderLog, RETENTION_DAYS, type OrderLogRecord } from "./orderLog";
+import { planImport, type WooImportOrder } from "./orderImport";
+import { getSellableCatalog } from "./catalog";
+import { provinceName } from "@/data/provinces";
 import { storeCapability, storeRead, storeWrite } from "./wooAdmin";
 import type { WooAdminNote, WooAdminOrder } from "./wooAdminClient";
 
@@ -125,6 +128,77 @@ async function act(input: ActionInput, who: string): Promise<ActionOutcome> {
   const priv = await storeWrite((c) => c.addNote(input.orderId, plan.privateNote, false));
   if (!priv.ok) console.error("[yonetim] private note failed for order", input.orderId);
   return { status: 200, ok: true, message: `${ACTION_LABEL[input.action]}: tamam (durum: ${updated.value.status}).`, newStatus: updated.value.status };
+}
+
+/** No site order can be older than the site (first orders: October 2026), so the backfill starts here at the earliest. */
+export const IMPORT_EARLIEST = "2026-10-01T00:00:00Z";
+/** At most this many store pages (100 orders each) per run; a run that stops here says so, and the next one goes on. */
+export const IMPORT_MAX_PAGES = 30;
+
+export interface ImportOutcome {
+  ok: boolean;
+  status: number;
+  message: string;
+  added?: number;
+  scanned?: number;
+  siteOrders?: number;
+  /** More store orders were left after IMPORT_MAX_PAGES: run it again with `after: nextAfter`. */
+  more?: boolean;
+  /** Creation time (store's UTC, no zone) of the last order looked at: where the next run goes on. */
+  nextAfter?: string;
+}
+
+/** A resume point sent back by the panel: the store's own "YYYY-MM-DDTHH:MM:SS" form, nothing else. */
+export const validImportAfter = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}Z`));
+
+let importRunning = false;
+
+/**
+ * Copies the site's past orders from the store into the order log (see orderImport.ts for which orders and why).
+ * Read-only on the store. Runs again safely: orders already in the log are skipped. One run at a time per process;
+ * the outcome goes to the audit log (counts only, no personal data).
+ */
+export async function importStoreOrders(who: string, ip?: string, resumeAfter?: string, now = Date.now()): Promise<ImportOutcome> {
+  if (!storeCapability().configured) return { ok: false, status: 409, message: "Mağaza anahtarı tanımlı değil: önce WOO_ADMIN_KEY / WOO_ADMIN_SECRET ekleyin." };
+  if (importRunning) return { ok: false, status: 409, message: "Aktarım zaten sürüyor; birkaç saniye sonra sayfayı yenileyin." };
+  importRunning = true;
+  try {
+    const retentionFrom = now - RETENTION_DAYS * 86_400_000;
+    const floor = Math.max(retentionFrom, Date.parse(IMPORT_EARLIEST));
+    const resume = resumeAfter && validImportAfter(resumeAfter) ? Date.parse(`${resumeAfter}Z`) : 0;
+    const after = new Date(Math.max(floor, resume)).toISOString().replace(/\.\d{3}Z$/, "");
+    const store: WooImportOrder[] = [];
+    let more = false;
+    for (let page = 1; page <= IMPORT_MAX_PAGES; page++) {
+      const rows = await storeRead((c) => c.listOrdersSince(after, page));
+      if (!rows) {
+        const outcome: ImportOutcome = { ok: false, status: 502, message: "Mağazadan siparişler okunamadı (anahtar okuma izinli mi?). Hiçbir şey değişmedi." };
+        await audit({ who, action: "import", result: "refused:502", detail: `page ${page}`, ip });
+        return outcome;
+      }
+      store.push(...rows);
+      if (rows.length < 100) break;
+      if (page === IMPORT_MAX_PAGES) more = true;
+    }
+    const [logged, catalog] = await Promise.all([readOrderLog(), getSellableCatalog()]);
+    const plan = planImport(store, new Set(logged.map((r) => r.id)), catalog, provinceName, retentionFrom);
+    const added = await mergeOrderLog(plan.add);
+    const message =
+      `${plan.scanned} mağaza siparişi tarandı; ${plan.siteOrders} tanesi bu siteden. ` +
+      (added ? `${added} sipariş panele eklendi` : "Eklenecek yeni sipariş yok") +
+      (plan.already ? ` (${plan.already} zaten kayıtlıydı)` : "") +
+      "." +
+      (more ? " Mağazada taranacak sipariş kaldı: \"Kalanları aktar\" ile devam edin." : "");
+    await audit({ who, action: "import", result: "ok", detail: `scanned ${plan.scanned}, site ${plan.siteOrders}, added ${added}, more ${more}`, ip });
+    const nextAfter = more ? store.at(-1)?.date_created_gmt?.slice(0, 19) : undefined;
+    return { ok: true, status: 200, message, added, scanned: plan.scanned, siteOrders: plan.siteOrders, more: more && Boolean(nextAfter), nextAfter };
+  } catch (err) {
+    console.error("[yonetim] import failed:", (err as Error).message);
+    await audit({ who, action: "import", result: "refused:500", detail: (err as Error).message, ip });
+    return { ok: false, status: 500, message: "Aktarım tamamlanamadı; birazdan tekrar deneyin. Hiçbir sipariş yarım kalmadı." };
+  } finally {
+    importRunning = false;
+  }
 }
 
 /** Test hook. */

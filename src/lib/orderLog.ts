@@ -43,6 +43,8 @@ export interface OrderLogRecord {
   lines: OrderLogLine[];
   customer: { name: string; phone: string; email: string };
   address: { line1: string; district: string; city: string; postcode?: string; note?: string };
+  /** Set on records copied from the store afterwards (Ayarlar → geçmiş siparişler), not written at checkout. */
+  importedAt?: string;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -196,6 +198,48 @@ export async function appendOrderLog(record: OrderLogRecord, dir = env.dataDir, 
       lastPrune = now;
       await pruneUnlocked(dir, now);
     }
+  });
+}
+
+/**
+ * Adds records that are not in the log yet (by id) and keeps the file in time order, so the newest-first views stay
+ * right when older orders are added later (the store backfill). Same lock as an append; the file is rewritten through
+ * a temporary file and a rename, like a prune, and expired or broken lines are dropped on the way. Returns how many
+ * were added.
+ */
+export async function mergeOrderLog(records: OrderLogRecord[], dir = env.dataDir, now = Date.now()): Promise<number> {
+  if (!records.length) return 0;
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  return locked(dir, async () => {
+    const file = path.join(dir, ORDER_LOG_FILE);
+    let text = "";
+    try {
+      text = await readFile(file, "utf8");
+    } catch {
+      /* no log yet */
+    }
+    const kept: OrderLogRecord[] = [];
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const r = JSON.parse(line);
+        if (isRecord(r) && fresh(r, now)) kept.push(r);
+      } catch {
+        /* broken line: dropped */
+      }
+    }
+    const ids = new Set(kept.map((r) => r.id));
+    const added = records.filter((r) => isRecord(r) && fresh(r, now) && !ids.has(r.id) && (ids.add(r.id), true));
+    if (!added.length) return 0;
+    // Stable sort by time: lines with the same time keep their order (an existing record stays before an import).
+    const all = [...kept, ...added].map((r, i) => ({ r, i })).sort((a, b) => a.r.createdAt.localeCompare(b.r.createdAt) || a.i - b.i);
+    const body = all.map(({ r }) => JSON.stringify(r)).join("\n") + "\n";
+    if (Buffer.byteLength(body) >= maxFileBytes) throw new Error(`order log would be full (${maxFileBytes} bytes)`);
+    const tmp = `${file}.${process.pid}.tmp`;
+    await writeFile(tmp, body, { mode: 0o600 });
+    await rename(tmp, file);
+    await chmod(file, 0o600).catch(() => {});
+    return added.length;
   });
 }
 

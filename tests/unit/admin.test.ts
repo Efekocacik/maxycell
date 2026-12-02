@@ -412,6 +412,8 @@ const store = new Map<number, FakeOrder>();
 const writes: string[] = [];
 /** The next N status changes fail with a 500 (store hiccup). */
 const fake = { failPuts: 0 };
+/** What GET /orders?after=… (the backfill) answers, 100 per page. */
+let importOrders: Record<string, unknown>[] = [];
 let server: http.Server;
 let storeUrl = "";
 
@@ -432,6 +434,10 @@ beforeAll(async () => {
     if (write && key !== "ck_rw") return send(401, { code: "woocommerce_rest_authentication_error", message: "The API key provided does not have write permissions." });
     const view = (o: FakeOrder) => ({ id: o.id, number: String(o.id), status: o.status, payment_method: o.payment_method, date_paid: o.date_paid, total: "300.00" });
     const m = url.pathname.match(/^\/wp-json\/wc\/v3\/orders\/(\d+)(\/notes)?$/);
+    if (url.pathname === "/wp-json/wc/v3/orders" && url.searchParams.has("after")) {
+      const page = Number(url.searchParams.get("page") ?? "1");
+      return send(200, importOrders.filter((o) => String(o.date_created_gmt) > url.searchParams.get("after")!).slice((page - 1) * 100, page * 100));
+    }
     if (url.pathname === "/wp-json/wc/v3/orders") {
       const ids = (url.searchParams.get("include") ?? "").split(",").filter(Boolean).map(Number);
       return send(200, [...store.values()].filter((o) => !ids.length || ids.includes(o.id)).map(view));
@@ -640,6 +646,30 @@ describe("owner actions end to end (fake store, temp DATA_DIR)", () => {
     expect(woo.storeCapability().write).toBe(false);
     expect(await orders.executeAction(input({}), "x@example.com")).toMatchObject({ ok: false, status: 403 });
     expect(writes).toEqual([]);
+  });
+
+  it("backfill: copies only this site's past orders from the store, skips logged ones, and is read-only", async () => {
+    const { orders } = await loadWith("ck_read");
+    const consent = "[Onay: sözleşme 2026-11-05 · 2026-11-20T09:15:00.000Z · IP 203.0.113.9]";
+    const order = (id: number, at: string, note: string) => ({
+      id, number: String(id), status: "processing", date_created_gmt: at, payment_method: "cod", customer_note: note, total: "150.00", shipping_total: "59.90", fee_lines: [],
+      line_items: [{ product_id: 1, name: "Pil", quantity: 1, price: 90.1, total: "90.10" }],
+      billing: { first_name: "Ali", last_name: "Kaya", phone: "05550000000", email: "ali@example.com", address_1: "Sok. 2", city: "Çankaya", state: "TR06" },
+    });
+    importOrders = [order(201, "2026-11-15T08:00:00", `Akşam gelin ${consent}`), order(202, "2026-11-16T08:00:00", "teknokalite müşterisi"), order(101, "2026-11-17T08:00:00", consent)];
+    const out = await orders.importStoreOrders("baba@example.com");
+    expect(out).toMatchObject({ ok: true, added: 1, scanned: 3, siteOrders: 2, more: false });
+    const log = await (await import("@/lib/orderLog")).readOrderLog(dir);
+    expect(log.map((r) => r.id).sort()).toEqual(["101", "102", "103", "201"]);
+    expect(log.find((r) => r.id === "201")).toMatchObject({ address: { city: "Ankara", note: "Akşam gelin" }, customer: { name: "Ali Kaya" } });
+    expect(writes).toEqual([]);
+    expect(await orders.importStoreOrders("baba@example.com")).toMatchObject({ ok: true, added: 0 });
+    const audit = await readFile(path.join(dir, "admin-audit.jsonl"), "utf8");
+    expect(audit).toContain('"action":"import"');
+    expect(audit).not.toContain("ali@example.com");
+    expect(orders.validImportAfter("2026-11-15T08:00:00")).toBe(true);
+    for (const bad of ["2026-11-15", "2026-11-15T08:00:00Z", "x", 5]) expect(orders.validImportAfter(bad)).toBe(false);
+    importOrders = [];
   });
 
   it("pressing 'Evet' again after a store error really tries again (failures are not replayed from memory)", async () => {

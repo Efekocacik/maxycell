@@ -61,6 +61,17 @@
   }
 }
 
+/* Owner panel (.fy-root) colours as Tailwind utilities: bg-card, text-foreground, text-muted-foreground, bg-panel,
+   border-border, bg-background. Resolved where used, so they follow the panel's light / dark theme. */
+@theme inline {
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-panel: var(--muted);
+  --color-border: var(--border);
+  --color-background: var(--background);
+}
+
 :root { color-scheme: light; }
 
 html {
@@ -78,7 +89,9 @@ body {
 
 ::selection { background: var(--color-blue); color: #fff; }
 
-:focus-visible {
+/* The storefront's focus ring. Unlayered, so it beats every layered rule: the owner panel (.fy-root) draws its own
+   rings in @layer components and is left out here, or its round buttons would turn into blue-ringed squares. */
+:focus-visible:not(.fy-root *) {
   outline: 2px solid var(--color-blue);
   outline-offset: 3px;
   border-radius: 0.5rem;
@@ -304,6 +317,132 @@ body {
   .reveal-stagger[data-armed="true"][data-visible="true"] > *:nth-child(5) { transition-delay: 200ms; }
   .reveal-stagger[data-armed="true"][data-visible="true"] > *:nth-child(6) { transition-delay: 250ms; }
   .reveal-stagger[data-armed="true"][data-visible="true"] > *:nth-child(n+7) { transition-delay: 300ms; }
+
+  /* ─── Owner panel: Fernly dashboard kit (src/components/ui/fernly-project-dashboard.tsx) ──────────────
+   * Every shade is mixed from one accent (--fy-a, set by the shell from the Ayarlar choice). The storefront's own
+   * tokens (--color-ink, --color-surface …) are re-pointed inside the panel so the older panel pages (tables, notes,
+   * badges) follow the light / dark theme too. */
+  .fy-root {
+    --fy-950: color-mix(in srgb, var(--fy-a) 46%, #000); --fy-800: color-mix(in srgb, var(--fy-a) 76%, #000);
+    --fy-700: var(--fy-a); --fy-600: color-mix(in oklab, var(--fy-a) 86%, #fff);
+    --fy-400: color-mix(in oklab, var(--fy-a) 60%, #fff); --fy-100: color-mix(in oklab, var(--fy-a) 13%, #fff);
+    --background: #e9ebe9; --muted: #f5f6f5; --card: #fdfdfc; --foreground: #131a15;
+    --muted-foreground: #5c655f; --border: #e3e7e4;
+    --fy-faint: #66706a; --fy-hatch: #8d9a92; --fy-text: var(--fy-800); --fy-mark: var(--fy-700); --fy-strong: var(--fy-950);
+    --fy-line: var(--fy-950); --fy-soft: var(--fy-100); --fy-mark-bg: color-mix(in oklab, var(--fy-a) 22%, #fff);
+    --fy-amber: #9a5d06; --fy-amber-bg: #fdf3e2; --fy-rose: #c23b3b; --fy-rose-bg: #fdeceb;
+    --fy-shadow: 0 1px 2px rgb(19 26 21 / .04), 0 8px 24px -12px rgb(19 26 21 / .10);
+    --fy-pop: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(19 26 21 / .35);
+    --fy-deep: color-mix(in srgb, var(--fy-950) 55%, #000); --fy-swirl: color-mix(in srgb, var(--fy-400) 22%, transparent);
+    /* the storefront tokens, panel-coloured */
+    --color-surface: var(--card); --color-surface-2: var(--muted); --color-line: var(--border); --color-bg: var(--background);
+    font-size: 15px; line-height: 1.45; color: var(--foreground); background: var(--background);
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; color-scheme: light; min-height: 100dvh;
+  }
+  .fy-root.fy-dark {
+    --background: #0a0e0b; --muted: #111712; --card: #172019; --foreground: #e7eee9;
+    --muted-foreground: #a3ada7; --border: #2a362e; --fy-faint: #939e97; --fy-hatch: #5f6d65;
+    --fy-text: var(--fy-400); --fy-mark: var(--fy-400); --fy-strong: color-mix(in oklab, var(--fy-400) 38%, #eef4f0);
+    --fy-line: color-mix(in oklab, var(--fy-400) 60%, transparent); --fy-soft: color-mix(in oklab, var(--fy-a) 24%, #172019);
+    --fy-mark-bg: color-mix(in oklab, var(--fy-a) 45%, transparent);
+    --fy-amber: #f0b45a; --fy-amber-bg: rgb(240 180 90 / .12); --fy-rose: #f39191; --fy-rose-bg: rgb(243 145 145 / .12);
+    --fy-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 14px 30px -16px rgb(0 0 0 / .7);
+    --fy-pop: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(0 0 0 / .8);
+    --color-ink: #e7eee9; --color-ink-2: #c5cec8; --color-muted: #a3ada7;
+    color-scheme: dark;
+  }
+  .fy-root *, .fy-root *::before, .fy-root *::after { box-sizing: border-box; }
+  /* Default ring for anything in the panel without its own (old pages' links, inputs); declared first so .fy-focus wins. */
+  .fy-root :focus-visible { outline: 2px solid var(--fy-600); outline-offset: 2px; }
+  .fy-focus:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--fy-600); }
+  .fy-focus-in:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--fy-600); }
+  .fy-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fy-hatch) 55%, transparent) transparent; }
+  .fy-noscroll { scrollbar-width: none; } .fy-noscroll::-webkit-scrollbar { display: none; }
+  .fy-primary { color: #f2f8f4; background: linear-gradient(180deg, var(--fy-700), var(--fy-950)); }
+  .fy-primary:hover { background: linear-gradient(180deg, var(--fy-600), var(--fy-800)); }
+  .fy-ghost { color: var(--foreground); background: var(--card); box-shadow: inset 0 0 0 1.5px var(--fy-line); }
+  .fy-ghost:hover { background: var(--fy-soft); }
+  .fy-chip { color: var(--foreground); box-shadow: inset 0 0 0 1.5px var(--fy-line); }
+  .fy-chip:hover { background: var(--fy-soft); }
+  .fy-hero { position: relative; color: #f1f8f3; background: linear-gradient(135deg, var(--fy-800) 0%, var(--fy-950) 100%); box-shadow: 0 14px 30px -16px color-mix(in srgb, var(--fy-950) 70%, transparent); }
+  .fy-hero::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, var(--fy-400) 28%, transparent), transparent 60%); }
+  .fy-swirl { position: relative; isolation: isolate; overflow: hidden; color: #eef6f1; background: var(--fy-deep); }
+  .fy-swirl::before { content: ""; position: absolute; inset: -40%; z-index: -1; background:
+    repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, var(--fy-swirl) 15px 16px),
+    radial-gradient(70% 60% at 85% 85%, var(--fy-700), transparent 70%),
+    radial-gradient(60% 50% at 10% 0%, var(--fy-950), transparent 70%); }
+  .fy-hatch { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2.4px, transparent 2.4px 8px); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fy-hatch) 35%, transparent); }
+  .fy-sw-hatch { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fy-hatch) 40%, transparent); }
+  .fy-stem::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 10px; transform: translateX(-50%); background: var(--fy-hatch); }
+  .fy-root mark { background: var(--fy-mark-bg); color: inherit; border-radius: 3px; }
+
+  /* Özet grid: four figures, then bars / next task / side column, then to-dos and the gauge. */
+  .fy-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "s1 s2" "s3 s4" "an an" "re re" "pr pr" "tm tm" "pg pg" "tr tr"; }
+  .fy-side { display: contents; }
+  @media (min-width: 768px) { .fy-grid { gap: 16px; grid-template-areas: "s1 s2" "s3 s4" "an an" "re pr" "tm tm" "pg tr"; } }
+  @media (min-width: 1280px) {
+    .fy-grid { flex: 1; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-areas:
+      "s1 s1 s1 s2 s2 s2 s3 s3 s3 s4 s4 s4" "an an an an an an re re re sd sd sd" "tm tm tm tm tm pg pg pg pg sd sd sd"; }
+    .fy-side { display: flex; flex-direction: column; gap: 16px; grid-area: sd; min-width: 0; }
+    .fy-side > .fy-grow { flex: 1; }
+  }
+  .fy-kanban { display: grid; gap: 14px; grid-template-columns: repeat(5, 84%); align-items: start; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+  .fy-kanban > * { scroll-snap-align: start; }
+  @media (min-width: 768px) { .fy-kanban { gap: 16px; grid-template-columns: repeat(5, minmax(220px, 1fr)); } }
+  .fy-cal { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "month" "agenda" "next"; }
+  @media (min-width: 768px) { .fy-cal { gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "month month" "agenda next"; } }
+  @media (min-width: 1280px) { .fy-cal { flex: 1; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "month agenda" "month next"; } }
+  .fy-set { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  @media (min-width: 768px) { .fy-set { gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1280px) { .fy-set { max-width: 1180px; } }
+
+  /* Veri akışı: nodes joined by pipes whose dashes run in the direction the data travels. */
+  .fy-lane { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); }
+  /* The lane follows the card's width, not the window's: the sidebar takes a share of the window. */
+  :where(*:has(> .fy-lane)) { container-type: inline-size; }
+  @container (min-width: 860px) { .fy-lane { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) 44px minmax(0, 1fr) 44px minmax(0, 1fr); align-items: stretch; } }
+  .fy-pipe { position: relative; display: grid; place-items: center; min-height: 40px; }
+  .fy-pipe::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; transform: translateX(-50%); border-radius: 3px;
+    background: repeating-linear-gradient(180deg, var(--pipe, var(--fy-600)) 0 8px, transparent 8px 16px); background-size: 3px 16px; animation: fy-flow-y 0.9s linear infinite; }
+  @container (min-width: 860px) { .fy-pipe::before { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 3px; transform: translateY(-50%);
+    background: repeating-linear-gradient(90deg, var(--pipe, var(--fy-600)) 0 8px, transparent 8px 16px); background-size: 16px 3px; animation-name: fy-flow-x; } }
+  .fy-pipe[data-state="off"] { --pipe: var(--fy-hatch); }
+  .fy-pipe[data-state="off"]::before { animation: none; opacity: 0.55; }
+  .fy-pipe[data-state="warn"] { --pipe: #d68c14; }
+  .fy-pipe > span { position: relative; z-index: 1; }
+  .fy-pipe-arrow { display: none; } /* stacked lane: words; side-by-side lane: an arrow */
+  @container (min-width: 860px) { .fy-pipe-text { display: none; } .fy-pipe-arrow { display: grid; } }
+  @keyframes fy-flow-x { to { background-position: 16px 0; } }
+  @keyframes fy-flow-y { to { background-position: 0 16px; } }
+  .fy-node[data-state="ok"] { box-shadow: var(--fy-shadow), inset 0 3px 0 var(--fy-600); }
+  .fy-node[data-state="warn"] { box-shadow: var(--fy-shadow), inset 0 3px 0 #d68c14; }
+  .fy-node[data-state="off"] { box-shadow: var(--fy-shadow), inset 0 3px 0 var(--fy-hatch); }
+  .fy-pulse { position: relative; }
+  .fy-pulse::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; border: 2px solid currentColor; opacity: 0; animation: fy-ping 1.8s ease-out infinite; }
+  @keyframes fy-ping { 0% { transform: scale(0.6); opacity: 0.6; } 100% { transform: scale(1.5); opacity: 0; } }
+  .fy-flash { animation: fy-flash 2.4s ease-out 1; }
+  @keyframes fy-flash { 0%, 30% { background: var(--fy-mark-bg); } 100% { background: transparent; } }
+
+  /* The older panel pages inside the dark theme. */
+  .fy-dark .btn-night { background: var(--fy-700); color: #fff; }
+  .fy-dark .btn-night:hover { background: var(--fy-600); }
+  .fy-dark .input { background: var(--muted); border-color: var(--border); color: var(--foreground); }
+  .fy-dark .admin-note[data-tone="warn"] { background: rgb(240 180 90 / .1); border-color: rgb(240 180 90 / .35); color: #f3cf96; }
+  .fy-dark .admin-note[data-tone="error"] { background: rgb(243 145 145 / .1); border-color: rgb(243 145 145 / .35); color: #f6b4b4; }
+  .fy-dark .admin-note[data-tone="ok"] { background: rgb(110 220 160 / .1); border-color: rgb(110 220 160 / .3); color: #a6e9c3; }
+  .fy-dark .chip-green { color: #8fe0b4; } .fy-dark .chip-amber { color: #f0b45a; } .fy-dark .chip-red { color: #f39191; } .fy-dark .chip-blue { color: #9db3ff; }
+  .fy-dark .status-badge[data-tone="pending"] { background: rgb(240 180 90 / .14); color: #f3cf96; border-color: rgb(240 180 90 / .4); }
+  .fy-dark .status-badge[data-tone="hold"] { background: rgb(243 164 110 / .14); color: #f7c39c; border-color: rgb(243 164 110 / .4); }
+  .fy-dark .status-badge[data-tone="processing"] { background: rgb(157 189 245 / .14); color: #b9cffa; border-color: rgb(157 189 245 / .4); }
+  .fy-dark .status-badge[data-tone="completed"] { background: rgb(143 212 174 / .14); color: #a6e9c3; border-color: rgb(143 212 174 / .4); }
+  .fy-dark .status-badge[data-tone="cancelled"] { background: rgb(207 207 198 / .1); color: #c5cec8; border-color: rgb(207 207 198 / .3); }
+  .fy-dark .status-badge[data-tone="refunded"] { background: rgb(195 173 242 / .14); color: #d3c2f7; border-color: rgb(195 173 242 / .4); }
+  .fy-dark .status-badge[data-tone="failed"] { background: rgb(240 160 151 / .14); color: #f6b4b4; border-color: rgb(240 160 151 / .4); }
+  .fy-dark .admin-table tr[data-diff="true"] td { background: rgb(243 145 145 / .1); }
+  @media (prefers-reduced-motion: reduce) {
+    .fy-pipe::before, .fy-pulse::after, .fy-flash { animation: none !important; }
+  }
 }
 
 /* Edge-to-edge rail whose first card lines up with .container-x content (and snaps there). */

@@ -44,8 +44,9 @@ export const PAYMENT_FILTERS: { id: PaymentMethod; label: string }[] = [
 export const shortLines = (r: Pick<OrderLogRecord, "lines">) =>
   r.lines
     .map((l) => {
-      const model = l.name.replace(/^Maxycell\s+/i, "").split(/\s+[–-]\s+|\s+\(/)[0].trim();
-      return `${model} ×${l.qty}${l.cards > 1 ? ` (${l.cards}'li paket)` : " kart"}`;
+      // "Maxycell CR2032 3V Lityum Pil · 3 kart (18 adet)" -> "CR2032 3V Lityum Pil": the count is said once, below.
+      const model = l.name.replace(/^Maxycell\s+/i, "").split(/\s+[–·-]\s+|\s+\(/)[0].trim();
+      return `${model} ×${l.qty}${l.cards > 1 ? ` (${l.cards} kartlık paket)` : " kart"}`;
     })
     .join(", ");
 

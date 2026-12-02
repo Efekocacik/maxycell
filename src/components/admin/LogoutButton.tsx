@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function LogoutButton({ csrf }: { csrf: string }) {
+export function LogoutButton({ csrf, label = "Çıkış" }: { csrf: string; label?: string }) {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   async function logout() {
@@ -12,8 +12,8 @@ export function LogoutButton({ csrf }: { csrf: string }) {
     router.refresh();
   }
   return (
-    <button type="button" className="btn btn-ghost px-4 py-2 text-sm" onClick={logout} disabled={busy}>
-      Çıkış
+    <button type="button" className="fy-ghost fy-focus inline-flex h-10 flex-none items-center rounded-full px-4 text-sm font-medium disabled:opacity-60" onClick={logout} disabled={busy}>
+      {label}
     </button>
   );
 }

@@ -79,6 +79,18 @@ export const wooReadable = Boolean(base);
  */
 export const STORE_REVALIDATE_SECONDS = 60;
 
+/**
+ * When the store produced the product data the site is showing: the `Date` header of the last product answer. The
+ * answer may come from the fetch cache (at most STORE_REVALIDATE_SECONDS old, then refreshed), and a cached answer
+ * keeps its original header, so this is the true age of the prices, not the time of the last page view.
+ */
+let productsDatedAt: string | undefined;
+const noteProductsDate = (res: Response) => {
+  const d = res.headers.get("date");
+  if (d && !Number.isNaN(Date.parse(d))) productsDatedAt = new Date(d).toISOString();
+};
+export const storeProductsDatedAt = () => productsDatedAt;
+
 const authHeader = () => "Basic " + Buffer.from(`${key}:${secret}`).toString("base64");
 
 async function woo<T>(path: string, init: RequestInit = {}, revalidate = STORE_REVALIDATE_SECONDS): Promise<T> {
@@ -97,6 +109,7 @@ async function woo<T>(path: string, init: RequestInit = {}, revalidate = STORE_R
     const text = await res.text();
     throw new Error(`WooCommerce ${res.status} ${path}: ${text.slice(0, 300)}`);
   }
+  if (path.startsWith("/products")) noteProductsDate(res);
   return res.json() as Promise<T>;
 }
 
@@ -141,6 +154,7 @@ export async function fetchStoreProducts(ids: number[] = [], search = "maxycell"
   const get = async (query: string) => {
     const res = await fetch(`${base}/wp-json/wc/store/v1/products?${query}&per_page=100`, { next: { revalidate: STORE_REVALIDATE_SECONDS } });
     if (!res.ok) throw new Error(`Store API ${res.status}`);
+    noteProductsDate(res);
     return (await res.json()) as StoreProduct[];
   };
   const found = await allPages((n) => get(`search=${encodeURIComponent(search)}&page=${n}`));

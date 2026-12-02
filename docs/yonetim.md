@@ -107,6 +107,15 @@ Yalnızca Okuma izinli bir anahtarla `WOO_ADMIN_WRITE=1` yazılırsa ilk işlemd
 Sipariş sayfasındaki **teknokalite'de aç** bağlantısı siparişi mağaza panelinde açar (mağaza yeni sipariş ekranını, HPOS, kullanıyorsa yanındaki
 "yeni sipariş ekranı" bağlantısını kullanın). Panelde oturum açık olmalıdır.
 
+### Geçmiş siparişleri panele almak (bir kez)
+
+Panelin kendi kaydı bu sürümle başlar; daha önce siteden verilmiş siparişler için anahtar eklendikten sonra **Ayarlar → Geçmiş
+siparişler → Mağazadan aktar**'a basın. teknokalite'deki siparişler okunur (mağazada hiçbir şey değişmez) ve yalnızca **bu siteden**
+gelenler alınır: site her siparişin notuna sözleşme onayı satırını (`[Onay: sözleşme …]`) yazar, REST siparişlerinde de
+`_maxycell_channel` alanı vardır. teknokalite'nin kendi müşterileri (Maxycell ürünü almış olsalar bile) alınmaz. Panelde zaten olan
+siparişler atlanır, tekrar basmak güvenlidir. Bir seferde en çok 3.000 sipariş taranır; fazlası varsa düğme "Kalanları aktar" olur.
+Saklama süresi (365 gün) aktarılan kayıtlar için de geçerlidir; her aktarım `admin-audit.jsonl`'a yalnızca sayılarla yazılır.
+
 ## 3. Butonlar ne yapar?
 
 Butonlar yalnızca Okuma/Yazma anahtarı ve `WOO_ADMIN_WRITE=1` ile, yalnızca uygun durumdaki siparişlerde görünür. Her biri önce "emin misiniz?" sorar.

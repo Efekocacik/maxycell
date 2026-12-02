@@ -2,7 +2,7 @@ import "server-only";
 import { allProducts, NOT_ON_STORE, products as models, WOO_ID_OVERRIDES } from "@/data/products";
 import type { Product } from "./types";
 import { summarizePacks } from "./packs";
-import { bindingReport, fetchStoreProducts, fetchWooProducts, mergeWooIntoCatalog, wooConfigured, wooReadable, type StoreSkuIssue, type WooProduct } from "./woocommerce";
+import { bindingReport, fetchStoreProducts, fetchWooProducts, mergeWooIntoCatalog, storeProductsDatedAt, wooConfigured, wooReadable, type StoreSkuIssue, type WooProduct } from "./woocommerce";
 
 const REPORT_EVERY_MS = 300_000; // an unchanged finding is repeated in the log every 5 minutes at most, not on every request or store read
 let lastLogged = { key: "", at: 0 };
@@ -66,7 +66,17 @@ interface Loaded {
 }
 
 /** The last answer the store gave: served (stale) when the store is briefly unreachable, so a hiccup never changes what is for sale. */
-let lastGood: (Loaded & { at: number }) | undefined;
+let lastGood: (Loaded & { at: number; datedAt?: string }) | undefined;
+/** When the store started failing (undefined while it answers): the owner panel says the prices are the last good ones. */
+let failingSince: number | undefined;
+
+/** For the owner panel's data-flow view: is the catalog live, or the last good answer (and since when)? */
+export const catalogFreshness = () => ({
+  lastGoodAt: lastGood ? new Date(lastGood.at).toISOString() : undefined,
+  /** The store's own clock (Date header) on the answer now in use: a later response that was then rejected does not move it. */
+  datedAt: lastGood?.datedAt,
+  failingSince: failingSince ? new Date(failingSince).toISOString() : undefined,
+});
 
 async function loadCatalog(): Promise<Loaded> {
   if (!wooReadable) return { all: bundled() };
@@ -89,9 +99,11 @@ async function loadCatalog(): Promise<Loaded> {
       binding.unmatchedStore,
     );
     const loaded = { all, remote };
-    lastGood = { ...loaded, at: Date.now() };
+    lastGood = { ...loaded, at: Date.now(), datedAt: storeProductsDatedAt() };
+    failingSince = undefined;
     return loaded;
   } catch (err) {
+    failingSince ??= Date.now();
     if (lastGood) {
       console.error("[catalog] WooCommerce unavailable, serving the last good answer from", new Date(lastGood.at).toISOString(), "-", (err as Error).message);
       return { all: lastGood.all, remote: lastGood.remote };
