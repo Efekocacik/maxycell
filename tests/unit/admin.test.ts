@@ -5,8 +5,8 @@ import { mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/
 import os from "node:os";
 import path from "node:path";
 import { dummyHash, hashPassword, parseAdminUsers, parseHash, passwordProblem, verifyPassword } from "@/lib/adminPassword";
-import { createSession, csrfToken, csrfValid, readSession, revokeSession, SESSION_TTL_SECONDS } from "@/lib/adminSession";
-import { LoginGuard, LOCK_MS, loginKeys, MAX_FAILS } from "@/lib/adminLoginGuard";
+import { createDeviceToken, createSession, csrfToken, csrfValid, DEVICE_TTL_SECONDS, readDeviceToken, readSession, revokeSession, SESSION_TTL_SECONDS } from "@/lib/adminSession";
+import { KNOWN_DEVICE_FUSE, LOGIN_FUSE, LoginGuard, LOCK_MS, loginKeys, MAX_FAILS } from "@/lib/adminLoginGuard";
 import { allowedActions, nextRequestId, paymentFromGateway, planAction, trackingUrl, validateActionInput, type ActionInput } from "@/lib/adminActions";
 import { addDays, cardPaid, filterRows, istanbulDay, listHref, overview, paginate, parseFilters, paymentUnconfirmed, prefilter, shortLines, statusLabel, statusTone, toRows, totals } from "@/lib/adminView";
 import { checkEnv } from "@/lib/envRules";
@@ -19,21 +19,39 @@ const SECRET = "4c1f9a7e2b8d03e6f5a4c7b9d1e2f30a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e
 describe("owner passwords", () => {
   const hash = hashPassword("Kz8-vq2!mRt7wp");
 
-  it("verifies the right password only, and the stored form is self-describing and env-file safe", () => {
+  it("verifies the right password only, and the stored form is self-describing and env-file safe", async () => {
     expect(hash).toMatch(/^scrypt\.16384\.8\.1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     expect(hash).not.toMatch(/[$#,:=\s"']/);
-    expect(verifyPassword("Kz8-vq2!mRt7wp", hash)).toBe(true);
-    expect(verifyPassword("Kz8-vq2!mRt7wP", hash)).toBe(false);
-    expect(verifyPassword("", hash)).toBe(false);
-    expect(verifyPassword("x".repeat(500), hash)).toBe(false);
+    expect(await verifyPassword("Kz8-vq2!mRt7wp", hash)).toBe(true);
+    expect(await verifyPassword("Kz8-vq2!mRt7wP", hash)).toBe(false);
+    expect(await verifyPassword("", hash)).toBe(false);
+    expect(await verifyPassword("x".repeat(500), hash)).toBe(false);
   });
 
-  it("salts every hash and never accepts a malformed or too cheap one", () => {
+  it("salts every hash and never accepts a malformed or too cheap one", async () => {
     expect(hashPassword("Kz8-vq2!mRt7wp")).not.toBe(hash);
     expect(parseHash("scrypt.1024.8.1.AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).toBeUndefined();
-    expect(verifyPassword("anything", "plain-text-password")).toBe(false);
-    expect(verifyPassword("anything", hash.replace("scrypt.16384", "scrypt.1024"))).toBe(false);
-    expect(verifyPassword("anything", dummyHash())).toBe(false);
+    expect(await verifyPassword("anything", "plain-text-password")).toBe(false);
+    expect(await verifyPassword("anything", hash.replace("scrypt.16384", "scrypt.1024"))).toBe(false);
+    expect(await verifyPassword("anything", dummyHash())).toBe(false);
+  });
+
+  it("checks a password off the event loop: other requests keep being served while scrypt runs", async () => {
+    const order: string[] = [];
+    const check = verifyPassword("Kz8-vq2!mRt7wp", hash).then((ok) => order.push(`verified:${ok}`));
+    await new Promise((r) => setImmediate(r));
+    order.push("event loop free");
+    await check;
+    expect(order).toEqual(["event loop free", "verified:true"]);
+  });
+
+  it("the dummy hash for unknown e-mails costs a real check (same parameters) and matches no password", async () => {
+    const d = parseHash(dummyHash());
+    const real = parseHash(hash);
+    expect(d).toMatchObject({ n: real!.n, r: real!.r, p: real!.p });
+    expect(d!.key.length).toBe(real!.key.length);
+    expect(dummyHash()).toBe(dummyHash());
+    expect(await verifyPassword("", dummyHash())).toBe(false);
   });
 
   it("reads ADMIN_USERS, lower-casing e-mails and skipping broken or duplicate entries", () => {
@@ -77,6 +95,24 @@ describe("owner sessions and CSRF", () => {
     expect(readSession(token, SECRET, users)).toBeUndefined();
   });
 
+  it("known-device tokens: only for their own e-mail and current password, 180 days, never a session (nor the other way round)", () => {
+    const now = Date.now();
+    const token = createDeviceToken(user, SECRET, now);
+    const id = readDeviceToken(token, SECRET, users, "baba@example.com", now + 1000);
+    expect(id).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    expect(readDeviceToken(createDeviceToken(user, SECRET, now), SECRET, users, "baba@example.com", now)).not.toBe(id);
+    expect(readDeviceToken(token, SECRET, users, "baba@example.com", now + (DEVICE_TTL_SECONDS - 5) * 1000)).toBe(id);
+    expect(readDeviceToken(token, SECRET, users, "baba@example.com", now + (DEVICE_TTL_SECONDS + 5) * 1000)).toBeUndefined();
+    expect(readDeviceToken(token, SECRET, users, "other@example.com", now)).toBeUndefined();
+    expect(readDeviceToken(token, SECRET, [{ ...user, hash: hashPassword("another-Pass-99") }], "baba@example.com", now)).toBeUndefined();
+    expect(readDeviceToken(token, SECRET, [], "baba@example.com", now)).toBeUndefined();
+    expect(readDeviceToken(token, "another-secret-another-secret-another-secret", users, "baba@example.com", now)).toBeUndefined();
+    expect(readDeviceToken(undefined, SECRET, users, "baba@example.com", now)).toBeUndefined();
+    // same secret, different purpose: neither token is accepted as the other
+    expect(readSession(token, SECRET, users, now)).toBeUndefined();
+    expect(readDeviceToken(createSession(user, SECRET, now).token, SECRET, users, "baba@example.com", now)).toBeUndefined();
+  });
+
   it("CSRF tokens belong to one session", () => {
     const a = createSession(user, SECRET).session;
     const b = createSession(user, SECRET).session;
@@ -117,12 +153,52 @@ describe("login throttling", () => {
     expect(plain.lockedFor(owner, t0 + 600)).toBe(0);
   });
 
+  it("a known device is counted on its own key instead of the e-mail's", () => {
+    expect(loginKeys("10.0.0.1", "baba@example.com")).toEqual(["ip:10.0.0.1", "email:baba@example.com"]);
+    expect(loginKeys("10.0.0.1", "baba@example.com", "dev123")).toEqual(["device:dev123"]);
+    const g = new LoginGuard();
+    for (let i = 0; i < MAX_FAILS; i++) g.fail(loginKeys(`10.0.0.${i}`, "baba@example.com"), 1000 + i);
+    expect(g.check(loginKeys("10.9.9.9", "baba@example.com"), 2000)).toBeGreaterThan(0);
+    expect(g.check(loginKeys("10.9.9.9", "baba@example.com", "dev123"), 2000)).toBe(0);
+  });
+
   it("locks an address that tries many e-mails, and a success clears only the e-mail", () => {
     const g = new LoginGuard();
     for (let i = 0; i < MAX_FAILS; i++) g.fail(loginKeys("10.1.1.1", `u${i}@example.com`), 1000 + i);
     expect(g.check(loginKeys("10.1.1.1", "new@example.com"), 2000)).toBeGreaterThan(0);
     g.succeed("email:u0@example.com");
     expect(g.check(loginKeys("10.1.1.1", "u0@example.com"), 2000)).toBeGreaterThan(0);
+  });
+
+  it(`charges an attempt before its password check: overlapping attempts on one e-mail get ${MAX_FAILS} checks in all`, () => {
+    const t0 = 7_000_000;
+    const g = new LoginGuard();
+    // ten requests reach the lock check before any of their (async) password checks has finished
+    const waits = Array.from({ length: 10 }, (_, i) => g.charge(loginKeys(`10.0.0.${i}`, "baba@example.com"), t0));
+    expect(waits.slice(0, MAX_FAILS)).toEqual(Array(MAX_FAILS).fill(0));
+    expect(waits.slice(MAX_FAILS).every((w) => w > 0)).toBe(true);
+    // a refused attempt was not charged: the addresses behind it are clean
+    expect(g.check([`ip:10.0.0.9`], t0)).toBe(0);
+    // checking first and counting the failure only once the check is over (the old order) let every one through
+    const late = new LoginGuard();
+    expect(Array.from({ length: 10 }, (_, i) => late.check(loginKeys(`10.0.0.${i}`, "baba@example.com"), t0)).filter((w) => w === 0)).toHaveLength(10);
+  });
+
+  it("a refund takes back exactly that attempt's charge, nothing else", () => {
+    const t0 = 9_000_000;
+    const g = new LoginGuard();
+    for (let i = 0; i < MAX_FAILS - 1; i++) g.fail(loginKeys("10.2.2.2", `u${i}@example.com`), t0 + i);
+    const [address, account] = loginKeys("10.2.2.2", "baba@example.com");
+    expect(g.charge([address, account], t0 + 10)).toBe(0);
+    // while the password check runs, the address has no guess left
+    expect(g.check([address], t0 + 11)).toBeGreaterThan(0);
+    // right password: the account starts over, the address gets this one charge back and keeps the other four
+    g.succeed(account);
+    g.refund([address], t0 + 10);
+    expect(g.check([address, account], t0 + 12)).toBe(0);
+    g.refund([address], t0 + 10);
+    g.fail([address], t0 + 13);
+    expect(g.check([address], t0 + 14)).toBeGreaterThan(0);
   });
 });
 
@@ -717,11 +793,16 @@ describe("login route", () => {
   };
   const post = (route: { POST: (r: Request) => Promise<Response> }, body: object, headers: Record<string, string> = {}) =>
     route.POST(new Request("http://localhost:3000/yonetim/api/giris", { method: "POST", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", "x-forwarded-for": "203.0.113.7", ...headers }, body: JSON.stringify(body) }));
+  const ownerHash = users.slice(users.indexOf(":") + 1);
+  /** The Cookie header of a browser the owner logged in from before. */
+  const deviceCookie = (email = "baba@example.com", hash = ownerHash) => `mxc_admin_device=${createDeviceToken({ email, hash }, SECRET)}`;
+  const cookieValue = (res: Response, name: string) => res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))?.split(";")[0].slice(name.length + 1);
 
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "mxc-login-"));
   });
   afterEach(async () => {
+    vi.doUnmock("next/headers");
     vi.unstubAllEnvs();
     vi.resetModules();
     await rm(dir, { recursive: true, force: true });
@@ -788,18 +869,110 @@ describe("login route", () => {
     expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { origin: "" })).status).toBe(403);
   });
 
-  it("logs in with a strict, HttpOnly, Secure session cookie for /yonetim only", async () => {
+  it("logs in with a strict, HttpOnly, Secure session cookie for /yonetim only, plus a 180-day known-device cookie for the login endpoint", async () => {
     const route = await load();
     const res = await post(route, { email: " Baba@Example.com ", password: PASSWORD });
     expect(res.status).toBe(200);
-    const cookie = res.headers.get("set-cookie") ?? "";
-    expect(cookie).toMatch(/^mxc_admin=/);
+    const cookie = res.headers.getSetCookie().find((c) => c.startsWith("mxc_admin=")) ?? "";
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/Secure/i);
     expect(cookie).toMatch(/SameSite=strict/i);
-    expect(cookie).toMatch(/Path=\/yonetim/);
+    expect(cookie).toMatch(/Path=\/yonetim(;|$)/);
     expect(cookie).toMatch(/Max-Age=43200/);
+    const device = res.headers.getSetCookie().find((c) => c.startsWith("mxc_admin_device=")) ?? "";
+    expect(device).toMatch(/HttpOnly/i);
+    expect(device).toMatch(/Secure/i);
+    expect(device).toMatch(/SameSite=strict/i);
+    expect(device).toMatch(/Path=\/yonetim\/api\/giris(;|$)/);
+    expect(device).toMatch(/Max-Age=15552000/);
     expect(res.headers.get("cache-control")).toContain("no-store");
+    const owners = parseAdminUsers(users).users;
+    const deviceToken = decodeURIComponent(cookieValue(res, "mxc_admin_device")!);
+    expect(readDeviceToken(deviceToken, SECRET, owners, "baba@example.com")).toBeDefined();
+    // the long-lived cookie is no session
+    expect(readSession(deviceToken, SECRET, owners)).toBeUndefined();
+    expect(readSession(decodeURIComponent(cookieValue(res, "mxc_admin")!), SECRET, owners)?.email).toBe("baba@example.com");
+  });
+
+  it("a known device logs in while strangers keep the e-mail locked; other accounts' or pre-password-change cookies don't", async () => {
+    const anneHash = hashPassword("Another-pass-77");
+    const route = await load({ ADMIN_USERS: `${users},anne@example.com:${anneHash}` });
+    // someone who knows the owner's e-mail locks it, five guesses from five addresses
+    for (let i = 0; i < MAX_FAILS; i++) expect((await post(route, { email: "baba@example.com", password: `Wrong-pass-${i}` }, { "x-forwarded-for": `198.51.100.${i}` })).status).toBe(401);
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.1" })).status).toBe(429);
+    // another owner's device cookie, or one from before a password change, is no way round the lock
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.1", cookie: deviceCookie("anne@example.com", anneHash) })).status).toBe(429);
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.1", cookie: deviceCookie("baba@example.com", hashPassword("Old-password-1")) })).status).toBe(429);
+    // the browser the owner logged in from before gets in all the same
+    const ok = await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.1", cookie: `theme=dark; ${deviceCookie()}` });
+    expect(ok.status).toBe(200);
+    expect(cookieValue(ok, "mxc_admin_device")).toBeTruthy();
+    const audit = await readFile(path.join(dir, "admin-audit.jsonl"), "utf8");
+    expect(audit).toContain('"who":"baba@example.com","action":"login","result":"ok","detail":"known device"');
+  });
+
+  it("a known device's failures are charged to that device alone, never to the e-mail or the address", async () => {
+    const route = await load();
+    const cookie = deviceCookie();
+    for (let i = 0; i < MAX_FAILS; i++) expect((await post(route, { email: "baba@example.com", password: `Wrong-pass-${i}` }, { "x-forwarded-for": `198.51.100.${i}`, cookie })).status).toBe(401);
+    // the device has used its 5 guesses, from whatever address (a stolen cookie is no way round the rule)...
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.7", cookie })).status).toBe(429);
+    // ...while the e-mail itself was never charged
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.8" })).status).toBe(200);
+    // an address that strangers locked (on some hosts it is only a copyable browser fingerprint) does not lock a known
+    // device out: only the device's own counter applies to it
+    for (let i = 0; i < MAX_FAILS; i++) await post(route, { email: `u${i}@example.com`, password: "Wrong-pass-1" }, { "x-forwarded-for": "192.0.2.9" });
+    expect((await post(route, { email: "x@example.com", password: "Wrong-pass-1" }, { "x-forwarded-for": "192.0.2.9" })).status).toBe(429);
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.9", cookie: deviceCookie() })).status).toBe(200);
+  });
+
+  it(`caps password checks shop-wide (${LOGIN_FUSE.limit} a minute), counting only requests that reach one; a known device has a capped budget of its own`, async () => {
+    const route = await load();
+    // five failures lock this address; the refusals after that, and empty forms, run no password check and cost nothing
+    for (let i = 0; i < MAX_FAILS; i++) expect((await post(route, { email: `u${i}@example.com`, password: "Wrong-pass-1" })).status).toBe(401);
+    for (let i = 0; i < 5; i++) expect((await post(route, { email: "x@example.com", password: "Wrong-pass-1" })).status).toBe(429);
+    expect((await post(route, { email: "x@example.com", password: "" }, { "x-forwarded-for": "203.0.113.200" })).status).toBe(401);
+    // a flood from rotating addresses uses up the rest...
+    const rest = await Promise.all(
+      Array.from({ length: LOGIN_FUSE.limit - MAX_FAILS }, (_, i) => post(route, { email: `r${i}@example.com`, password: "Wrong-pass-1" }, { "x-forwarded-for": `198.51.100.${i + 1}` })),
+    );
+    expect(rest.map((r) => r.status)).toEqual(rest.map(() => 401));
+    // ...and then no browser without a known-device cookie gets a check, even with the right password
+    const capped = await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.50" });
+    expect(capped.status).toBe(429);
+    expect((await capped.json()).error).toBe("Çok fazla giriş denemesi; birkaç dakika sonra tekrar deneyin.");
+    expect(capped.headers.get("retry-after")).toBe("60");
+    expect(capped.headers.get("cache-control")).toContain("no-store");
+    // the owner's known browser still logs in, within a budget of its own that is capped as well
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.51", cookie: deviceCookie() })).status).toBe(200);
+    const more = await Promise.all(
+      Array.from({ length: KNOWN_DEVICE_FUSE.limit - 1 }, (_, i) => post(route, { email: "baba@example.com", password: "Wrong-pass-1" }, { "x-forwarded-for": `192.0.2.${60 + i}`, cookie: deviceCookie() })),
+    );
+    expect(more.map((r) => r.status)).toEqual(more.map(() => 401));
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.99", cookie: deviceCookie() })).status).toBe(429);
+    const audit = await readFile(path.join(dir, "admin-audit.jsonl"), "utf8");
+    expect(audit).toContain('"who":"baba@example.com","action":"login","result":"limited"');
+  });
+
+  it("logout ends the session but leaves the known-device cookie in place", async () => {
+    const route = await load();
+    const login = await post(route, { email: "baba@example.com", password: PASSWORD });
+    const token = decodeURIComponent(cookieValue(login, "mxc_admin")!);
+    const session = readSession(token, SECRET, parseAdminUsers(users).users)!;
+    // the route reads its session through next/headers, which only exists inside a real request
+    vi.doMock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "mxc_admin" ? { name, value: token } : undefined) }) }));
+    vi.resetModules();
+    const logout = await import("@/app/yonetim/api/cikis/route");
+    const res = await logout.POST(
+      new Request("http://localhost:3000/yonetim/api/cikis", {
+        method: "POST",
+        headers: { host: "localhost:3000", origin: "http://localhost:3000", "x-csrf-token": csrfToken(session, SECRET), cookie: `mxc_admin=${token}; ${deviceCookie()}` },
+      }),
+    );
+    expect(res.status).toBe(200);
+    const cleared = res.headers.getSetCookie();
+    expect(cleared.find((c) => c.startsWith("mxc_admin="))).toMatch(/Max-Age=0/);
+    expect(cleared.some((c) => c.startsWith("mxc_admin_device="))).toBe(false);
   });
 
   it("answers the same generic error for a wrong password and an unknown user, locks after 5 failures, never logs the password", async () => {
@@ -821,5 +994,70 @@ describe("login route", () => {
     expect(audit).toContain('"result":"locked"');
     expect(audit).not.toContain("Wrong-pass");
     expect(audit).not.toContain(PASSWORD);
+  });
+
+  it(`10 overlapping wrong guesses for one e-mail get exactly ${MAX_FAILS} password checks, the rest 429`, async () => {
+    const route = await load();
+    const res = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => post(route, { email: "baba@example.com", password: `Wrong-pass-${i}` }, { "x-forwarded-for": `198.51.100.${i + 1}` })),
+    );
+    expect(res.map((r) => r.status).sort((a, b) => a - b)).toEqual([...Array(MAX_FAILS).fill(401), ...Array(10 - MAX_FAILS).fill(429)]);
+    // the e-mail is locked now, even for the right password from a fresh address
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.77" })).status).toBe(429);
+    const audit = (await readFile(path.join(dir, "admin-audit.jsonl"), "utf8")).split("\n");
+    expect(audit.filter((l) => l.includes('"who":"baba@example.com","action":"login","result":"fail"'))).toHaveLength(MAX_FAILS);
+  });
+
+  it("the right password still gets in while wrong guesses for the same e-mail overlap it, and leaves no failure on its address", async () => {
+    const route = await load();
+    // this address has used 4 of its 5 guesses on other e-mails
+    for (let i = 0; i < MAX_FAILS - 1; i++) expect((await post(route, { email: `u${i}@example.com`, password: "Wrong-pass-1" })).status).toBe(401);
+    const res = await Promise.all([
+      ...Array.from({ length: MAX_FAILS - 1 }, (_, i) => post(route, { email: "baba@example.com", password: `Wrong-pass-${i}` }, { "x-forwarded-for": `198.51.100.${i + 1}` })),
+      post(route, { email: "baba@example.com", password: PASSWORD }),
+    ]);
+    expect(res.map((r) => r.status)).toEqual([...Array(MAX_FAILS - 1).fill(401), 200]);
+    // the login was not this address's 5th failure: it has one guess left, then it is locked
+    expect((await post(route, { email: "u9@example.com", password: "Wrong-pass-1" })).status).toBe(401);
+    expect((await post(route, { email: "u9@example.com", password: "Wrong-pass-1" })).status).toBe(429);
+  });
+
+  it("a request the shop-wide cap turns away costs its address and e-mail nothing (no password was checked)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-04T10:00:00Z") });
+    try {
+      const route = await load();
+      const flood = await Promise.all(
+        Array.from({ length: LOGIN_FUSE.limit }, (_, i) => post(route, { email: `r${i}@example.com`, password: "Wrong-pass-1" }, { "x-forwarded-for": `198.51.100.${i + 1}` })),
+      );
+      expect(flood.map((r) => r.status)).toEqual(flood.map(() => 401));
+      // more refusals than the 5 guesses an address or an e-mail has: each one is the cap, never the lock
+      for (let i = 0; i < MAX_FAILS + 1; i++) {
+        const capped = await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.30" });
+        expect(capped.status).toBe(429);
+        expect((await capped.json()).error).toBe("Çok fazla giriş denemesi; birkaç dakika sonra tekrar deneyin.");
+      }
+      // once the cap has room again, neither that address nor the e-mail is locked
+      vi.setSystemTime(Date.now() + LOGIN_FUSE.windowMs + 1000);
+      expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.30" })).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an owner login from a known device starts that device's count over but leaves strangers' count on the e-mail alone", async () => {
+    const route = await load();
+    const cookie = deviceCookie();
+    // strangers lock the e-mail
+    for (let i = 0; i < MAX_FAILS; i++) expect((await post(route, { email: "baba@example.com", password: `Wrong-pass-${i}` }, { "x-forwarded-for": `198.51.100.${i}` })).status).toBe(401);
+    // the owner's own browser mistypes a few times, then gets in
+    for (let i = 0; i < 3; i++) expect((await post(route, { email: "baba@example.com", password: `Typo-pass-${i}` }, { "x-forwarded-for": `192.0.2.${i}`, cookie })).status).toBe(401);
+    expect((await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.10", cookie })).status).toBe(200);
+    // the owner's login handed strangers no fresh guesses: the e-mail stays locked for every browser without the cookie
+    expect((await post(route, { email: "baba@example.com", password: "Wrong-pass-9" }, { "x-forwarded-for": "198.51.100.50" })).status).toBe(429);
+    // the device has its full 5 again
+    for (let i = 0; i < MAX_FAILS; i++) expect((await post(route, { email: "baba@example.com", password: `Typo-pass-${i}` }, { "x-forwarded-for": `192.0.2.${20 + i}`, cookie })).status).toBe(401);
+    const locked = await post(route, { email: "baba@example.com", password: PASSWORD }, { "x-forwarded-for": "192.0.2.30", cookie });
+    expect(locked.status).toBe(429);
+    expect((await locked.json()).error).toMatch(/hatalı deneme/);
   });
 });

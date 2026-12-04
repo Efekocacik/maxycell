@@ -76,9 +76,41 @@ Sonra hostta:
 Şifre unutulursa ya da değiştirilecekse 1. adımı tekrarlayıp `ADMIN_USERS` satırını değiştirin ve yeniden başlatın: o kişinin açık oturumları
 kendiliğinden kapanır. Birini çıkarmak için kaydını silin. `ADMIN_SESSION_SECRET` değişirse herkesin oturumu kapanır.
 
-Güvenlik: oturum 12 saat sürer (sonra yeniden giriş), çerez yalnızca bu sitede ve yalnızca `/yonetim` altında gönderilir. 15 dakikada 5 hatalı
-denemeden sonra o e-posta ve o adres 15 dakika kilitlenir. Her giriş, çıkış ve işlem `DATA_DIR/admin-audit.jsonl` dosyasına yazılır (kim, ne zaman,
-hangi sipariş, ne yaptı, sonuç; şifre asla). `npm run health` raporunda `admin.enabled` ekranın açık olup olmadığını gösterir.
+Güvenlik:
+
+- Oturum 12 saat sürer (sonra yeniden giriş), çerez yalnızca bu sitede ve yalnızca `/yonetim` altında gönderilir.
+- 15 dakikada 5 hatalı denemeden sonra o e-posta ve o adres 15 dakika kilitlenir. Her deneme şifre kontrolü başlamadan sayılır: aynı anda
+  gönderilen onlarca deneme de e-posta başına en çok 5 şifre kontrolü alır, gerisi kilide takılır. Doğru şifre e-postanın sayacını sıfırlar;
+  adresin sayacı silinmez (o adres başka e-postaları deniyor olabilir), yalnızca bu başarılı giriş ona hata olarak yazılmaz.
+- **Tanınan cihaz:** her başarılı girişte tarayıcıya ayrıca 180 gün geçerli, imzalı bir çerez (`mxc_admin_device`) bırakılır. Yalnızca giriş
+  isteğiyle gönderilir, oturum yerine geçmez, **Çıkış** onu silmez. Bu tarayıcıdan aynı e-postayla yapılan giriş e-posta ve adres kilidine takılmaz:
+  e-postayı bilen ya da aynı tarayıcı türünü taklit eden biri yanlış şifre deneyerek babanızı dışarıda bırakamaz. Bu tarayıcıdaki hatalı
+  denemeler yalnızca cihazın kendi sayacına yazılır (yine 5 hatada 15 dakika; çerez imzalı olduğu için uydurulamaz); aşağıdaki genel sınır
+  bu tarayıcı için de geçerlidir. Bu tarayıcıdan başarılı
+  giriş yalnızca cihazın sayacını sıfırlar, e-postanınkine dokunmaz: babanız girdi diye e-postayı deneyen yabancılar yeni deneme hakkı
+  kazanmaz. Şifre değişince o kişinin bütün cihaz çerezleri kendiliğinden geçersiz olur (`ADMIN_SESSION_SECRET` değişince herkesinki);
+  sonraki başarılı girişte yenisi verilir.
+- **Saldırı sürerken yeni tarayıcıdan giriş:** biri babanızın e-postasıyla durmadan yanlış şifre denerse ya da birçok adresten deneme seli
+  gönderirse, tanınan cihaz çerezi **olmayan** bir tarayıcıdan (başka telefon ya da bilgisayar, verileri silinmiş tarayıcı, **şifre
+  değiştikten sonraki ilk giriş**) yapılan giriş, sel sürdüğü sürece reddedilebilir: saldırgan e-posta kilidini her 15 dakikada yeniden
+  doldurur, genel sınırı her dakika. 15 dakika beklemek yetmeyebilir; bu tarayıcılar ancak sel durunca girebilir. Daha önce giriş yapılmış
+  tarayıcı bu sırada da kendi sayacı ve kendi genel sınırıyla girer. Bu yüzden: babanızın kullandığı tarayıcıda en az bir kez giriş
+  yapılmış olsun ve şifreyi bir saldırı sürerken değiştirmeyin (değişiklik bütün cihaz çerezlerini geçersiz kılar; o anda hiçbir tarayıcı
+  tanınmaz).
+- **Genel sınır:** bütün site için dakikada en çok 30 şifre kontrolü yapılır (tanınan cihazlara ayrıca dakikada 10). Yalnızca gerçekten şifre
+  kontrolüne gelen istekler sayılır (kilitli ya da boş denemeler sayılmaz, sınıra takılan deneme de adrese ya da e-postaya hata olarak
+  yazılmaz). Sınır dolunca giriş "Çok fazla giriş denemesi; birkaç dakika sonra tekrar deneyin." der; sel sürüyorsa birkaç dakika sonra da
+  aynı yanıt gelebilir (yukarıya bakın). Şifre kontrolü sunucunun ana işini bekletmeden arka planda yapılır: farklı adreslerden gelen bir
+  deneme seli mağazayı yavaşlatamaz.
+- **Denetim kaydı:** her giriş, çıkış ve işlem `DATA_DIR/admin-audit.jsonl` dosyasına yazılır (kim, ne zaman, hangi sipariş, ne yaptı, sonuç;
+  şifre asla). Dosya 20 MB'a ulaşınca `admin-audit.1.jsonl` adını alır (eskisinin yerine) ve yeni dosya başlar: kayıt hiç durmaz, en çok iki
+  dosya tutulur. Yabancıların istediği kadar üretebildiği giriş satırları (kilide ya da genel sınıra takılan denemeler, sahip olmayan bir
+  e-postayla hatalı girişler) türü başına dakikada en çok bir kez yazılır; satırdaki `suppressed` arada yazılmayanların sayısıdır. Dakikası
+  dolmuş ama henüz yazılmamış bir sayı, sonra yazılan ilk satırla (türü ne olursa olsun) `"summary": true` olan ayrı bir özet satırı olarak
+  düşer: saldırı dursa da son sayı kaybolmaz. Özet satırı kendi başına bir deneme değildir, yalnızca o türden kaç satırın yazılmadığını
+  söyler. Başarılı girişler, sahibin e-postasıyla hatalı denemeler, çıkışlar, sipariş işlemleri, aktarımlar ve Sentos olayları her zaman
+  yazılır. Dosya yazılamazsa satırlar sunucu günlüğüne `[admin-audit]` ile düşer (dakikada en çok 30).
+- `npm run health` raporunda `admin.enabled` ekranın açık olup olmadığını gösterir.
 
 ## 2. Mağaza anahtarı (isteğe bağlı: güncel durum ve butonlar)
 
@@ -110,10 +142,11 @@ Sipariş sayfasındaki **teknokalite'de aç** bağlantısı siparişi mağaza pa
 ### Geçmiş siparişleri panele almak (bir kez)
 
 Panelin kendi kaydı bu sürümle başlar; daha önce siteden verilmiş siparişler için anahtar eklendikten sonra **Ayarlar → Geçmiş
-siparişler → Mağazadan aktar**'a basın. teknokalite'deki siparişler okunur (mağazada hiçbir şey değişmez) ve yalnızca **bu siteden**
-gelenler alınır: site her siparişin notuna sözleşme onayı satırını (`[Onay: sözleşme …]`) yazar, REST siparişlerinde de
-`_maxycell_channel` alanı vardır. teknokalite'nin kendi müşterileri (Maxycell ürünü almış olsalar bile) alınmaz. Panelde zaten olan
-siparişler atlanır, tekrar basmak güvenlidir. Bir seferde en çok 3.000 sipariş taranır; fazlası varsa düğme "Kalanları aktar" olur.
+siparişler → Mağazadan aktar**'a basın. teknokalite'deki siparişler okunur (mağazada hiçbir şey değişmez) ve **bu siteden** gelenler
+alınır. Site siparişleri sipariş notundaki sözleşme onayı satırından (`[Onay: sözleşme …]`; REST siparişlerinde ayrıca `_maxycell_channel`
+alanından) tanınır. Bu satır yalnızca bir nottur: teknokalite'de sipariş veren bir müşteri aynı metni not alanına kendisi de yazabilir, o
+zaman o sipariş de panele alınır. Bu yüzden aktarılan siparişler yalnızca panelde gösterilir, **Sentos'a hiçbir zaman gönderilmez**. Panelde
+zaten olan siparişler atlanır, tekrar basmak güvenlidir. Bir seferde en çok 3.000 sipariş taranır; fazlası varsa düğme "Kalanları aktar" olur.
 Saklama süresi (365 gün) aktarılan kayıtlar için de geçerlidir; her aktarım `admin-audit.jsonl`'a yalnızca sayılarla yazılır.
 
 ## 3. Butonlar ne yapar?
@@ -143,7 +176,7 @@ Kargo takip bağlantıları `src/lib/adminActions.ts` içindeki tek tabloda; ilk
 - **365 günden eski kayıtlar** bir sonraki siparişte dosyadan kendiliğinden silinir (veri en aza indirme). Yasal saklama (fatura, 10 yıl) teknokalite /
   muhasebe tarafındadır, bu dosyada değil. Gizlilik metninde bu süre belirtildi.
 - Siparişi mağazada açan sipariş anahtarı (order key) ve kart bilgisi bu dosyaya hiç yazılmaz.
-- Denetim kaydında (`admin-audit.jsonl`) müşteri verisi yoktur; giriş denemelerinde ziyaretçi IP adresi vardır.
+- Denetim kaydında (`admin-audit.jsonl` ve bir önceki `admin-audit.1.jsonl`) müşteri verisi yoktur; giriş denemelerinde ziyaretçi IP adresi vardır.
 - Dosyaları bilgisayara indirmeyin, e-postayla göndermeyin.
 
 ## Ayarlar özeti

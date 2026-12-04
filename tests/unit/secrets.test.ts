@@ -137,6 +137,35 @@ describe("environment rules", () => {
     expect(keysOf(checkEnv({ ...noHook, DATA_DIR: "/home/user/maxycell-data" }, { production: true }))).not.toContain("MEMBERSHIP_WEBHOOK_URL");
   });
 
+  it("requires a data folder outside the app on the live site once the owner screen or the Sentos push keeps files", () => {
+    // Without DATA_DIR the order log, audit trail and Sentos record go to <cwd>/.data = runtime/.data on cPanel, which every update deletes.
+    const owner = {
+      ADMIN_USERS: "baba@example.com:scrypt.16384.8.1.AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      ADMIN_SESSION_SECRET: "e2b7c4a91f0d3856b2a7e4c1d9f03b6a8c5e2d7f1a4b9c06",
+    };
+    const dataDirErrors = (e: Record<string, string>, production = true) => checkEnv({ ...good, ...e }, { production }).filter((i) => i.key === "DATA_DIR");
+
+    const ownerOnly = dataDirErrors(owner);
+    expect(ownerOnly.map((i) => i.level)).toEqual(["error"]);
+    expect(ownerOnly[0].message).toMatch(/^Yönetim ekranı \(ADMIN_USERS\) açık/);
+    expect(ownerOnly[0].message).toMatch(/DIŞINDA.*DATA_DIR=\/home\/<kullanıcı>\/maxycell-data/);
+    expect(JSON.stringify(ownerOnly)).not.toContain("scrypt"); // names, never values
+    expect(dataDirErrors({ SENTOS_ORDER_PUSH: "1" })[0]?.message).toMatch(/^Sentos gönderimi \(SENTOS_ORDER_PUSH=1\) açık/);
+    expect(dataDirErrors({ ...owner, SENTOS_ORDER_PUSH: "1" }).map((i) => i.message.split(" açık")[0])).toEqual(["Yönetim ekranı (ADMIN_USERS) ve Sentos gönderimi (SENTOS_ORDER_PUSH=1)"]);
+    expect(dataDirErrors({ ...owner, DATA_DIR: "   " }).map((i) => i.level)).toEqual(["error"]); // blank counts as unset, like env.ts
+
+    // Satisfied by an absolute folder; a relative one gets the existing message only, not a second one.
+    expect(checkEnv({ ...good, ...owner, SENTOS_ORDER_PUSH: "1", DATA_DIR: "/home/user/maxycell-data" }, { production: true }).filter((i) => i.key === "DATA_DIR")).toEqual([]);
+    expect(checkEnv({ ...good, ...owner, DATA_DIR: "/home/user/maxycell-data" }, { production: true })).toEqual([]);
+    expect(dataDirErrors({ ...owner, DATA_DIR: "relative/dir" }).map((i) => i.message)).toEqual(["Mutlak klasör yolu olmalı, örn. /home/kullanici/maxycell-data"]);
+
+    // Off switches, an empty ADMIN_USERS and local development need nothing.
+    expect(dataDirErrors({ SENTOS_ORDER_PUSH: "0" })).toEqual([]);
+    expect(dataDirErrors({ ADMIN_USERS: "  " })).toEqual([]);
+    expect(dataDirErrors({ ...owner, SENTOS_ORDER_PUSH: "1" }, false)).toEqual([]);
+    expect(hasErrors(checkEnv({ ...good, ...owner }, { production: false }))).toBe(false);
+  });
+
   it("asks for exactly the company details a live build cannot do without", () => {
     // company.ts stops `next build` for a live address when any of these is empty; env:check and package:cpanel must name the same set first.
     expect([...COMPANY_REQUIRED].sort()).toEqual([...missingCompanyVars({})].sort());

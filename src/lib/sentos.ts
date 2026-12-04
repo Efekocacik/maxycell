@@ -5,10 +5,10 @@ import path from "node:path";
 import { env } from "./env";
 import { audit } from "./adminAudit";
 import { readOrderLog } from "./orderLog";
-import { storeClient, storeRead } from "./wooAdmin";
+import { storeClient, storeOrderStatus, storeRead } from "./wooAdmin";
 import { provinceName } from "@/data/provinces";
 import { createSentosClient, isDuplicateOrder, SentosError, type SentosChannel, type SentosClient } from "./sentosClient";
-import { emptyState, MAX_TRIES, planSync, SEND_WINDOW_DAYS, SENTOS_CHANNEL, sentosOrderFrom, istanbulDateTime, type SyncState } from "./sentosOrder";
+import { emptyState, LOOKUPS_PER_RUN, MAX_TRIES, planSync, SEND_WINDOW_DAYS, SENTOS_CHANNEL, sentosOrderFrom, istanbulDateTime, type OrderLookup, type SyncState } from "./sentosOrder";
 
 /**
  * Files the site's orders in Sentos under the "Maxycell" sales channel (rules in sentosOrder.ts).
@@ -20,7 +20,11 @@ import { emptyState, MAX_TRIES, planSync, SEND_WINDOW_DAYS, SENTOS_CHANNEL, sent
  *  - A run holds a lock file, so two app processes never send at the same time.
  *  - An outage (timeout, network, 5xx, 429) stops the run without counting against the order; only a definite refusal
  *    of the content counts, and after MAX_TRIES the order waits for the owner.
- * A cancelled / refunded / trashed store order is cancelled in Sentos with its stock put back.
+ * A cancelled / refunded / trashed / deleted store order is cancelled in Sentos with its stock put back, but only on the
+ * store's own word: an order missing from the store's list is read one by one first (see planSync), and an order whose
+ * read fails is not cancelled (the run is marked with a warning naming it).
+ * Only orders this site wrote to its log at checkout are sent; records the backfill copied from the store (importedAt)
+ * never are, not even as a retry: the backfill recognises site orders by a note text any teknokalite customer could type.
  *
  * Runs: right after an order (cash on delivery is accepted at once), from the cron job (/api/sentos/sync, every
  * 10 minutes, picks up card and bank transfer orders once paid) and from the owner screen (Ayarlar → Sentos).
@@ -141,6 +145,9 @@ const describe = (err: unknown) =>
           ? `Sentos şu an yanıt vermiyor (${err.status}); sonra tekrar denenir.`
           : `Sentos kabul etmedi (${err.status}): ${err.detail}`
     : "Sentos'a ulaşılamadı; sonra tekrar denenir.";
+
+/** How a store status undid the order, for the Sentos cancel note and the panel. */
+const undoneOnStore = (status: string) => (status === "refunded" ? "iade edildi" : status === "trash" || status === "deleted" ? "silindi" : "iptal edildi");
 
 /** Reads the sales channels (cached: 5 minutes when fine, 1 minute after a problem) and adopts an existing "Maxycell" channel. Never throws. */
 export async function probeSentos(dir = env.dataDir, force = false): Promise<SentosConnection> {
@@ -272,8 +279,10 @@ export async function syncSentos(who: string, ip?: string, dir = env.dataDir, no
 async function runSync(c: SentosClient, who: string, ip: string | undefined, dir: string, now: number): Promise<SentosOutcome> {
   const state = await readSentosState(dir);
   const stamp = new Date(now).toISOString();
+  /** A sent order the store's list left out whose one-by-one read failed: the run is shown with a warning. */
+  let unreadable: string | undefined;
   const finish = async (outcome: SentosOutcome) => {
-    state.lastRun = { at: stamp, ok: outcome.ok && !outcome.failed, message: outcome.message };
+    state.lastRun = { at: stamp, ok: outcome.ok && !outcome.failed && !unreadable, message: outcome.message };
     await writeSentosState(state, dir, now);
     return outcome;
   };
@@ -289,17 +298,39 @@ async function runSync(c: SentosClient, who: string, ip: string | undefined, dir
   const since = Date.parse(state.since);
 
   // Candidates: the site's recent orders (from its own log) and those in Sentos that could still be cancelled.
+  // Backfilled records (importedAt) are left out: the backfill takes any store order whose note carries the consent
+  // text, which a teknokalite customer could type too, and Sentos already has teknokalite's own orders.
   const log = await readOrderLog(dir, now);
-  const recent = log.filter((r) => now - Date.parse(r.createdAt) <= SEND_WINDOW_DAYS * DAY && Date.parse(r.createdAt) >= since).map((r) => r.id);
+  const imported = new Set(log.filter((r) => r.importedAt).map((r) => r.id));
+  const recent = log.filter((r) => !r.importedAt && now - Date.parse(r.createdAt) <= SEND_WINDOW_DAYS * DAY && Date.parse(r.createdAt) >= since).map((r) => r.id);
   const open = Object.entries(state.orders)
     .filter(([, s]) => s.sentAt && !s.cancelledAt && now - Date.parse(s.sentAt) <= 90 * DAY)
     .map(([id]) => id);
-  const retry = Object.entries(state.orders).filter(([, s]) => !s.sentAt && s.uncertain).map(([id]) => id);
+  // An unanswered send is retried, unless the order is (by now) a backfilled one: those are never sent.
+  const retry = Object.entries(state.orders)
+    .filter(([id, s]) => !s.sentAt && s.uncertain && !imported.has(id))
+    .map(([id]) => id);
   const ids = [...new Set([...recent, ...open, ...retry])];
   if (!ids.length) return finish({ ok: true, status: 200, message: "Gönderilecek sipariş yok.", sent: 0, undone: 0, failed: 0 });
   const store = await storeRead((s) => s.listOrdersFull(ids));
   if (!store) return finish({ ok: false, status: 502, message: "Siparişler mağazadan okunamadı (WOO_ADMIN_KEY); sonra tekrar denenir." });
-  const plan = planSync(store, state, since, now, open);
+  let plan = planSync(store, state, since, now, open);
+  // Open orders the list left out: read one by one (capped, least recently read first), and decide only on what the
+  // store said about each. A failed read stops the reads; the answers before it still count.
+  const read = plan.lookup.length ? await lookUpOrders(plan.lookup.slice(0, LOOKUPS_PER_RUN)) : undefined;
+  if (read) {
+    plan = planSync(store, state, since, now, open, read.looked);
+    unreadable = read.failed;
+    // Every read tried goes to the back of the queue, the failed one too (only after planning: the daily check of an
+    // unlisted order looks at the time of the read before this one).
+    for (const id of [...read.looked.keys(), ...(read.failed ? [read.failed] : [])]) state.orders[id] = { ...state.orders[id], lookedAt: stamp };
+  }
+  // New or changed "unlisted" flags are named in the message; the panel keeps showing all of them.
+  const newlyUnlisted = plan.unlisted.filter((u) => state.orders[u.wooId]?.unlisted !== u.status);
+  for (const id of plan.unflag) state.orders[id] = { ...state.orders[id], unlisted: undefined, byHand: undefined };
+  for (const u of plan.unlisted) state.orders[u.wooId] = { ...state.orders[u.wooId], unlisted: u.status };
+  for (const u of plan.undoByHand) state.orders[u.wooId] = { ...state.orders[u.wooId], byHand: u.status };
+  if (read || plan.unflag.length || plan.unlisted.length || plan.undoByHand.length) await writeSentosState(state, dir, now);
 
   let writes = 0;
   let sent = 0;
@@ -355,7 +386,7 @@ async function runSync(c: SentosClient, who: string, ip: string | undefined, dir
     writes++;
     const prev = state.orders[u.wooId] ?? {};
     try {
-      await c.cancelOrder(u.sentosId, `Mağazada ${u.status === "refunded" ? "iade edildi" : u.status === "trash" ? "silindi" : "iptal edildi"} (teknokalite #${u.wooId})`, istanbulDateTime(stamp));
+      await c.cancelOrder(u.sentosId, `Mağazada ${undoneOnStore(u.status)} (teknokalite #${u.wooId})`, istanbulDateTime(stamp));
       state.orders[u.wooId] = { ...prev, cancelledAt: stamp, cancelTries: undefined, lastError: undefined };
       undone++;
     } catch (err) {
@@ -369,18 +400,45 @@ async function runSync(c: SentosClient, who: string, ip: string | undefined, dir
   }
 
   const left = plan.send.length + plan.undo.length - sent - undone - failed - cancelFailed;
+  const byHand = plan.undoByHand.map((u) => u.wooId);
+  // Still to read: the ones past the cap or after a failed read (the failed one is named on its own).
+  const unread = plan.lookup.length - (unreadable ? 1 : 0);
   const parts = [
     sent ? `${sent} sipariş Sentos'a gönderildi` : undefined,
     undone ? `${undone} sipariş Sentos'ta iptal edildi` : undefined,
     failed ? `${failed} sipariş Sentos'a kabul edilmedi` : undefined,
     cancelFailed ? `${cancelFailed} iptal Sentos'ta yapılamadı` : undefined,
     plan.stuck.length ? `${plan.stuck.length} sipariş elle kontrol bekliyor` : undefined,
-    plan.undoByHand.length ? `${plan.undoByHand.length} iptal Sentos'ta elle yapılmalı (teknokalite #${plan.undoByHand.join(", #")})` : undefined,
+    byHand.length ? `${byHand.length} iptal Sentos'ta elle yapılmalı (teknokalite #${byHand.join(", #")})` : undefined,
+    newlyUnlisted.length ? `${newlyUnlisted.length} sipariş mağaza listesinde görünmüyor, Sentos'ta iptal edilmedi; bakılmalı (teknokalite #${newlyUnlisted.map((u) => `${u.wooId} "${u.status}"`).join(", #")})` : undefined,
+    unreadable ? `mağaza listesinde görünmeyen teknokalite #${unreadable} siparişinin durumu mağazadan okunamadı; iptal edilmedi, sonraki çalışmalarda yeniden bakılır` : undefined,
+    unread > 0 ? `mağaza listesinde görünmeyen ${unread} siparişe sonraki çalışmada bakılacak` : undefined,
     left > 0 ? `${left} işlem sonraki çalışmada` : undefined,
   ].filter(Boolean);
   const message = (stop ? `${stop} ` : "") + (parts.length ? `${parts.join("; ")}.` : stop ? "" : "Sentos güncel.");
-  await audit({ who, action: "sentos-sync", result: stop ? "stopped" : "ok", detail: `sent ${sent}, undone ${undone}, refused ${failed}, cancel refused ${cancelFailed}, stuck ${plan.stuck.length}`, ip });
+  await audit({
+    who,
+    action: "sentos-sync",
+    result: stop ? "stopped" : "ok",
+    detail: `sent ${sent}, undone ${undone}, refused ${failed}, cancel refused ${cancelFailed}, stuck ${plan.stuck.length}, unlisted ${plan.unlisted.length}, unread ${plan.lookup.length}${unreadable ? ` (store read of #${unreadable} failed)` : ""}`,
+    ip,
+  });
   return finish({ ok: !stop, status: stop ? 502 : 200, message: message.trim(), sent, undone, failed: failed + cancelFailed });
+}
+
+/**
+ * Reads sent orders the store's list left out, one by one, and stops at the first failed read (outage, refused, a 404
+ * that is not the store's "no such order"): an outage is not hammered. The answers before it are kept and acted on;
+ * the failed one concludes nothing, cancels nothing and counts no try.
+ */
+async function lookUpOrders(ids: string[]): Promise<{ looked: Map<string, OrderLookup>; failed?: string }> {
+  const looked = new Map<string, OrderLookup>();
+  for (const id of ids) {
+    const r = await storeOrderStatus(id);
+    if (!r) return { looked, failed: id };
+    looked.set(id, r);
+  }
+  return { looked };
 }
 
 /**
@@ -407,7 +465,7 @@ export interface SentosPanel {
   sent: number;
   cancelled: number;
   /** Store order ids that need a look, with the reason (no customer data). */
-  problems: { id: string; reason: string; kind: "stuck" | "retrying" | "uncertain" | "cancel" }[];
+  problems: { id: string; reason: string; kind: "stuck" | "retrying" | "uncertain" | "cancel" | "byHand" | "unlisted" }[];
   lastRun?: SyncState["lastRun"];
   /** The state file could not be read: shown instead of made-up zeros. */
   stateError?: boolean;
@@ -434,7 +492,9 @@ export async function sentosPanel(dir = env.dataDir): Promise<SentosPanel> {
     if (!s.sentAt && (s.tries ?? 0) >= MAX_TRIES) problems.push({ id, reason: s.lastError ?? "", kind: "stuck" });
     else if (!s.sentAt && s.uncertain) problems.push({ id, reason: s.lastError ?? "Yanıt alınamadı", kind: "uncertain" });
     else if (!s.sentAt && s.lastError) problems.push({ id, reason: s.lastError, kind: "retrying" });
+    else if (s.sentAt && !s.cancelledAt && s.byHand) problems.push({ id, reason: `mağazada ${undoneOnStore(s.byHand)}${s.lastError ? `; ${s.lastError}` : ""}`, kind: "byHand" });
     else if (s.sentAt && !s.cancelledAt && (s.cancelTries ?? 0) > 0) problems.push({ id, reason: s.lastError ?? "", kind: "cancel" });
+    else if (s.sentAt && !s.cancelledAt && s.unlisted) problems.push({ id, reason: `mağazada "${s.unlisted}" durumunda`, kind: "unlisted" });
   }
   let host: string | undefined;
   try {

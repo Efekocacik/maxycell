@@ -20,6 +20,13 @@ export const UNDO_STATUSES = new Set(["cancelled", "refunded", "failed", "trash"
 export const SEND_WINDOW_DAYS = 30;
 /** A definite refusal (Sentos said no to the content) is tried this many times, then left to the owner. Outages never count. */
 export const MAX_TRIES = 3;
+/**
+ * Sent orders the store's list left out are read one by one; at most this many a run, least recently read first, the
+ * rest wait for the next run.
+ */
+export const LOOKUPS_PER_RUN = 10;
+/** An order flagged `unlisted` is read again at most this often, so a later trash or deletion still reaches Sentos. */
+export const UNLISTED_RECHECK_MS = 24 * 3_600_000;
 
 export interface SentState {
   /** Sentos order id; missing when Sentos said "already exists" or answered without an id. */
@@ -32,6 +39,19 @@ export interface SentState {
   cancelTries?: number;
   /** A send was started and its answer never arrived (timeout, outage, crash): Sentos may already have it. */
   uncertain?: boolean;
+  /**
+   * The store status seen when the order list left this sent order out and a one-by-one read found it in a status the
+   * site does not know (a plugin's own, e.g. "shipped"). Not cancelled, shown to the owner, and read again at most once
+   * every UNLISTED_RECHECK_MS (from lookedAt), so a later trash or deletion is still carried over.
+   */
+  unlisted?: string;
+  /**
+   * The store's word (deleted, trash, cancelled, …) on a sent order whose cancellation cannot be done in Sentos
+   * automatically (no Sentos id, or refused MAX_TRIES times). Not read one by one again: shown to the owner instead.
+   */
+  byHand?: string;
+  /** The last one-by-one store read of this order, answered or not: reads go least recently read first. */
+  lookedAt?: string;
   lastError?: string;
   lastTry?: string;
 }
@@ -149,24 +169,49 @@ export interface SyncPlan {
   send: WooImportOrder[];
   /** Orders in Sentos whose store order was cancelled/refunded/trashed/deleted since. */
   undo: { wooId: string; sentosId: number; status: string }[];
-  /** Cancelled on the store but cannot be cancelled in Sentos automatically (no Sentos id, or refused too often). */
-  undoByHand: string[];
+  /**
+   * Waiting for the owner: cancelled on the store but not cancellable in Sentos automatically (no Sentos id, or refused
+   * too often). runSync remembers them (`byHand`), so one the list leaves out is not read again every run.
+   */
+  undoByHand: { wooId: string; status: string }[];
   /** Refused MAX_TRIES times: waiting for the owner. */
   stuck: string[];
+  /**
+   * Sent orders the store's list left out and not read one by one this run, least recently read first (never read
+   * first): runSync reads the first LOOKUPS_PER_RUN.
+   */
+  lookup: string[];
+  /** Read one by one and still on the store, in a status the site does not know: not cancelled, flagged for the owner. */
+  unlisted: { wooId: string; status: string }[];
+  /**
+   * Flags to drop: an `unlisted` order back in the store's list or found undone by a later read, a `byHand` one back in
+   * the list in a live status. The list (or the cancellation) takes over again.
+   */
+  unflag: string[];
 }
+
+/** A one-by-one store read of an order: the store's "no such order" answer, or the order's status. */
+export type OrderLookup = "gone" | { status: string };
 
 /**
  * What a run should do, given the store's view of the site's recent orders. `since` (when sending was switched on)
  * keeps older orders out: they already reached Sentos through the store connection, if at all. `openIds` are orders in
- * Sentos that could still be cancelled: one the store no longer returns was trashed or deleted there.
+ * Sentos that could still be cancelled.
+ *
+ * An open order missing from the list is NOT taken as deleted: the list (status=any) leaves out every status
+ * registered with exclude_from_search, which is trash but can also be a plugin's own (a cargo plugin's "shipped"), and
+ * cancelling a shipped order in Sentos would put its stock back. Only `looked` (one-by-one reads) decides: the store's
+ * "no such order" or an undo status cancels it, any other status flags it for the owner, no read yet = `lookup`.
+ * Reads go least recently read first (`lookedAt`), so an order whose read always fails cannot hold the first slot. A
+ * `byHand` order is not read again (nothing to do automatically); an `unlisted` one once every UNLISTED_RECHECK_MS.
  */
-export function planSync(store: WooImportOrder[], state: SyncState, since: number, now: number, openIds: string[] = []): SyncPlan {
-  const plan: SyncPlan = { send: [], undo: [], undoByHand: [], stuck: [] };
+export function planSync(store: WooImportOrder[], state: SyncState, since: number, now: number, openIds: string[] = [], looked?: ReadonlyMap<string, OrderLookup>): SyncPlan {
+  const plan: SyncPlan = { send: [], undo: [], undoByHand: [], stuck: [], lookup: [], unlisted: [], unflag: [] };
   const undo = (id: string, status: string) => {
     const s = state.orders[id];
     if (!s?.sentAt || s.cancelledAt) return;
     if (s.sentosId && (s.cancelTries ?? 0) < MAX_TRIES) plan.undo.push({ wooId: id, sentosId: s.sentosId, status });
-    else plan.undoByHand.push(id);
+    else plan.undoByHand.push({ wooId: id, status });
   };
   const seen = new Set<string>();
   for (const o of store) {
@@ -175,7 +220,9 @@ export function planSync(store: WooImportOrder[], state: SyncState, since: numbe
     const s = state.orders[id];
     const created = Date.parse(createdAtOf(o) ?? "");
     if (s?.sentAt) {
-      if (UNDO_STATUSES.has(o.status)) undo(id, o.status);
+      const undone = UNDO_STATUSES.has(o.status);
+      if (s.unlisted || (s.byHand && !undone)) plan.unflag.push(id);
+      if (undone) undo(id, o.status);
       continue;
     }
     if (!SEND_STATUSES.has(o.status)) continue;
@@ -186,7 +233,24 @@ export function planSync(store: WooImportOrder[], state: SyncState, since: numbe
     }
     plan.send.push(o);
   }
-  for (const id of openIds) if (!seen.has(id)) undo(id, "trash");
+  for (const id of openIds) {
+    const s = state.orders[id];
+    // Waiting for the owner's hand in Sentos: a read could not change that.
+    if (seen.has(id) || !s?.sentAt || s.cancelledAt || s.byHand) continue;
+    // Flagged for the owner: read again once a day, not every run (no lookedAt yet = due).
+    if (s.unlisted && now - Date.parse(s.lookedAt ?? "") < UNLISTED_RECHECK_MS) continue;
+    const r = looked?.get(id);
+    if (!r) plan.lookup.push(id);
+    else if (r === "gone" || UNDO_STATUSES.has(r.status)) {
+      if (s.unlisted) plan.unflag.push(id);
+      undo(id, r === "gone" ? "deleted" : r.status);
+    } else {
+      // The slug goes to the state file and the panel: a plugin's status name, kept short and plain.
+      plan.unlisted.push({ wooId: id, status: r.status.replace(/[^\w-]/g, "").slice(0, 40) || "?" });
+    }
+  }
+  const lastRead = (id: string) => Date.parse(state.orders[id]?.lookedAt ?? "") || 0;
+  plan.lookup.sort((a, b) => lastRead(a) - lastRead(b));
   plan.send.sort((a, b) => (createdAtOf(a) ?? "").localeCompare(createdAtOf(b) ?? ""));
   return plan;
 }

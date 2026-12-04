@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
 import { assertSafeSentosUrl, isDuplicateOrder, scrubDetail, SentosError } from "@/lib/sentosClient";
-import { emptyState, istanbulDateTime, MAX_TRIES, planSync, sentosOrderFrom, sentosPhone, type SyncState } from "@/lib/sentosOrder";
+import { emptyState, istanbulDateTime, MAX_TRIES, planSync, sentosOrderFrom, sentosPhone, type OrderLookup, type SyncState } from "@/lib/sentosOrder";
+import { createWooAdminClient, isMissingOrder, WooAdminError } from "@/lib/wooAdminClient";
 import type { WooImportOrder } from "@/lib/orderImport";
 import type { OrderLogRecord } from "@/lib/orderLog";
 import { consentLine } from "@/lib/woostore";
@@ -97,8 +98,129 @@ describe("Sentos order rules", () => {
     );
     expect(plan.send.map((x) => x.id)).toEqual([1, 14, 2]);
     expect(plan.undo).toEqual([{ wooId: "10", sentosId: 900, status: "cancelled" }]);
-    expect(plan.undoByHand).toEqual(["11"]);
+    expect(plan.undoByHand).toEqual([{ wooId: "11", status: "refunded" }]);
     expect(plan.stuck).toEqual(["12"]);
+  });
+
+  it("plans a sent order the store's list left out only on the store's own word, read one by one", () => {
+    const now = Date.parse("2026-12-04T10:00:00Z");
+    const since = Date.parse("2026-12-01T00:00:00Z");
+    const sent = (sentosId: number, extra: Partial<SyncState["orders"][string]> = {}) => ({ sentosId, sentAt: "2026-12-02T10:00:00Z", ...extra });
+    const state: SyncState = {
+      ...emptyState(),
+      orders: {
+        "20": sent(920),
+        "21": sent(921),
+        "22": sent(922),
+        "23": sent(923),
+        "24": sent(924, { unlisted: "shipped", lookedAt: "2026-12-04T09:00:00Z" }),
+        "25": sent(925, { unlisted: "shipped" }),
+        "26": sent(926),
+      },
+    };
+    const open = ["20", "21", "22", "23", "24", "25", "26"];
+    // 25 is back in the list (a listed status); the others are missing from it.
+    const store = [wooOrder({ id: 25, number: "25", status: "completed" })];
+
+    // Missing proves nothing: nothing is cancelled, all are to be read (except 24, shown to the owner and read an hour ago).
+    const before = planSync(store, state, since, now, open);
+    expect(before.undo).toEqual([]);
+    expect(before.undoByHand).toEqual([]);
+    expect(before.lookup).toEqual(["20", "21", "22", "23", "26"]);
+    expect(before.unflag).toEqual(["25"]);
+
+    const looked = new Map<string, OrderLookup>([
+      ["20", "gone"],
+      ["21", { status: "trash" }],
+      ["22", { status: "refunded" }],
+      ["23", { status: "kargo<b>-verildi</b>" }],
+    ]);
+    const plan = planSync(store, state, since, now, open, looked);
+    expect(plan.undo).toEqual([
+      { wooId: "20", sentosId: 920, status: "deleted" },
+      { wooId: "21", sentosId: 921, status: "trash" },
+      { wooId: "22", sentosId: 922, status: "refunded" },
+    ]);
+    // Any other status: not cancelled, flagged for the owner (the slug kept plain).
+    expect(plan.unlisted).toEqual([{ wooId: "23", status: "kargob-verildib" }]);
+    expect(plan.undoByHand).toEqual([]);
+    // 26 was not read this run (the cap): it waits.
+    expect(plan.lookup).toEqual(["26"]);
+  });
+
+  it("reads least recently read first, never reads a by-hand cancellation again, and re-reads an unlisted order once a day", () => {
+    const now = Date.parse("2026-12-04T10:00:00Z");
+    const since = Date.parse("2026-12-01T00:00:00Z");
+    const sentAt = "2026-12-02T10:00:00Z";
+    const state: SyncState = {
+      ...emptyState(),
+      orders: {
+        "30": { sentosId: 930, sentAt, lookedAt: "2026-12-04T09:50:00Z" }, // read last run (and failed)
+        "31": { sentosId: 931, sentAt }, // never read
+        "32": { sentosId: 932, sentAt, lookedAt: "2026-12-04T09:40:00Z" },
+        "33": { sentAt, byHand: "deleted" }, // no Sentos id: the owner cancels it by hand
+        "34": { sentosId: 934, sentAt, cancelTries: MAX_TRIES, byHand: "trash" },
+        "35": { sentosId: 935, sentAt, unlisted: "shipped", lookedAt: "2026-12-03T09:59:00Z" }, // a day and a minute ago
+        "36": { sentosId: 936, sentAt, unlisted: "shipped", lookedAt: "2026-12-03T10:30:00Z" }, // 23.5 hours ago
+      },
+    };
+    const open = Object.keys(state.orders);
+
+    const before = planSync([], state, since, now, open);
+    expect(before.lookup).toEqual(["31", "35", "32", "30"]);
+
+    // The unlisted one is in the trash by now: cancelled, and its flag dropped.
+    const plan = planSync([], state, since, now, open, new Map<string, OrderLookup>([["31", "gone"], ["35", { status: "trash" }]]));
+    expect(plan.undo).toEqual([
+      { wooId: "31", sentosId: 931, status: "deleted" },
+      { wooId: "35", sentosId: 935, status: "trash" },
+    ]);
+    expect(plan.unflag).toEqual(["35"]);
+    expect(plan.lookup).toEqual(["32", "30"]);
+
+    // A by-hand one back in the list: live again, the flag goes; still undone there, it stays with the owner.
+    const listed = planSync([wooOrder({ id: 33, number: "33", status: "processing" }), wooOrder({ id: 34, number: "34", status: "cancelled" })], state, since, now, open);
+    expect(listed.unflag).toEqual(["33"]);
+    expect(listed.undoByHand).toEqual([{ wooId: "34", status: "cancelled" }]);
+    expect(listed.send).toEqual([]);
+  });
+
+  it("reads one store order's status with a minimal field set, and takes only the store's own 'no such order' as deleted", async () => {
+    const urls: string[] = [];
+    let answer: { code: number; body: unknown } = { code: 200, body: { id: 5, status: "shipped" } };
+    const c = createWooAdminClient({
+      url: "https://store.example",
+      key: "ck",
+      secret: "cs",
+      fetchImpl: (async (u: string | URL) => {
+        urls.push(String(u));
+        return new Response(JSON.stringify(answer.body), { status: answer.code, headers: { "Content-Type": "application/json" } });
+      }) as typeof fetch,
+    });
+    expect(await c.getOrderStatus("5")).toEqual({ id: 5, status: "shipped" });
+    expect(urls).toEqual(["https://store.example/wp-json/wc/v3/orders/5?_fields=id,status"]);
+
+    const failure = async (code: number, body: unknown) => {
+      answer = { code, body };
+      return c.getOrderStatus("5").then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    };
+    const gone = await failure(404, { code: "woocommerce_rest_shop_order_invalid_id", message: "Invalid ID.", data: { status: 404 } });
+    expect(gone).toBeInstanceOf(WooAdminError);
+    expect(isMissingOrder(gone)).toBe(true);
+    // Not proof: a 404 from WordPress itself (WooCommerce off), an outage, a refused key, a 200 without a status.
+    expect(isMissingOrder(await failure(404, { code: "rest_no_route" }))).toBe(false);
+    expect(isMissingOrder(await failure(503, { message: "Service Unavailable" }))).toBe(false);
+    expect(isMissingOrder(await failure(401, { code: "woocommerce_rest_cannot_view" }))).toBe(false);
+    for (const body of [{}, { id: 6, status: "trash" }]) {
+      answer = { code: 200, body };
+      const odd = await c.getOrderStatus("5").catch((e: unknown) => e);
+      expect(odd).toBeInstanceOf(WooAdminError);
+      expect(isMissingOrder(odd)).toBe(false);
+    }
+    await expect(c.getOrderStatus("../products")).rejects.toThrow(/invalid order id/);
   });
 
   it("only talks to a *.sentos.com.tr address over https (or a local test server) and knows Sentos's duplicate answer", () => {
@@ -128,6 +250,20 @@ interface FakeWoo {
   payment: string;
 }
 const woo = new Map<number, FakeWoo>();
+/**
+ * Like WooCommerce: the list (status=any) leaves out statuses registered with exclude_from_search (trash, and here a
+ * cargo plugin's own "shipped"); GET /orders/{id} sees every status and answers 404 woocommerce_rest_shop_order_invalid_id
+ * for an id it does not know.
+ */
+const HIDDEN_FROM_LIST = new Set(["trash", "shipped"]);
+const wooSingle = {
+  /** Ids read one by one, in order. */
+  reads: [] as string[],
+  /** "outage" = 503, "noroute" = 404 rest_no_route (plugin switched off, wrong address). */
+  mode: undefined as "outage" | "noroute" | undefined,
+  /** Orders whose own read always fails with this HTTP code (a plugin breaks on them, a firewall refuses them). */
+  broken: new Map<string, number>(),
+};
 const sentos = {
   channels: [] as { id: number; name: string; order_prefix: string }[],
   orders: new Map<string, { id: number; body: Record<string, unknown> }>(),
@@ -151,10 +287,21 @@ beforeAll(async () => {
     const auth = Buffer.from((req.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
     if (url.pathname.startsWith("/wp-json/wc/v3/orders")) {
       if (!auth.startsWith("ck_read:")) return send(401, { code: "woocommerce_rest_cannot_view" });
+      const one = url.pathname.match(/^\/wp-json\/wc\/v3\/orders\/(\d+)$/);
+      if (one && req.method === "GET") {
+        wooSingle.reads.push(one[1]);
+        if (wooSingle.mode === "outage") return send(503, { message: "Service Unavailable" });
+        if (wooSingle.mode === "noroute") return send(404, { code: "rest_no_route", message: "No route was found matching the URL and request method." });
+        const broken = wooSingle.broken.get(one[1]);
+        if (broken) return send(broken, { code: broken === 403 ? "rest_forbidden" : "internal_server_error", message: "x" });
+        const w = woo.get(Number(one[1]));
+        if (!w) return send(404, { code: "woocommerce_rest_shop_order_invalid_id", message: "Invalid ID.", data: { status: 404 } });
+        return send(200, { id: Number(one[1]), status: w.status });
+      }
       const ids = (url.searchParams.get("include") ?? "").split(",").filter(Boolean).map(Number);
       return send(
         200,
-        ids.filter((id) => woo.has(id)).map((id) => {
+        ids.filter((id) => woo.has(id) && !HIDDEN_FROM_LIST.has(woo.get(id)!.status)).map((id) => {
           const w = woo.get(id)!;
           return wooOrder({ id, number: String(id), status: w.status, date_created_gmt: w.created, payment_method: w.payment });
         }),
@@ -233,6 +380,9 @@ describe("Sentos hand-off end to end (fake store and fake Sentos, temp DATA_DIR)
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "mxc-sentos-"));
     woo.clear();
+    wooSingle.reads = [];
+    wooSingle.mode = undefined;
+    wooSingle.broken.clear();
     sentos.channels = [];
     sentos.orders.clear();
     sentos.calls = [];
@@ -389,6 +539,230 @@ describe("Sentos hand-off end to end (fake store and fake Sentos, temp DATA_DIR)
     woo.delete(831);
     expect(await s.syncSentos("x@example.com")).toMatchObject({ ok: true, undone: 1 });
     expect(sentos.orders.get("maxycell-831")!.body).toMatchObject({ status: 6, add_stock: true });
+  });
+
+  const sendAll = async (ids: string[]) => {
+    const { s, log } = await load();
+    const now = Date.now();
+    for (const id of ids) {
+      await log.appendOrderLog(logRec(id, new Date(now - 60_000).toISOString(), "cod"), dir);
+      woo.set(Number(id), { status: "processing", created: gmt(now - 60_000), payment: "cod" });
+    }
+    await s.ensureSentosChannel("x@example.com");
+    let sent = 0;
+    for (let i = 0; i < 3 && sent < ids.length; i++) sent += (await s.syncSentos("x@example.com")).sent ?? 0;
+    expect(sent).toBe(ids.length);
+    wooSingle.reads = [];
+    return s;
+  };
+  const cancelPuts = () => sentos.calls.filter((c) => c.startsWith("PUT /api/orders/"));
+
+  it("a deleted order (the store's own 404) and a trashed one are cancelled after a one-by-one read", async () => {
+    const s = await sendAll(["835", "836"]);
+    woo.delete(835);
+    woo.get(836)!.status = "trash";
+    expect(await s.syncSentos("x@example.com")).toMatchObject({ ok: true, undone: 2, failed: 0 });
+    expect(wooSingle.reads).toEqual(["835", "836"]);
+    expect(sentos.orders.get("maxycell-835")!.body).toMatchObject({ status: 6, add_stock: true });
+    expect(sentos.orders.get("maxycell-836")!.body).toMatchObject({ status: 6, add_stock: true });
+    expect((await s.sentosPanel(dir)).problems).toEqual([]);
+  });
+
+  it("an order in a status the store's list leaves out (a cargo plugin's \"shipped\") is not cancelled: it is shown to the owner and not read again every run", async () => {
+    const s = await sendAll(["861"]);
+    woo.get(861)!.status = "shipped";
+    const run = await s.syncSentos("(zamanlanmış görev)");
+    expect(run).toMatchObject({ ok: true, undone: 0, failed: 0 });
+    expect(run.message).toMatch(/861 "shipped"/);
+    expect(cancelPuts()).toEqual([]);
+    expect(sentos.orders.get("maxycell-861")!.body).not.toHaveProperty("add_stock");
+    let panel = await s.sentosPanel(dir);
+    expect(panel.problems).toEqual([{ id: "861", kind: "unlisted", reason: 'mağazada "shipped" durumunda' }]);
+
+    // Not read again on later runs (no endless retries); still shown.
+    wooSingle.reads = [];
+    await s.syncSentos("(zamanlanmış görev)");
+    await s.syncSentos("(zamanlanmış görev)");
+    expect(wooSingle.reads).toEqual([]);
+    expect((await s.sentosPanel(dir)).problems).toEqual([expect.objectContaining({ id: "861", kind: "unlisted" })]);
+
+    // Back in a listed status: the flag goes, and the list watches it again (a later cancellation is carried over).
+    woo.get(861)!.status = "completed";
+    await s.syncSentos("(zamanlanmış görev)");
+    panel = await s.sentosPanel(dir);
+    expect(panel.problems).toEqual([]);
+    woo.get(861)!.status = "cancelled";
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ ok: true, undone: 1 });
+    expect(sentos.orders.get("maxycell-861")!.body).toMatchObject({ status: 6, add_stock: true });
+  });
+
+  it("a failed one-by-one read (outage, or a 404 that is not WooCommerce's) cancels nothing and counts nothing", async () => {
+    const s = await sendAll(["871", "872"]);
+    woo.delete(871);
+    woo.delete(872);
+    wooSingle.mode = "outage";
+    const run = await s.syncSentos("(zamanlanmış görev)");
+    expect(run).toMatchObject({ ok: true, undone: 0, failed: 0 });
+    expect(run.message).toMatch(/teknokalite #871 siparişinin durumu mağazadan okunamadı; iptal edilmedi/);
+    expect(run.message).toMatch(/görünmeyen 1 siparişe sonraki çalışmada bakılacak/);
+    expect((await s.sentosPanel(dir)).lastRun).toMatchObject({ ok: false });
+    // The first failure stops the reads: an outage is not hammered.
+    expect(wooSingle.reads).toEqual(["871"]);
+    wooSingle.mode = "noroute";
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ undone: 0 });
+    expect(cancelPuts()).toEqual([]);
+    const state = await s.readSentosState(dir);
+    expect(state.orders["871"]).not.toHaveProperty("cancelTries");
+    expect(state.orders["871"]).not.toHaveProperty("unlisted");
+    expect((await s.sentosPanel(dir)).problems).toEqual([]);
+
+    // The store answers again: both are cancelled.
+    wooSingle.mode = undefined;
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ ok: true, undone: 2 });
+  });
+
+  it("reads at most 10 missing orders a run and leaves the rest for the next", async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => String(881 + i));
+    const s = await sendAll(ids);
+    for (const id of ids) woo.delete(Number(id));
+    const first = await s.syncSentos("(zamanlanmış görev)");
+    expect(first).toMatchObject({ ok: true, undone: 10 });
+    expect(first.message).toMatch(/görünmeyen 2 siparişe sonraki çalışmada bakılacak/);
+    expect(wooSingle.reads).toHaveLength(10);
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ ok: true, undone: 2 });
+    expect(wooSingle.reads).toHaveLength(12);
+  });
+
+  it("one order whose own read always fails holds up nobody: answers before it count, it goes to the back, and the run says which", async () => {
+    const s = await sendAll(["900", "901", "902"]);
+    woo.delete(900);
+    // A plugin breaks on 901 (500), and the list leaves it out.
+    woo.get(901)!.status = "shipped";
+    wooSingle.broken.set("901", 500);
+    woo.delete(902);
+
+    const first = await s.syncSentos("(zamanlanmış görev)");
+    // 900 was read before the failure: cancelled at once. 902 waits behind the failed read.
+    expect(first).toMatchObject({ ok: true, undone: 1, failed: 0 });
+    expect(wooSingle.reads).toEqual(["900", "901"]);
+    expect(first.message).toMatch(/teknokalite #901 siparişinin durumu mağazadan okunamadı/);
+    expect(sentos.orders.get("maxycell-900")!.body).toMatchObject({ status: 6, add_stock: true });
+    let panel = await s.sentosPanel(dir);
+    expect(panel.lastRun).toMatchObject({ ok: false });
+    expect(panel.lastRun!.message).toMatch(/#901/);
+
+    // Next run: 902 (never read) goes before 901 (read last run), so it is cancelled.
+    wooSingle.reads = [];
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ undone: 1 });
+    expect(wooSingle.reads).toEqual(["902", "901"]);
+    expect(sentos.orders.get("maxycell-902")!.body).toMatchObject({ status: 6, add_stock: true });
+
+    // 901 itself is never cancelled on a failed read, and counts no try.
+    await s.syncSentos("(zamanlanmış görev)");
+    expect(cancelPuts()).toHaveLength(2);
+    expect(sentos.orders.get("maxycell-901")!.body).not.toHaveProperty("add_stock");
+    expect((await s.readSentosState(dir)).orders["901"]).not.toHaveProperty("cancelTries");
+    panel = await s.sentosPanel(dir);
+    expect(panel.lastRun).toMatchObject({ ok: false });
+    expect(panel.problems).toEqual([]);
+  });
+
+  it("an order the store refuses to show (403) is not taken for a refused store key", async () => {
+    const s = await sendAll(["911"]);
+    woo.get(911)!.status = "shipped";
+    wooSingle.broken.set("911", 403);
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ ok: true, undone: 0 });
+    expect(wooSingle.reads).toEqual(["911"]);
+    const { storeCapability } = await import("@/lib/wooAdmin");
+    expect(storeCapability().read).toBe("ok");
+    expect((await s.sentosPanel(dir)).lastRun).toMatchObject({ ok: false });
+  });
+
+  it("an order whose cancellation must be done in Sentos by hand is read until that is known, then never again, and stays on the panel", async () => {
+    const { s, log } = await load();
+    const now = Date.now();
+    for (const id of ["921", "922"]) {
+      await log.appendOrderLog(logRec(id, new Date(now - 60_000).toISOString(), "cod"), dir);
+      woo.set(Number(id), { status: "processing", created: gmt(now - 60_000), payment: "cod" });
+    }
+    await s.ensureSentosChannel("x@example.com");
+    // Sentos already had 921 (an earlier try): recorded as sent, but without a Sentos id to cancel.
+    sentos.orders.set("maxycell-921", { id: 7200, body: { order_id: "maxycell-921" } });
+    expect(await s.syncSentos("x@example.com")).toMatchObject({ sent: 2 });
+    // Both are deleted on the store; Sentos refuses the cancellation of 922 (it no longer has it).
+    woo.delete(921);
+    woo.delete(922);
+    sentos.orders.delete("maxycell-922");
+    wooSingle.reads = [];
+
+    const first = await s.syncSentos("(zamanlanmış görev)");
+    expect(first.message).toMatch(/1 iptal Sentos'ta elle yapılmalı \(teknokalite #921\)/);
+    expect(wooSingle.reads).toEqual(["921", "922"]);
+    // 922 is tried MAX_TRIES times, then left to the owner too.
+    for (let i = 0; i < 6; i++) await s.syncSentos("(zamanlanmış görev)");
+    expect(wooSingle.reads).toEqual(["921", "922", "922", "922", "922"]);
+    expect(cancelPuts()).toHaveLength(MAX_TRIES);
+    const state = await s.readSentosState(dir);
+    expect(state.orders["921"]).toMatchObject({ byHand: "deleted" });
+    expect(state.orders["922"]).toMatchObject({ byHand: "deleted", cancelTries: MAX_TRIES });
+    const panel = await s.sentosPanel(dir);
+    expect(panel.problems).toEqual([
+      { id: "921", kind: "byHand", reason: "mağazada silindi; Sentos'ta zaten vardı" },
+      { id: "922", kind: "byHand", reason: expect.stringMatching(/^mağazada silindi; İptal: Sentos kabul etmedi \(404\)/) },
+    ]);
+  });
+
+  it("an order flagged as not in the store's list is read again once a day: trashed by then, it is cancelled", async () => {
+    const s = await sendAll(["961"]);
+    const t0 = Date.now();
+    const at = (hours: number) => t0 + hours * 3_600_000;
+    woo.get(961)!.status = "shipped";
+    expect((await s.syncSentos("(zamanlanmış görev)", undefined, dir, t0)).message).toMatch(/961 "shipped"/);
+    expect(await s.syncSentos("(zamanlanmış görev)", undefined, dir, at(23))).toMatchObject({ undone: 0 });
+    expect(wooSingle.reads).toEqual(["961"]);
+
+    // A day later, still shipped: read once more, not announced again, still on the panel.
+    const again = await s.syncSentos("(zamanlanmış görev)", undefined, dir, at(25));
+    expect(wooSingle.reads).toEqual(["961", "961"]);
+    expect(again.message).not.toMatch(/961/);
+    expect((await s.sentosPanel(dir)).problems).toEqual([expect.objectContaining({ id: "961", kind: "unlisted" })]);
+
+    // Trashed: not seen until the next daily read, then cancelled with the stock put back.
+    woo.get(961)!.status = "trash";
+    expect(await s.syncSentos("(zamanlanmış görev)", undefined, dir, at(26))).toMatchObject({ undone: 0 });
+    expect(await s.syncSentos("(zamanlanmış görev)", undefined, dir, at(50))).toMatchObject({ ok: true, undone: 1 });
+    expect(wooSingle.reads).toEqual(["961", "961", "961"]);
+    expect(sentos.orders.get("maxycell-961")!.body).toMatchObject({ status: 6, add_stock: true });
+    expect((await s.sentosPanel(dir)).problems).toEqual([]);
+  });
+
+  it("never sends a backfilled order, even one an earlier version started to send and never heard back about", async () => {
+    const { s, log } = await load();
+    const now = Date.now();
+    const at = new Date(now - 60_000).toISOString();
+    await log.mergeOrderLog([{ ...logRec("951", at, "cod"), importedAt: at }], dir);
+    woo.set(951, { status: "processing", created: gmt(now - 60_000), payment: "cod" });
+    await s.ensureSentosChannel("x@example.com");
+    const state = await s.readSentosState(dir);
+    state.since = new Date(now - 3_600_000).toISOString();
+    state.orders["951"] = { uncertain: true, lastTry: at, lastError: "Sentos'a ulaşılamadı; sonra tekrar denenir." };
+    await writeFile(path.join(dir, s.SENTOS_STATE_FILE), JSON.stringify(state), { mode: 0o600 });
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ ok: true, sent: 0 });
+    expect(sentos.calls.filter((c) => c === "POST /api/orders")).toEqual([]);
+    expect(sentos.orders.size).toBe(0);
+  });
+
+  it("never sends an order the backfill copied from the store (anyone can type its consent text on teknokalite)", async () => {
+    const { s, log } = await load();
+    const now = Date.now();
+    const at = new Date(now - 60_000).toISOString();
+    await log.mergeOrderLog([{ ...logRec("851", at, "cod"), importedAt: at }], dir);
+    await log.appendOrderLog(logRec("852", at, "cod"), dir);
+    for (const id of [851, 852]) woo.set(id, { status: "processing", created: gmt(now - 60_000), payment: "cod" });
+    await s.ensureSentosChannel("x@example.com");
+    expect(await s.syncSentos("x@example.com")).toMatchObject({ ok: true, sent: 1 });
+    expect(await s.syncSentos("(zamanlanmış görev)")).toMatchObject({ ok: true, sent: 0 });
+    expect([...sentos.orders.keys()]).toEqual(["maxycell-852"]);
   });
 
   it("an unreadable state file stops everything instead of resending the whole history", async () => {

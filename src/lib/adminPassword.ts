@@ -6,7 +6,7 @@
  *   scrypt.<N>.<r>.<p>.<salt base64url>.<hash base64url>
  * ADMIN_USERS is a comma-separated list of "email:hash" entries.
  */
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 
 const N = 16384;
 const R = 8;
@@ -20,6 +20,7 @@ export const MAX_PASSWORD_LENGTH = 200;
 
 const maxmem = (n: number, r: number) => 256 * n * r + 1024 * 1024;
 
+/** Synchronous: only the CLI and the test setup (playwright.config.ts) hash, never a request. */
 export function hashPassword(password: string, salt: Buffer = randomBytes(16)): string {
   const key = scryptSync(password.normalize("NFC"), salt, KEY_LEN, { N, r: R, p: P, maxmem: maxmem(N, R) });
   return ["scrypt", N, R, P, salt.toString("base64url"), key.toString("base64url")].join(".");
@@ -45,13 +46,21 @@ export function parseHash(stored: string): Parsed | undefined {
   return { n, r, p, salt, key };
 }
 
-/** Constant-time check. A malformed hash never matches. */
-export function verifyPassword(password: string, stored: string): boolean {
+/** crypto.scrypt as a promise: the work runs on the libuv thread pool, not on the event loop. */
+const scryptAsync = (password: string, salt: Buffer, keyLen: number, opts: { N: number; r: number; p: number; maxmem: number }) =>
+  new Promise<Buffer>((resolve, reject) => scrypt(password, salt, keyLen, opts, (err, key) => (err ? reject(err) : resolve(key))));
+
+/**
+ * Constant-time check. A malformed hash never matches.
+ * Asynchronous on purpose: a login is reachable without a session, and a synchronous scrypt (~16 MB, tens of ms) per
+ * request would stall every other visitor of the shop while it runs. The login route also caps how many run per minute.
+ */
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const h = parseHash(stored);
   if (!h || typeof password !== "string" || password.length === 0 || password.length > MAX_PASSWORD_LENGTH) return false;
   let derived: Buffer;
   try {
-    derived = scryptSync(password.normalize("NFC"), h.salt, h.key.length, { N: h.n, r: h.r, p: h.p, maxmem: maxmem(h.n, h.r) });
+    derived = await scryptAsync(password.normalize("NFC"), h.salt, h.key.length, { N: h.n, r: h.r, p: h.p, maxmem: maxmem(h.n, h.r) });
   } catch {
     return false;
   }
@@ -60,10 +69,11 @@ export function verifyPassword(password: string, stored: string): boolean {
 
 /**
  * A fixed hash to verify against when the e-mail is unknown, so "no such user" costs the same time as "wrong password".
- * Its password is random and thrown away.
+ * Same parameters as a real hash; its key is random bytes rather than the scrypt of a thrown-away password: no password
+ * can match it either way, and building it never blocks the event loop.
  */
 let dummy: string | undefined;
-export const dummyHash = () => (dummy ??= hashPassword(randomBytes(24).toString("hex")));
+export const dummyHash = () => (dummy ??= ["scrypt", N, R, P, randomBytes(16).toString("base64url"), randomBytes(KEY_LEN).toString("base64url")].join("."));
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const EMAIL = /^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+$/;

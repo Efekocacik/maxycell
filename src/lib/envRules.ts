@@ -198,6 +198,15 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
     if (has(e[key]) && !/^[1-9]\d{0,9}$/.test(e[key]!.trim())) add("error", key, "Pozitif tam sayı olmalı (Sentos'taki kimlik numarası) ya da boş bırakın.");
   }
 
+  // 6c. The owner screen's order log and audit trail and the record of what Sentos accepted are files in DATA_DIR.
+  // Unset, that is <cwd>/.data, which in the cPanel package sits inside runtime/, and every update replaces runtime/:
+  // the history would vanish silently. Not required locally, where .data is the intended place.
+  const sentosPush = e.SENTOS_ORDER_PUSH?.trim() === "1";
+  if (live && !has(e.DATA_DIR) && (adminUsers || sentosPush)) {
+    const on = [adminUsers ? "Yönetim ekranı (ADMIN_USERS)" : "", sentosPush ? "Sentos gönderimi (SENTOS_ORDER_PUSH=1)" : ""].filter(Boolean).join(" ve ");
+    add("error", "DATA_DIR", `${on} açık ama DATA_DIR yok: sipariş kaydı (admin-orders.jsonl), işlem geçmişi (admin-audit.jsonl) ve Sentos gönderim kaydı (sentos-orders.json) uygulama klasörünün içine (cPanel'de runtime/.data) yazılır ve her güncellemede silinir. Uygulama klasörünün DIŞINDA bir klasör açıp yolunu girin, örn. DATA_DIR=/home/<kullanıcı>/maxycell-data`);
+  }
+
   // 7. Prices / numbers
   for (const key of ["NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_COD_FEE"]) {
     if (has(e[key]) && !Number.isFinite(Number(e[key]))) add("error", key, "Sayı olmalı (örn. 59.9).");

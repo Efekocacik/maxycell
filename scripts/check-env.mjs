@@ -8,6 +8,7 @@
 // Prints variable NAMES and fixes only, never values. Exit code 1 when something blocks going live.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { cpanelDataDir } from "./data-dir.mjs";
 
 const args = process.argv.slice(2);
 const prod = args.includes("--prod");
@@ -39,6 +40,10 @@ for (const f of files) {
   }
 }
 Object.assign(merged, process.env); // real environment wins, like at runtime
+// The live package writes DATA_DIR=/home/<CPANEL_USER>/maxycell-data when only CPANEL_USER is given (scripts/data-dir.mjs,
+// the same rule package:cpanel applies), so --prod checks that value. Locally the app reads DATA_DIR only.
+const derivedDataDir = prod ? cpanelDataDir(merged) : undefined;
+if (derivedDataDir) merged.DATA_DIR = derivedDataDir;
 
 // Files with secrets must be readable by their owner only (other accounts on a shared host could read them otherwise).
 const fileIssues = [];
@@ -74,12 +79,14 @@ const card = sandboxBlocked
       : set("WOO_URL")
         ? "mağazanın ödeme sayfası"
         : "kapalı";
+const dataDir = derivedDataDir ? "CPANEL_USER'dan: /home/<CPANEL_USER>/maxycell-data" : set("DATA_DIR") ? "DATA_DIR tanımlı" : "DATA_DIR yok (kayıtlar uygulama klasöründeki .data içinde)";
 const reconcile = !hasKeys ? "gerekmez (kart anahtarı yok)" : set("RECONCILE_TOKEN") ? "jeton tanımlı" : set("HEALTH_TOKEN") ? "HEALTH_TOKEN kullanılır" : "JETON YOK (cron çalışmaz)";
 
 console.log(`Dosyalar : ${used.join(", ") || "(yok, yalnızca kabuk değişkenleri)"}`);
 console.log(`Kurallar : ${prod ? "CANLI" : "geliştirme"}`);
 console.log(`Sipariş  : ${woo}`);
 console.log(`Kart     : ${card}`);
+console.log(`Veri     : ${dataDir}`);
 console.log(`Uzlaştırma: ${reconcile}\n`);
 
 if (!issues.length) {

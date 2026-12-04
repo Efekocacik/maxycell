@@ -87,6 +87,9 @@ export async function GET(req: Request) {
         enabled: adminEnabled(),
         storeKey: { configured: cap.configured, read: cap.configured ? storeRead : null, write: cap.write, writeDenied: cap.writeDenied },
         orderLogWritable: await orderLogWritable(),
+        // true = DATA_DIR is set; false = the default <cwd>/.data, which a cPanel update deletes (runtime/ is replaced).
+        // A yes/no only, never the path (it names the hosting account).
+        dataDirCustom: env.dataDirIsCustom,
       },
       sentos: { configured: sentosConfigured(), orderPush: env.sentosPush },
       dealerStorage: env.dealerWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",

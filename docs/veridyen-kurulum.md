@@ -62,6 +62,12 @@ Canlıya gidecek paketi üretirken:
   Değerler vergi levhası ve imza sirküleriyle birebir aynı olmalı; `COMPANY_EMAIL` sitede görünen tek resmi adrestir ve gerçekten çalışan bir posta kutusu olmalıdır.
   İsteğe bağlı olanlar: `COMPANY_WHATSAPP`, `COMPANY_KEP`, havale bilgisi için `COMPANY_IBAN`, `COMPANY_IBAN_HOLDER`, `COMPANY_BANK_NAME` (aşağıdaki tabloya bakın).
 - Canlı pakette sandbox (test) iyzico anahtarı ya da adresi, `localhost` adresi ve tahmin edilebilir parolalar **hata**dır; paket üretilmez.
+- Veri klasörü (`DATA_DIR`, bölüm 5 adım 3) `.env.production.local` içinde iki yoldan biriyle verilir:
+  `DATA_DIR=/home/KULLANICI/maxycell-data` (tam yol, olduğu gibi kullanılır) ya da yalnızca `CPANEL_USER=KULLANICI` (cPanel kullanıcı adınız, gizli değildir).
+  Yalnızca `CPANEL_USER` varsa paket `DATA_DIR=/home/KULLANICI/maxycell-data` satırını kendisi yazar (`maxycell-ayarlar.env` ve `RUNTIME-ENV.txt`);
+  `DATA_DIR` yazılıysa `CPANEL_USER` bu iş için kullanılmaz. `env:check -- --prod` ve `package:cpanel` aynı kuralla, paketin yazacağı değeri denetler;
+  `env:check` çıktısındaki `Veri` satırı hangisinin kullanıldığını söyler (yolu değil). Sipariş ekranı (`ADMIN_USERS`) ya da Sentos gönderimi
+  (`SENTOS_ORDER_PUSH=1`) açıkken ikisi de yoksa bu **hata**dır; paket üretilmez.
 - Paket üretilirken iyzico SDK'sı eksiksiz eklenir ve **paketin içinden** denenir (SDK yüklenir, geçici yerel bir sunucuya imzalı bir istek gönderilir). Bu deneme
   başarısız olursa paket üretilmez ve nedenini yazar. İsterseniz derleme yapmadan yalnızca bu denemeyi de çalıştırabilirsiniz: `npm run package:smoke`.
 
@@ -96,7 +102,11 @@ Ayarları cPanel ekranına tek tek yazmak gerekmez:
 
 1. File Manager'ı açın; ilk açılan klasör ana klasördür (`/home/KULLANICI`, içinde `public_html` ve `maxycell` görünür).
 2. `dist/maxycell-ayarlar.env` dosyasını **buraya**, adını değiştirmeden yükleyin. Tarayıcı adın sonuna `.txt` eklerse de olur (`maxycell-ayarlar.env.txt`).
-3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri, **bayilik başvuruları** ve sipariş ekranının kayıtları (`admin-orders.jsonl`, 365 gün; `admin-audit.jsonl`) burada kalıcı durur (dosyadaki `DATA_DIR` satırı bu yolu gösterir); uygulama klasöründe olsaydı güncellemede silinirdi. Kullanıcı adınız dosyadakinden farklıysa `DATA_DIR` satırını düzeltin.
+3. File Manager'da `maxycell` klasörünün **dışında** bir klasör açın: `/home/KULLANICI/maxycell-data`. Privé davetleri, **bayilik başvuruları**, sipariş ekranının kayıtları (`admin-orders.jsonl`, 365 gün; `admin-audit.jsonl`) ve Sentos'un aldığı siparişlerin kaydı (`sentos-orders.json`) burada kalıcı durur; uygulama klasöründe olsaydı güncellemede silinirdi.
+   Dosyadaki `DATA_DIR` satırı bu klasörü gösterir: paketlerken `DATA_DIR` verdiyseniz o yol, yalnızca `CPANEL_USER` verdiyseniz `/home/<CPANEL_USER>/maxycell-data` yazılır (bölüm 2).
+   Açtığınız klasör bu satırdakiyle aynı olmalı; kullanıcı adınız farklıysa satırı düzeltin. İkisini de vermediyseniz dosyada `DATA_DIR` satırı yoktur; `DATA_DIR=/home/KULLANICI/maxycell-data` satırını (tam yol) kendiniz ekleyin.
+   Sipariş ekranı (`ADMIN_USERS`) ya da Sentos gönderimi (`SENTOS_ORDER_PUSH=1`) açıksa `DATA_DIR` **zorunludur**: yoksa `npm run env:check -- --prod` ve `npm run package:cpanel` hata verir
+   (paket üretilmez); satır hosttaki dosyada eksikse canlı `/api/health` raporunda `HATA · DATA_DIR` satırı çıkar. Doğru kurulumda raporda `"dataDirCustom": true` görünür (yalnızca evet/hayır; yol gösterilmez).
 
 Bu dosya gizli bilgi içerir (`ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, mağaza adresi). File Manager'da dosyaya sağ tık > **Change Permissions** ile izni **600** yapın (yalnızca siz okuyup yazın). Uygulama klasörü `public_html` dışında olduğu için web'den erişilemez. Yine de dosyayı e-postayla göndermeyin.
 

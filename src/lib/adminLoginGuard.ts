@@ -49,6 +49,30 @@ export class LoginGuard {
     return Math.max(0, ...keys.map((k) => this.lockedFor(k, now)));
   }
 
+  /**
+   * `check` and `fail` in one synchronous step: when no key is locked, the attempt is counted on every key as a failure
+   * right away, BEFORE the (async) password check. Counting it only after the check would let requests that overlap
+   * while scrypt runs all pass `check` first: 25 guesses at once instead of 5. Returns 0 when charged, otherwise the
+   * wait in ms (nothing charged). Settle a charged attempt with `refund` (no check ran, or the address after a right
+   * password) and `succeed` (the account's counter after a right password); a wrong password keeps the charge.
+   */
+  charge(keys: string[], now = Date.now()): number {
+    const wait = this.check(keys, now);
+    if (wait === 0) this.fail(keys, now);
+    return wait;
+  }
+
+  /** Takes back the charge `charge(keys, at)` made, leaving every other count on these keys as it was. */
+  refund(keys: string[], at: number) {
+    for (const k of keys) {
+      const list = this.fails.get(k);
+      const i = list?.lastIndexOf(at) ?? -1;
+      if (!list || i < 0) continue;
+      list.splice(i, 1);
+      if (!list.length) this.fails.delete(k);
+    }
+  }
+
   fail(keys: string[], now = Date.now()) {
     for (const k of keys) {
       const list = this.recent(k, now);
@@ -63,10 +87,37 @@ export class LoginGuard {
     }
   }
 
-  /** A correct password clears the e-mail's counter (the address keeps its history: it may be guessing several accounts). */
+  /**
+   * A correct password clears the account's counter: the e-mail's, or the known device's when it logged in with one
+   * (the address keeps its history, minus this attempt's charge: it may be guessing several accounts).
+   */
   succeed(key: string) {
     this.fails.delete(key);
   }
 }
 
-export const loginKeys = (ip: string, email: string) => [`ip:${ip}`, `email:${email}`];
+export const emailKey = (email: string) => `email:${email}`;
+export const deviceKey = (id: string) => `device:${id}`;
+
+/**
+ * The counters one attempt is checked against and charged to: [address, account]. With a valid known-device cookie only
+ * that device's counter is used: neither the e-mail's (strangers who know the e-mail cannot lock the owner's own browser
+ * out, and the owner logging in hands them no fresh guesses) nor the address's (on hosts without a trusted forwarded
+ * address it is a User-Agent fingerprint anyone can copy, so strangers could lock a common browser out through it).
+ * The device's own counter and the known-device fuse mean a stolen cookie is no way around the 5-guesses rule either;
+ * the cookie itself is signed and cannot be made up.
+ */
+export function loginKeys(ip: string, email: string): [address: string, account: string];
+export function loginKeys(ip: string, email: string, deviceId: string | undefined): string[];
+export function loginKeys(ip: string, email: string, deviceId?: string): string[] {
+  return deviceId ? [deviceKey(deviceId)] : [`ip:${ip}`, emailKey(email)];
+}
+
+/**
+ * Shop-wide caps on password checks (each one is a ~16 MB scrypt). The per-visitor counters key on an address the
+ * visitor can partly choose (X-Forwarded-For entries, or the browser fingerprint on hosts without one), so they alone
+ * cannot bound the total. Logins from a known device have a budget of their own: a flood of strangers exhausting the
+ * main one must not lock the owner out.
+ */
+export const LOGIN_FUSE = { scope: "admin-login-verify", limit: 30, windowMs: 60_000 } as const;
+export const KNOWN_DEVICE_FUSE = { scope: "admin-login-verify-known-device", limit: 10, windowMs: 60_000 } as const;

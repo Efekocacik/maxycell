@@ -118,7 +118,11 @@ export function SentosCard({ csrf, s }: { csrf: string; s: SentosPanel }) {
                     ? " — yanıt alınamadı; Sentos'ta olabilir. Bir sonraki çalışmada yeniden denenir (Sentos aynı siparişi ikinci kez kabul etmez)."
                     : p.kind === "cancel"
                       ? ` — iptal Sentos'ta yapılamadı; MXY-${p.id} siparişini Sentos'ta kontrol edin.`
-                      : " — yeniden denenecek."}
+                      : p.kind === "byHand"
+                        ? ` — site bu siparişi Sentos'ta kendisi iptal edemiyor (Sentos sipariş numarası bilinmiyor ya da iptal 3 kez kabul edilmedi). MXY-${p.id} siparişini Sentos'ta elle iptal edin.`
+                        : p.kind === "unlisted"
+                          ? ` — bu durum mağazanın sipariş listesinde görünmüyor; site siparişe günde bir kez yeniden bakar ve mağazada iptal, iade edilir, çöpe atılır ya da silinirse Sentos'ta da iptal eder. Şimdilik Sentos'ta iptal edilmedi; kargodaysa bir şey yapmanız gerekmez.`
+                          : " — yeniden denenecek."}
               </li>
             ))}
           </ul>

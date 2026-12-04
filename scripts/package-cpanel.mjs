@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { installIyzipayTree, smokeIyzipay } from "./iyzipay-bundle.mjs";
+import { cpanelDataDir } from "./data-dir.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const args = new Set(process.argv.slice(2));
@@ -34,7 +35,10 @@ function parse(file) {
     const m = raw.trim().match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
     if (!m || raw.trim().startsWith("#")) continue;
     let v = m[2].trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1);
+    // Unquoted values may carry a trailing "  # note", as in dotenv; read the same way as env:check and the live loader
+    // (scripts/cpanel-settings.cjs) so all three see the same value. A # without a space before it is part of the value.
+    else v = v.replace(/\s+#.*$/, "");
     vars[m[1]] = v;
   }
   return vars;
@@ -69,13 +73,19 @@ const adminKeys = ["ADMIN_USERS", "ADMIN_SESSION_SECRET", "WOO_ADMIN_KEY", "WOO_
 const buildKeys = ["NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_COD_FEE"];
 const effective = {};
 for (const k of [...buildKeys, ...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (get(k) !== undefined) effective[k] = get(k);
+// What the settings files below carry: the same values, plus DATA_DIR=/home/<CPANEL_USER>/maxycell-data when only
+// CPANEL_USER (not a secret) is given (scripts/data-dir.mjs, shared with env:check). A DATA_DIR that is set is kept as is.
+// The derived folder is checked below like any other value; as before, it is not passed to `next build`.
+const shipped = { ...effective };
+const derivedDataDir = cpanelDataDir({ DATA_DIR: effective.DATA_DIR, CPANEL_USER: get("CPANEL_USER") });
+if (derivedDataDir) shipped.DATA_DIR = derivedDataDir;
 
 const rules = await import(new URL("../src/lib/envRules.ts", import.meta.url));
 // The same rules and the same values `npm run env:check -- --prod` sees, in live mode (everything except a --test-build):
 // beyond the keys that get packaged, also look at any NEXT_PUBLIC_* (a secret there would be baked into the bundle) and at the
 // dev-only card switch, so the two commands can never disagree. Sandbox keys, a sandbox host on live keys and missing company
 // details are errors here, so the build below is never started for a package the live site would refuse.
-const checked = { ...effective };
+const checked = { ...shipped };
 for (const k of new Set([...Object.keys(layered), ...Object.keys(process.env)])) if ((k.startsWith("NEXT_PUBLIC_") || k === "IYZICO_SIMULATE") && get(k) !== undefined) checked[k] = get(k);
 const issues = rules.checkEnv(checked, { production: !testBuild });
 if (!testBuild) {
@@ -169,16 +179,14 @@ const lines = [
   "# DATA_DIR=/home/KULLANICI_ADINIZ/maxycell-data",
   "",
 ];
-for (const k of [...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (effective[k] !== undefined) lines.push(`${k}=${effective[k]}`);
+for (const k of [...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"]) if (shipped[k] !== undefined) lines.push(`${k}=${shipped[k]}`);
 writeFileSync(join(dist, "RUNTIME-ENV.txt"), lines.join("\n") + "\n", { mode: 0o600 });
 chmodSync(join(dist, "RUNTIME-ENV.txt"), 0o600);
 
 // The same settings as ONE file. Upload it once to the home folder (/home/<user>/maxycell-ayarlar.env, next to the
 // app folder, not inside it): app.js reads it at start-up and no update ever deletes it. No need to type each
-// variable into the cPanel screen. CPANEL_USER (not a secret) lets us point DATA_DIR outside the app folder.
-const envFile = [...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"].filter((k) => effective[k] !== undefined).map((k) => `${k}=${effective[k]}`);
-const cpanelUser = get("CPANEL_USER");
-if (cpanelUser && effective.DATA_DIR === undefined) envFile.push(`DATA_DIR=/home/${cpanelUser}/maxycell-data`);
+// variable into the cPanel screen. DATA_DIR (set, or derived from CPANEL_USER) points outside the app folder.
+const envFile = [...runtimeKeys, ...adminKeys, "ORDER_COOKIE_SECRET", "HEALTH_TOKEN"].filter((k) => shipped[k] !== undefined).map((k) => `${k}=${shipped[k]}`);
 writeFileSync(join(dist, "maxycell-ayarlar.env"), envFile.join("\n") + "\n", { mode: 0o600 });
 chmodSync(join(dist, "maxycell-ayarlar.env"), 0o600);
 

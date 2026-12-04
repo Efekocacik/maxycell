@@ -1,6 +1,6 @@
 import "server-only";
 import { env } from "./env";
-import { createWooAdminClient, WooAdminError, type WooAdminClient } from "./wooAdminClient";
+import { createWooAdminClient, isMissingOrder, WooAdminError, type WooAdminClient } from "./wooAdminClient";
 
 /**
  * The owner screen's store access, from WOO_ADMIN_KEY / WOO_ADMIN_SECRET only. These keys are read nowhere else:
@@ -40,6 +40,26 @@ export async function storeRead<T>(fn: (c: WooAdminClient) => Promise<T>): Promi
     state.read = err instanceof WooAdminError && err.denied ? "denied" : "error";
     state.readAt = Date.now();
     console.error("[yonetim] store read failed:", (err as Error).message);
+    return undefined;
+  }
+}
+
+/**
+ * One order's status (wooAdminClient.getOrderStatus), for the Sentos hand-off's check of an order the store's list no
+ * longer returns. "gone" only on the store's own "no such order" answer (isMissingOrder). Any other failure (outage,
+ * refused, a 404 that is not WooCommerce's) is undefined, and proves nothing either way.
+ * Unlike storeRead it leaves what the screen remembers about the key alone: one order a plugin or firewall refuses
+ * (403) or breaks on (500) says nothing about the key, which the run's list read has just used, and must not show the
+ * owner a "key refused" banner or hide the buttons.
+ */
+export async function storeOrderStatus(id: string): Promise<{ status: string } | "gone" | undefined> {
+  const c = storeClient();
+  if (!c) return undefined;
+  try {
+    return { status: (await c.getOrderStatus(id)).status };
+  } catch (err) {
+    if (isMissingOrder(err)) return "gone";
+    console.error(`[yonetim] store read of order ${id} failed:`, (err as Error).message);
     return undefined;
   }
 }

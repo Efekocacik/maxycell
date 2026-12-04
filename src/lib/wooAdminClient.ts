@@ -31,14 +31,24 @@ export interface WooAdminNote {
 }
 
 export class WooAdminError extends Error {
+  /** The REST error code when the store sent one (e.g. woocommerce_rest_shop_order_invalid_id), else a short text. */
+  readonly detail: string;
   constructor(readonly status: number, readonly path: string, detail: string) {
     super(`WooCommerce ${status} ${path}: ${detail}`);
+    this.detail = detail;
   }
   /** The key exists but may not do this (read-only key, revoked key, wrong user permissions). */
   get denied() {
     return this.status === 401 || this.status === 403;
   }
 }
+
+/**
+ * The store's own answer that an order id does not exist (deleted for good). A bare 404 is not enough: with the
+ * WooCommerce plugin switched off, a wrong address or a proxy page every route answers 404 (rest_no_route, HTML), and
+ * reading that as "deleted" would cancel real orders.
+ */
+export const isMissingOrder = (err: unknown) => err instanceof WooAdminError && err.status === 404 && err.detail === "woocommerce_rest_shop_order_invalid_id";
 
 /** Only the fields the screen shows: the customer's personal data already lives in the order log. */
 const ORDER_FIELDS = "id,number,status,date_created,date_paid,date_paid_gmt,date_completed,payment_method,payment_method_title,transaction_id,total,shipping_total,shipping_lines";
@@ -98,6 +108,17 @@ export function createWooAdminClient(cfg: WooAdminConfig) {
 
   return {
     getOrder: async (id: string) => call<WooAdminOrder>(`/orders/${idOrThrow(id)}?_fields=${ORDER_FIELDS}`),
+    /**
+     * Just one order's status, by id. The list (status=any) leaves out statuses registered with exclude_from_search
+     * (trash, and some plugins' own, e.g. a cargo plugin's "shipped"); this read sees them. An id the store does not
+     * know throws a WooAdminError that isMissingOrder() recognises.
+     */
+    async getOrderStatus(id: string): Promise<{ id: number; status: string }> {
+      const o = await call<{ id?: unknown; status?: unknown }>(`/orders/${idOrThrow(id)}?_fields=id,status`);
+      // An answer without a status, or about another order (a cache or plugin page with a 200), proves nothing.
+      if (typeof o?.status !== "string" || !o.status || Number(o.id) !== Number(id)) throw new WooAdminError(200, `/orders/${id}`, "not an answer about this order");
+      return { id: Number(o.id), status: o.status };
+    },
     /** Orders by id, in chunks of 100 (the REST maximum). Ids the store does not know are simply missing. */
     async listOrders(ids: string[]): Promise<WooAdminOrder[]> {
       const valid = [...new Set(ids.filter(validOrderId))];

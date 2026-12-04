@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { env } from "./env";
 import { parseAdminUsers, type AdminUser } from "./adminPassword";
-import { csrfToken, csrfValid, readSession, SESSION_COOKIE, SESSION_PATH, SESSION_TTL_SECONDS, type AdminSession } from "./adminSession";
+import { csrfToken, csrfValid, DEVICE_PATH, DEVICE_TTL_SECONDS, readSession, SESSION_COOKIE, SESSION_PATH, SESSION_TTL_SECONDS, type AdminSession } from "./adminSession";
 import { SITE_URL } from "./site";
 
 /**
@@ -91,6 +91,30 @@ export const sessionCookieOptions = {
   path: SESSION_PATH,
   maxAge: SESSION_TTL_SECONDS,
 };
+
+/** The known-device cookie (see adminSession.ts): same flags as the session, but long-lived and sent to the login endpoint only. */
+export const deviceCookieOptions = {
+  httpOnly: true,
+  secure: sessionCookieOptions.secure,
+  sameSite: "strict" as const,
+  path: DEVICE_PATH,
+  maxAge: DEVICE_TTL_SECONDS,
+};
+
+/** One cookie straight from the request header (route handlers get a plain Request; no request-scope store needed). */
+export function requestCookie(req: Request, name: string): string | undefined {
+  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i < 0 || part.slice(0, i).trim() !== name) continue;
+    const raw = part.slice(i + 1).trim();
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return undefined;
+}
 
 /**
  * For state-changing API routes: POST only (other methods: notPostHandlers), the area must exist, Origin/Host
