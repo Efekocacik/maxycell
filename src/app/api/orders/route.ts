@@ -9,6 +9,7 @@ import { orderMode } from "@/lib/orders";
 import { bodyErrorResponse, guardRequest, isBot, readJson, resolveClient } from "@/lib/security";
 import { orderAbuse } from "@/lib/orderGuard";
 import { env } from "@/lib/env";
+import { sentosAfterOrder } from "@/lib/sentos";
 
 export async function POST(req: Request) {
   const blocked = guardRequest(req, { scope: "orders", limit: 12, maxBytes: 24_000 });
@@ -45,7 +46,8 @@ export async function POST(req: Request) {
   try {
     const order = await placeOrder(v.payload, lines, { ip: isIP(clientIp) ? clientIp : undefined });
     // The owner screen's copy (/yonetim), written after the response: never slows down or fails the checkout.
-    scheduleOrderLog(() => orderRecordFrom(order, lines, v.payload, priceOrder(lines, v.payload.payment)));
+    // Then Sentos (only with SENTOS_ORDER_PUSH=1): an accepted cash-on-delivery order is filed there at once.
+    scheduleOrderLog(() => orderRecordFrom(order, lines, v.payload, priceOrder(lines, v.payload.payment)), sentosAfterOrder);
     const res = NextResponse.json({ order: { ...order, redirectUrl: undefined }, paymentPageUrl: order.redirectUrl ?? null }, { status: 201 });
     attachOrderCookie(res, order);
     return res;

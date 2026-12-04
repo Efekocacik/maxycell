@@ -99,6 +99,20 @@ export const env = {
   wooAdminSecret: read("WOO_ADMIN_SECRET"),
   /** "1" = show the action buttons (the key must have Read/Write permission). */
   wooAdminWrite: read("WOO_ADMIN_WRITE") === "1",
+
+  /**
+   * Sentos (stock/order system). SENTOS_URL = the panel address (https://<firma>.sentos.com.tr), key and secret from
+   * Sentos → Hesabım. With all three set the owner screen shows the connection; SENTOS_ORDER_PUSH=1 also files every
+   * paid / accepted site order in Sentos under the "Maxycell" sales channel (see docs/sentos.md: test before switching on,
+   * the store connection may already import the same orders).
+   */
+  sentosUrl: read("SENTOS_URL")?.replace(/\/$/, ""),
+  sentosKey: read("SENTOS_API_KEY"),
+  sentosSecret: read("SENTOS_API_SECRET"),
+  sentosPush: read("SENTOS_ORDER_PUSH") === "1",
+  /** Optional: the Sentos sales channel / warehouse ids. Left empty, the panel finds or creates "Maxycell" and uses the first warehouse. */
+  sentosChannelId: Number(read("SENTOS_CHANNEL_ID")) > 0 ? Math.floor(Number(read("SENTOS_CHANNEL_ID"))) : undefined,
+  sentosWarehouseId: Number(read("SENTOS_WAREHOUSE_ID")) > 0 ? Math.floor(Number(read("SENTOS_WAREHOUSE_ID"))) : undefined,
 } as const;
 
 /** Problems with the running configuration (names and messages only, never values). */

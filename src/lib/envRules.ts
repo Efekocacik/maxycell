@@ -166,7 +166,7 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
   if (adminSecret) {
     if (adminSecret.length < 32) add("error", "ADMIN_SESSION_SECRET", "En az 32 karakter olmalı (`openssl rand -hex 32`).");
     else if (weakSecret(adminSecret)) add(live ? "error" : "warn", "ADMIN_SESSION_SECRET", "Tahmin edilebilir görünüyor; `openssl rand -hex 32` ile üretin.");
-    for (const other of ["ORDER_COOKIE_SECRET", "HEALTH_TOKEN", "RECONCILE_TOKEN", "WOO_CONSUMER_SECRET", "WOO_ADMIN_SECRET", "IYZICO_SECRET_KEY"]) {
+    for (const other of ["ORDER_COOKIE_SECRET", "HEALTH_TOKEN", "RECONCILE_TOKEN", "WOO_CONSUMER_SECRET", "WOO_ADMIN_SECRET", "IYZICO_SECRET_KEY", "SENTOS_API_SECRET"]) {
       if (has(e[other]) && e[other]!.trim() === adminSecret) add("error", "ADMIN_SESSION_SECRET", `${other} ile aynı değer: birinin sızması ikisini birden açar. Farklı değerler kullanın.`);
     }
   }
@@ -179,6 +179,24 @@ export function checkEnv(e: EnvSource, ctx: EnvContext): EnvIssue[] {
   if ((adminKey || adminKeySecret) && !adminUsers) add("warn", "WOO_ADMIN_KEY", "Yönetim mağaza anahtarı var ama ADMIN_USERS yok: anahtar hiçbir yerde kullanılmaz.");
   if (has(e.WOO_ADMIN_WRITE) && !["0", "1"].includes(e.WOO_ADMIN_WRITE!.trim())) add("error", "WOO_ADMIN_WRITE", "0 ya da 1 olmalı.");
   if (e.WOO_ADMIN_WRITE?.trim() === "1" && !adminKey && !(wooKey && wooSecret)) add("warn", "WOO_ADMIN_WRITE", "Butonlar açık ama mağaza anahtarı yok (WOO_ADMIN_KEY/SECRET): butonlar görünmez.");
+
+  // 6b. Sentos (orders filed under the "Maxycell" sales channel)
+  const sentosUrl = e.SENTOS_URL?.trim();
+  const sentosKey = e.SENTOS_API_KEY?.trim();
+  const sentosSecret = e.SENTOS_API_SECRET?.trim();
+  const sentosAny = Boolean(sentosUrl || sentosKey || sentosSecret);
+  if (sentosAny && !(sentosUrl && sentosKey && sentosSecret)) add("error", "SENTOS_URL", "SENTOS_URL, SENTOS_API_KEY ve SENTOS_API_SECRET birlikte girilmeli (Sentos → Hesabım).");
+  if (sentosUrl && !/^https:\/\/[a-z0-9-]+\.sentos\.com\.tr\/?$/i.test(sentosUrl)) add("error", "SENTOS_URL", "Sentos paneline girdiğiniz adres olmalı: https://<firma>.sentos.com.tr");
+  if (sentosKey && sentosSecret && sentosKey === sentosSecret) add("error", "SENTOS_API_SECRET", "API Key ile aynı: Hesabım'daki iki farklı değeri girin.");
+  if (has(e.SENTOS_ORDER_PUSH) && !["0", "1"].includes(e.SENTOS_ORDER_PUSH!.trim())) add("error", "SENTOS_ORDER_PUSH", "0 ya da 1 olmalı.");
+  if (e.SENTOS_ORDER_PUSH?.trim() === "1") {
+    if (!sentosAny) add("warn", "SENTOS_ORDER_PUSH", "Açık ama Sentos bilgileri yok: hiçbir şey gönderilmez.");
+    if (!adminKey) add("warn", "SENTOS_ORDER_PUSH", "Açık ama WOO_ADMIN_KEY yok: siparişler mağazadan okunamadığı için Sentos'a gönderilmez.");
+    if (!has(e.RECONCILE_TOKEN) && !has(e.HEALTH_TOKEN)) add("warn", "SENTOS_ORDER_PUSH", "Zamanlanmış görev parolası (RECONCILE_TOKEN ya da HEALTH_TOKEN) yok: ödenen kart/havale siparişleri yalnızca panelden gönderilir.");
+  }
+  for (const key of ["SENTOS_CHANNEL_ID", "SENTOS_WAREHOUSE_ID"]) {
+    if (has(e[key]) && !/^[1-9]\d{0,9}$/.test(e[key]!.trim())) add("error", key, "Pozitif tam sayı olmalı (Sentos'taki kimlik numarası) ya da boş bırakın.");
+  }
 
   // 7. Prices / numbers
   for (const key of ["NEXT_PUBLIC_FREE_SHIPPING_THRESHOLD", "NEXT_PUBLIC_SHIPPING_FEE", "NEXT_PUBLIC_COD_FEE"]) {

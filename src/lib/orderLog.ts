@@ -258,7 +258,7 @@ export const resetPruneClock = () => {
  * and a failed write can never turn a created order into an error. Outside a request (unit tests) it runs detached.
  * Only the order id goes to the log on failure, never the personal data.
  */
-export function scheduleOrderLog(build: () => OrderLogRecord) {
+export function scheduleOrderLog(build: () => OrderLogRecord, then?: () => Promise<void>) {
   const task = async () => {
     let id = "?";
     try {
@@ -268,6 +268,8 @@ export function scheduleOrderLog(build: () => OrderLogRecord) {
     } catch (err) {
       console.error("[order-log] could not record order", id, (err as Error).message);
     }
+    // Whatever reads the log next (the Sentos hand-off) runs once the record is there.
+    await then?.().catch(() => {});
   };
   try {
     after(task);

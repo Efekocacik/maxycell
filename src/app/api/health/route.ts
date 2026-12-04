@@ -9,6 +9,7 @@ import { SITE_URL } from "@/lib/site";
 import { clientIpSource, guardRequest } from "@/lib/security";
 import { adminEnabled } from "@/lib/adminAuth";
 import { probeStoreRead, storeCapability } from "@/lib/wooAdmin";
+import { sentosConfigured } from "@/lib/sentos";
 import { orderLogWritable } from "@/lib/orderLog";
 
 export const dynamic = "force-dynamic";
@@ -87,6 +88,7 @@ export async function GET(req: Request) {
         storeKey: { configured: cap.configured, read: cap.configured ? storeRead : null, write: cap.write, writeDenied: cap.writeDenied },
         orderLogWritable: await orderLogWritable(),
       },
+      sentos: { configured: sentosConfigured(), orderPush: env.sentosPush },
       dealerStorage: env.dealerWebhook ? "webhook" : env.dataDirIsCustom ? "file" : "ephemeral",
       catalog,
       // Which header carries the visitor address on this host (rate limits depend on it). "none" = see TRUSTED_PROXY_HOPS in docs/guvenlik.md.

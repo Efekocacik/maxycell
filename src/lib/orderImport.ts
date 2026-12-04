@@ -26,6 +26,7 @@ export interface WooImportLine {
   /** Unit price at order time (a number in wc/v3). */
   price?: number | string;
   total?: string;
+  total_tax?: string;
 }
 
 export interface WooImportAddress {
@@ -51,7 +52,8 @@ export interface WooImportOrder {
   customer_note?: string;
   total?: string;
   shipping_total?: string;
-  fee_lines?: { total?: string }[];
+  shipping_tax?: string;
+  fee_lines?: { total?: string; total_tax?: string }[];
   line_items?: WooImportLine[];
   billing?: WooImportAddress;
   shipping?: WooImportAddress;

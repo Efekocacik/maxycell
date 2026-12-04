@@ -54,9 +54,11 @@ export interface SettingsFacts {
   keyConfigured: boolean;
   keyRead: string;
   write: boolean;
+  /** Sentos: "off" = not set up, "on" = connected, "warn" = set up but refused / unreachable. */
+  sentos?: "off" | "on" | "warn";
 }
 
-export default function SettingsView({ facts, logout, importer }: { facts: SettingsFacts; logout: ReactNode; importer?: ReactNode }) {
+export default function SettingsView({ facts, logout, importer, sentos }: { facts: SettingsFacts; logout: ReactNode; importer?: ReactNode; sentos?: ReactNode }) {
   const { theme, setTheme, accent, setAccent, say } = usePanel();
   const pickTheme = (t: PanelTheme) => {
     setTheme(t);
@@ -135,10 +137,22 @@ export default function SettingsView({ facts, logout, importer }: { facts: Setti
               }
               tone={!facts.keyConfigured ? "off" : facts.keyRead === "denied" ? "warn" : "ok"}
             />
-            <Row icon={<Warehouse className="h-4 w-4" aria-hidden="true" />} k="Sentos" v="Panelden doğrudan bağlı değil: Sentos teknokalite ile konuşur, site teknokalite'den okur (Veri akışı sayfası)." tone="off" />
+            <Row
+              icon={<Warehouse className="h-4 w-4" aria-hidden="true" />}
+              k="Sentos"
+              v={
+                facts.sentos === "on"
+                  ? "API bağlı: siparişlerin Sentos'a gönderimi aşağıdaki Sentos kartında."
+                  : facts.sentos === "warn"
+                    ? "API bilgileri var ama Sentos kabul etmedi ya da ulaşılamıyor (aşağıdaki Sentos kartı)."
+                    : "API bağlı değil: fiyat ve stok Sentos → teknokalite → site yoluyla gelir (Veri akışı sayfası)."
+              }
+              tone={facts.sentos === "on" ? "ok" : facts.sentos === "warn" ? "warn" : "off"}
+            />
           </ul>
         </Card>
         {importer}
+        {sentos}
       </div>
     </>
   );

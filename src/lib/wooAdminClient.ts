@@ -44,7 +44,7 @@ export class WooAdminError extends Error {
 const ORDER_FIELDS = "id,number,status,date_created,date_paid,date_paid_gmt,date_completed,payment_method,payment_method_title,transaction_id,total,shipping_total,shipping_lines";
 
 /** The backfill (orderImport.ts) also needs the buyer and the lines: the order log keeps them for every site order. */
-const IMPORT_FIELDS = "id,number,status,date_created,date_created_gmt,payment_method,customer_note,total,shipping_total,fee_lines,line_items,billing,shipping,meta_data";
+const IMPORT_FIELDS = "id,number,status,date_created,date_created_gmt,payment_method,customer_note,total,shipping_total,shipping_tax,fee_lines,line_items,billing,shipping,meta_data";
 
 export interface WooAdminConfig {
   url: string;
@@ -116,6 +116,16 @@ export function createWooAdminClient(cfg: WooAdminConfig) {
       call<import("./orderImport").WooImportOrder[]>(
         `/orders?after=${encodeURIComponent(afterIso)}&status=any&orderby=date&order=asc&per_page=100&page=${Math.max(1, Math.floor(page))}&_fields=${IMPORT_FIELDS}`,
       ),
+    /** Full orders (buyer, lines with the store SKUs, status) by id, for sending them on to Sentos. Chunks of 100. */
+    async listOrdersFull(ids: string[]): Promise<import("./orderImport").WooImportOrder[]> {
+      const valid = [...new Set(ids.filter(validOrderId))];
+      const out: import("./orderImport").WooImportOrder[] = [];
+      for (let i = 0; i < valid.length; i += 100) {
+        const chunk = valid.slice(i, i + 100);
+        out.push(...(await call<import("./orderImport").WooImportOrder[]>(`/orders?include=${chunk.join(",")}&per_page=100&status=any&_fields=${IMPORT_FIELDS}`)));
+      }
+      return out;
+    },
     listNotes: async (id: string) => call<WooAdminNote[]>(`/orders/${idOrThrow(id)}/notes?type=any`),
     setStatus: async (id: string, status: string) => call<WooAdminOrder>(`/orders/${idOrThrow(id)}?_fields=${ORDER_FIELDS}`, { method: "PUT", body: { status } }),
     /** customer=true: WooCommerce e-mails the note to the customer. */

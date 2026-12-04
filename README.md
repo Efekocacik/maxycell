@@ -82,7 +82,7 @@ npm run health -- http://localhost:3000
 | Gerçek değer dosyaya, sohbete, issue'ya yazılmaz | `.env.local` git'e girmez; `.env.example` yalnızca boş şablon içerir. |
 | Anahtar sızdıysa **hemen yenile** | Git geçmişinden silmek yetmez; iyzico/WooCommerce panelinden anahtarı iptal edip yenisini girin. |
 
-Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `WOO_URL`, `WOO_CONSUMER_KEY/SECRET`, `IYZICO_API_KEY/SECRET_KEY`, `MEMBERSHIP_WEBHOOK_URL`, sipariş ekranı için `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, `WOO_ADMIN_KEY/SECRET`, `WOO_ADMIN_WRITE`. Yeni bir değer üretmek: `openssl rand -hex 32`.
+Gizli değişkenler: `ORDER_COOKIE_SECRET` (canlıda zorunlu), `HEALTH_TOKEN`, `WOO_URL`, `WOO_CONSUMER_KEY/SECRET`, `IYZICO_API_KEY/SECRET_KEY`, `MEMBERSHIP_WEBHOOK_URL`, sipariş ekranı için `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, `WOO_ADMIN_KEY/SECRET`, `WOO_ADMIN_WRITE`, Sentos için `SENTOS_URL`, `SENTOS_API_KEY/SECRET`, `SENTOS_ORDER_PUSH` ([docs/sentos.md](docs/sentos.md)). Yeni bir değer üretmek: `openssl rand -hex 32`.
 
 ### Sipariş ekranı (/yonetim)
 
@@ -254,7 +254,7 @@ Ayarların nereden okunduğu:
 | `COMPANY_*` | Derleme (yasal sayfalar statik üretilir) | `.env.production.local` ya da kabuk |
 | `WOO_URL` | Derleme + çalışma (fiyat/stok) | `.env.production.local`, cPanel ortam değişkeni |
 | `ORDER_COOKIE_SECRET`, `HEALTH_TOKEN`, `WOO_CONSUMER_*`, `IYZICO_*`, `MEMBERSHIP_WEBHOOK_URL`, `DATA_DIR` | Çalışma | `.env.production.local` → `RUNTIME-ENV.txt` → cPanel |
-| `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, `WOO_ADMIN_*` | Yalnızca çalışma (derlemeye verilmez) | `maxycell-ayarlar.env` (hostta, docs/yonetim.md) |
+| `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, `WOO_ADMIN_*`, `SENTOS_*` | Yalnızca çalışma (derlemeye verilmez) | `maxycell-ayarlar.env` (hostta, docs/yonetim.md) |
 
 `.env.production.local` git'e girmez. Canlıya hazırlık doğrulaması: `npm run env:check -- --prod`.
 
